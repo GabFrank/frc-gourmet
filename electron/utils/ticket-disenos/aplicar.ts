@@ -10,6 +10,7 @@
  *  - en IMAGEN con una impresora que solo recibe texto (fallback CUPS) se
  *    imprime el mismo diseño por ESC/POS en lista.
  */
+import { AsyncLocalStorage } from 'async_hooks';
 import type { DataSource } from 'typeorm';
 import type { DefinicionDiseno, TipoDocumentoTicket } from '../../../src/app/database/entities/sistema/ticket-diseno.model';
 import type { TicketLine } from '../ticket.utils';
@@ -107,6 +108,34 @@ function logoDeSecciones(secciones: SeccionesTicket): string | null {
   return null;
 }
 
+// ─── Captura para la vista previa ───────────────────────────────────────────
+//
+// La vista previa necesita lo mismo que arma cada builder con un documento
+// real (contexto + secciones). En vez de duplicar los builders, se corre la
+// función de impresión dentro de `capturarMuestra`: al llegar a
+// `aplicarDiseno` se guarda lo armado y se corta con `CapturaTicket`, ANTES de
+// mandar nada a la impresora y antes de registrar ninguna impresión.
+
+export class CapturaTicket extends Error {
+  constructor(public muestra: { ctx: ContextoTicket; secciones: SeccionesTicket; lines: TicketLine[]; width: number }) {
+    super('captura de ticket para vista previa');
+  }
+}
+const captura = new AsyncLocalStorage<{ tipo: TipoDocumentoTicket }>();
+
+export async function capturarMuestra(
+  tipo: TipoDocumentoTicket,
+  fn: () => Promise<any>,
+): Promise<{ ctx: ContextoTicket; secciones: SeccionesTicket; lines: TicketLine[]; width: number } | null> {
+  try {
+    await captura.run({ tipo }, fn);
+  } catch (e) {
+    if (e instanceof CapturaTicket) return e.muestra;
+    throw e;
+  }
+  return null;
+}
+
 export interface AplicarOpts {
   /** Ruta del logo para el bloque «logo» (si no, se toma del encabezado de fábrica). */
   logoPath?: string | null;
@@ -126,6 +155,8 @@ export async function aplicarDiseno(
   lineasFabrica: TicketLine[],
   opts: AplicarOpts = {},
 ): Promise<TicketLine[]> {
+  const cap = captura.getStore();
+  if (cap && cap.tipo === tipo) throw new CapturaTicket({ ctx, secciones, lines: lineasFabrica, width });
   let diseno: DisenoActivo | null = null;
   try {
     diseno = await resolverDiseno(ds, tipo, printer?.id ?? null);

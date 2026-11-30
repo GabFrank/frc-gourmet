@@ -1,0 +1,523 @@
+<div class="estado-carga" *ngIf="cargando">
+  <mat-spinner diameter="36"></mat-spinner>
+</div>
+<div class="estado-carga error" *ngIf="!cargando && errorCarga">
+  <mat-icon>error_outline</mat-icon>
+  <div>{{ errorCarga }}</div>
+  <button mat-stroked-button (click)="cancelar()">Cerrar</button>
+</div>
+
+<ng-container *ngIf="!cargando && !errorCarga && cat">
+  <!-- ═════════ Barra superior ═════════ -->
+  <div class="toolbar">
+    <div class="titulo">
+      <mat-icon>receipt_long</mat-icon>
+      <span class="tipo-badge">{{ cat.etiqueta }}</span>
+    </div>
+
+    <mat-form-field appearance="outline" class="campo-nombre" subscriptSizing="dynamic">
+      <mat-label>Nombre</mat-label>
+      <input matInput [(ngModel)]="nombre" (ngModelChange)="dirty = true" maxlength="80" required />
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="campo-impresora" subscriptSizing="dynamic">
+      <mat-label>Impresora</mat-label>
+      <mat-select [value]="impresoraId" (selectionChange)="setImpresora($event.value)">
+        <mat-option [value]="null">Todas las impresoras</mat-option>
+        <mat-option *ngFor="let p of impresoras" [value]="p.id">{{ p.name }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+
+    <div class="grupo">
+      <span class="grupo-label">Modo</span>
+      <mat-button-toggle-group [value]="modo" (change)="setModo($event.value)">
+        <mat-button-toggle value="ESCPOS">Texto ESC/POS</mat-button-toggle>
+        <mat-button-toggle value="IMAGEN">Imagen</mat-button-toggle>
+      </mat-button-toggle-group>
+      <span class="grupo-hint" *ngIf="modo === 'IMAGEN'">más lento; en impresoras de solo texto sale como texto</span>
+    </div>
+
+    <div class="grupo">
+      <span class="grupo-label">Armado</span>
+      <mat-button-toggle-group [value]="layout" (change)="setLayout($event.value)">
+        <mat-button-toggle value="FLUJO">Lista</mat-button-toggle>
+        <mat-button-toggle value="LIBRE" [disabled]="modo !== 'IMAGEN'"
+                           [matTooltip]="modo !== 'IMAGEN' ? 'El lienzo libre solo funciona en modo Imagen' : ''">
+          Lienzo libre
+        </mat-button-toggle>
+      </mat-button-toggle-group>
+    </div>
+
+    <div class="grupo">
+      <span class="grupo-label">Papel</span>
+      <mat-button-toggle-group [value]="width" (change)="setWidth($event.value)">
+        <mat-button-toggle [value]="32">58 mm</mat-button-toggle>
+        <mat-button-toggle [value]="48">80 mm</mat-button-toggle>
+      </mat-button-toggle-group>
+    </div>
+
+    <span class="spacer"></span>
+
+    <button mat-raised-button color="primary" (click)="guardar()" [disabled]="!puedeGuardar"
+            [matTooltip]="errores.length ? 'Hay errores en el diseño' : ''">
+      <mat-icon>save</mat-icon> Guardar
+    </button>
+    <button mat-stroked-button [matMenuTriggerFor]="menuImpresoras" [disabled]="imprimiendo || errores.length > 0 || !impresoras.length"
+            [matTooltip]="!impresoras.length ? 'No hay impresoras configuradas' : ''">
+      <mat-icon>print</mat-icon> Imprimir prueba
+    </button>
+    <mat-menu #menuImpresoras="matMenu">
+      <button mat-menu-item *ngFor="let p of impresoras" (click)="imprimirPrueba(p)">
+        <mat-icon>print</mat-icon> {{ p.name }}
+      </button>
+    </mat-menu>
+    <button mat-button (click)="cancelar()">Cancelar</button>
+  </div>
+
+  <div class="errores" *ngIf="errores.length">
+    <mat-icon>error</mat-icon>
+    <ul>
+      <li *ngFor="let e of errores">{{ e }}</li>
+    </ul>
+  </div>
+
+  <div class="cuerpo">
+    <!-- ═════════ Paleta ═════════ -->
+    <div class="paleta">
+      <h4>Bloques</h4>
+      <p class="hint">Se agregan debajo del bloque seleccionado.</p>
+      <ng-container *ngFor="let p of paleta">
+        <button *ngIf="p.tipo !== 'seccion'" mat-stroked-button class="item-paleta"
+                [disabled]="!!paletaDeshabilitada(p.tipo)" [matTooltip]="paletaDeshabilitada(p.tipo)"
+                (click)="agregar(p.tipo)">
+          <mat-icon>{{ p.icono }}</mat-icon> {{ p.etiqueta }}
+        </button>
+        <button *ngIf="p.tipo === 'seccion'" mat-stroked-button class="item-paleta"
+                [disabled]="!!paletaDeshabilitada(p.tipo)" [matMenuTriggerFor]="menuSecciones">
+          <mat-icon>{{ p.icono }}</mat-icon> {{ p.etiqueta }}
+          <mat-icon class="flecha">arrow_right</mat-icon>
+        </button>
+      </ng-container>
+      <mat-menu #menuSecciones="matMenu">
+        <button mat-menu-item *ngFor="let s of cat.secciones" (click)="agregar('seccion', s.clave)">
+          <mat-icon>{{ s.obligatoria ? 'lock' : 'view_agenda' }}</mat-icon> {{ s.etiqueta }}
+        </button>
+      </mat-menu>
+    </div>
+
+    <!-- ═════════ Centro: lista o lienzo ═════════ -->
+    <div class="centro" (click)="seleccionar(null)">
+      <!-- Lista -->
+      <ng-container *ngIf="layout === 'FLUJO'">
+        <div class="centro-header">
+          {{ def.bloques.length }} bloques · ordenar arrastrando
+        </div>
+        <div class="lista-bloques" cdkDropList (cdkDropListDropped)="soltar($event)">
+          <div class="bloque" *ngFor="let b of def.bloques; let i = index; trackBy: trackBloque"
+               cdkDrag cdkDragLockAxis="y"
+               [class.selected]="sel === b"
+               [class.seccion]="b.tipo === 'seccion'"
+               (click)="seleccionar(b, $event)">
+            <mat-icon class="drag" cdkDragHandle>drag_indicator</mat-icon>
+            <mat-icon class="ico">{{ icono(b) }}</mat-icon>
+            <span class="resumen">{{ resumen(b) }}</span>
+            <mat-icon *ngIf="b.condicion" class="ico-cond" matTooltip="Tiene condición">rule</mat-icon>
+            <mat-icon *ngIf="bloqueado(b)" class="ico-lock" matTooltip="obligatoria">lock</mat-icon>
+            <button mat-icon-button class="mini-btn" matTooltip="Duplicar" (click)="duplicar(b, $event)">
+              <mat-icon>content_copy</mat-icon>
+            </button>
+            <span [matTooltip]="bloqueado(b) ? 'obligatoria' : 'Quitar'">
+              <button mat-icon-button class="mini-btn" [disabled]="bloqueado(b)" (click)="eliminar(b, $event)">
+                <mat-icon>delete</mat-icon>
+              </button>
+            </span>
+            <div class="bloque-placeholder" *cdkDragPlaceholder></div>
+          </div>
+          <div class="vacio" *ngIf="!def.bloques.length">Sin bloques: agregue desde la paleta.</div>
+        </div>
+      </ng-container>
+
+      <!-- Lienzo libre -->
+      <ng-container *ngIf="layout === 'LIBRE'">
+        <div class="centro-header" (click)="$event.stopPropagation()">
+          <span>Lienzo {{ paperPx }} px · arrastre las cajas; el borde derecho cambia el ancho</span>
+          <span class="spacer"></span>
+          <mat-form-field appearance="outline" class="campo-alto" subscriptSizing="dynamic">
+            <mat-label>Alto (px)</mat-label>
+            <input matInput type="number" step="4" min="200" [ngModel]="altoLienzo" (ngModelChange)="setAltoLienzo($event)" />
+          </mat-form-field>
+        </div>
+        <div class="sin-pos" *ngIf="bloquesSinPos.length">
+          <span class="hint">Al final del ticket:</span>
+          <span class="chip-bloque" *ngFor="let b of bloquesSinPos" [class.selected]="sel === b" (click)="seleccionar(b, $event)">
+            <mat-icon>{{ icono(b) }}</mat-icon> {{ resumen(b) }}
+          </span>
+        </div>
+        <div class="lienzo-escala" [style.width.px]="paperPx * escalaLienzo" [style.height.px]="altoLienzo * escalaLienzo">
+          <div class="papel lienzo"
+               [style.width.px]="paperPx" [style.height.px]="altoLienzo"
+               [style.transform]="'scale(' + escalaLienzo + ')'">
+            <div class="caja" *ngFor="let b of bloquesLienzo; trackBy: trackBloque"
+                 [class.selected]="sel === b"
+                 [style.left.px]="pos(b).x" [style.top.px]="pos(b).y"
+                 [style.width.px]="pos(b).w" [style.height.px]="alto(b)"
+                 (pointerdown)="iniciarArrastre($event, b, 'mover')"
+                 (click)="$event.stopPropagation()">
+              <mat-icon class="ico">{{ icono(b) }}</mat-icon>
+              <span class="resumen">{{ resumen(b) }}</span>
+              <mat-icon *ngIf="bloqueado(b)" class="ico-lock" matTooltip="obligatoria">lock</mat-icon>
+              <div class="tirador" (pointerdown)="iniciarArrastre($event, b, 'ancho')"></div>
+            </div>
+          </div>
+        </div>
+      </ng-container>
+    </div>
+
+    <!-- ═════════ Propiedades ═════════ -->
+    <div class="propiedades">
+      <div *ngIf="!sel" class="no-sel">Seleccione un bloque para editar sus propiedades.</div>
+
+      <div *ngIf="sel" class="prop-form">
+        <div class="prop-titulo">
+          <mat-icon>{{ icono(sel) }}</mat-icon>
+          <h4>{{ resumen(sel) }}</h4>
+        </div>
+
+        <!-- texto -->
+        <ng-container *ngIf="sel.tipo === 'texto'">
+          <mat-form-field appearance="outline">
+            <mat-label>Texto</mat-label>
+            <textarea matInput #taTexto rows="3" [(ngModel)]="sel.texto" (ngModelChange)="changed()"></textarea>
+            <mat-hint>Admite variables: {{ ejemploVariable }}</mat-hint>
+          </mat-form-field>
+          <button mat-stroked-button class="btn-insertar" [matMenuTriggerFor]="menuVarTexto" [disabled]="!variables.length">
+            <mat-icon>data_object</mat-icon> Insertar variable
+          </button>
+          <mat-menu #menuVarTexto="matMenu">
+            <button mat-menu-item *ngFor="let v of variables" (click)="insertarVariable('texto', v.clave, taTexto)">
+              {{ v.etiqueta }} <span class="clave">{{ v.clave }}</span>
+            </button>
+          </mat-menu>
+          <ng-container *ngTemplateOutlet="alineacion"></ng-container>
+          <mat-form-field appearance="outline">
+            <mat-label>Tamaño</mat-label>
+            <mat-select [(ngModel)]="sel.size" (ngModelChange)="changed()">
+              <mat-option *ngFor="let t of tamanos" [value]="t.v">{{ t.l }}</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <div class="checks">
+            <mat-checkbox [(ngModel)]="sel.bold" (ngModelChange)="changed()">Negrita</mat-checkbox>
+            <mat-checkbox [(ngModel)]="sel.underline" (ngModelChange)="changed()">Subrayado</mat-checkbox>
+            <mat-checkbox [(ngModel)]="sel.invert" (ngModelChange)="changed()">Invertido</mat-checkbox>
+          </div>
+        </ng-container>
+
+        <!-- variable -->
+        <ng-container *ngIf="sel.tipo === 'variable'">
+          <mat-form-field appearance="outline">
+            <mat-label>Variable</mat-label>
+            <mat-select [value]="sel.variable" (selectionChange)="cambiarVariable(sel, $event.value)">
+              <mat-option *ngFor="let v of variables" [value]="v.clave">{{ v.etiqueta }}</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Etiqueta</mat-label>
+            <input matInput [(ngModel)]="sel.etiqueta" (ngModelChange)="changed()" />
+          </mat-form-field>
+          <div class="fila-2">
+            <mat-form-field appearance="outline">
+              <mat-label>Formato</mat-label>
+              <mat-select [(ngModel)]="sel.formato" (ngModelChange)="changed()">
+                <mat-option *ngFor="let f of formatos" [value]="f.v">{{ f.l }}</mat-option>
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Estilo</mat-label>
+              <mat-select [(ngModel)]="sel.estilo" (ngModelChange)="changed()">
+                <mat-option value="kv">Etiqueta … valor</mat-option>
+                <mat-option value="linea">En una línea</mat-option>
+              </mat-select>
+            </mat-form-field>
+          </div>
+          <ng-container *ngTemplateOutlet="alineacion"></ng-container>
+          <mat-checkbox [(ngModel)]="sel.bold" (ngModelChange)="changed()">Negrita</mat-checkbox>
+        </ng-container>
+
+        <!-- lista -->
+        <ng-container *ngIf="sel.tipo === 'lista'">
+          <mat-form-field appearance="outline">
+            <mat-label>Lista</mat-label>
+            <mat-select [value]="sel.lista" (selectionChange)="cambiarLista($event.value)">
+              <mat-option *ngFor="let l of listas" [value]="l.clave">{{ l.etiqueta }}</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <mat-checkbox [(ngModel)]="sel.encabezado" (ngModelChange)="changed()">Imprimir encabezado de columnas</mat-checkbox>
+
+          <div class="sub-titulo">
+            Columnas
+            <span class="suma" [class.mal]="sumaAnchos() > 100">{{ sumaAnchos() }} %</span>
+          </div>
+          <div class="hint" *ngIf="sumaAnchos() > 100">Los anchos suman más de 100 %.</div>
+          <div class="item-editable" *ngFor="let c of sel.columnas; let i = index">
+            <div class="fila-2">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Campo</mat-label>
+                <mat-select [value]="c.campo" (selectionChange)="cambiarCampoColumna(c, $event.value)">
+                  <mat-option *ngFor="let f of camposLista(sel.lista)" [value]="f.clave">{{ f.etiqueta }}</mat-option>
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Título</mat-label>
+                <input matInput [(ngModel)]="c.titulo" (ngModelChange)="changed()" />
+              </mat-form-field>
+            </div>
+            <div class="fila-3">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Ancho %</mat-label>
+                <input matInput type="number" min="1" max="100" [(ngModel)]="c.ancho" (ngModelChange)="changed()" />
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Alin.</mat-label>
+                <mat-select [(ngModel)]="c.align" (ngModelChange)="changed()">
+                  <mat-option value="L">Izq.</mat-option>
+                  <mat-option value="C">Centro</mat-option>
+                  <mat-option value="R">Der.</mat-option>
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Formato</mat-label>
+                <mat-select [(ngModel)]="c.formato" (ngModelChange)="changed()">
+                  <mat-option *ngFor="let f of formatos" [value]="f.v">{{ f.l }}</mat-option>
+                </mat-select>
+              </mat-form-field>
+            </div>
+            <div class="acciones-item">
+              <button mat-icon-button class="mini-btn" matTooltip="Subir" (click)="moverEn(sel.columnas, i, -1)" [disabled]="i === 0"><mat-icon>arrow_upward</mat-icon></button>
+              <button mat-icon-button class="mini-btn" matTooltip="Bajar" (click)="moverEn(sel.columnas, i, 1)" [disabled]="i === sel.columnas.length - 1"><mat-icon>arrow_downward</mat-icon></button>
+              <button mat-icon-button class="mini-btn" matTooltip="Quitar columna" (click)="quitarDe(sel.columnas, i)"><mat-icon>delete</mat-icon></button>
+            </div>
+          </div>
+          <button mat-stroked-button (click)="agregarColumna()"><mat-icon>add</mat-icon> Columna</button>
+
+          <div class="sub-titulo">Debajo de cada fila</div>
+          <div class="item-editable fila-2" *ngFor="let s of sel.sublineas || []; let i = index">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Campo</mat-label>
+              <mat-select [(ngModel)]="s.campo" (ngModelChange)="changed()">
+                <mat-option *ngFor="let f of camposLista(sel.lista)" [value]="f.clave">{{ f.etiqueta }}</mat-option>
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Prefijo</mat-label>
+              <input matInput [(ngModel)]="s.prefijo" (ngModelChange)="changed()" />
+            </mat-form-field>
+            <button mat-icon-button class="mini-btn" matTooltip="Quitar" (click)="quitarDe(sel.sublineas, i)"><mat-icon>delete</mat-icon></button>
+          </div>
+          <button mat-stroked-button (click)="agregarSublinea()"><mat-icon>add</mat-icon> Sub-línea (observación, adicionales…)</button>
+        </ng-container>
+
+        <!-- totales -->
+        <ng-container *ngIf="sel.tipo === 'totales'">
+          <div class="sub-titulo">Filas</div>
+          <div class="item-editable" *ngFor="let f of sel.filas; let i = index">
+            <div class="fila-2">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Etiqueta</mat-label>
+                <input matInput [(ngModel)]="f.etiqueta" (ngModelChange)="changed()" />
+              </mat-form-field>
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Variable</mat-label>
+                <mat-select [value]="f.variable" (selectionChange)="cambiarVariable(f, $event.value)">
+                  <mat-option *ngFor="let v of variables" [value]="v.clave">{{ v.etiqueta }}</mat-option>
+                </mat-select>
+              </mat-form-field>
+            </div>
+            <div class="fila-2 centrado">
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>Formato</mat-label>
+                <mat-select [(ngModel)]="f.formato" (ngModelChange)="changed()">
+                  <mat-option *ngFor="let x of formatos" [value]="x.v">{{ x.l }}</mat-option>
+                </mat-select>
+              </mat-form-field>
+              <mat-checkbox [(ngModel)]="f.bold" (ngModelChange)="changed()">Negrita</mat-checkbox>
+            </div>
+            <div class="acciones-item">
+              <button mat-icon-button class="mini-btn" matTooltip="Subir" (click)="moverEn(sel.filas, i, -1)" [disabled]="i === 0"><mat-icon>arrow_upward</mat-icon></button>
+              <button mat-icon-button class="mini-btn" matTooltip="Bajar" (click)="moverEn(sel.filas, i, 1)" [disabled]="i === sel.filas.length - 1"><mat-icon>arrow_downward</mat-icon></button>
+              <button mat-icon-button class="mini-btn" matTooltip="Quitar fila" (click)="quitarDe(sel.filas, i)"><mat-icon>delete</mat-icon></button>
+            </div>
+          </div>
+          <button mat-stroked-button (click)="agregarFilaTotal()"><mat-icon>add</mat-icon> Fila</button>
+        </ng-container>
+
+        <!-- sección de fábrica -->
+        <ng-container *ngIf="sel.tipo === 'seccion'">
+          <mat-form-field appearance="outline">
+            <mat-label>Sección de fábrica</mat-label>
+            <mat-select [(ngModel)]="sel.seccion" (ngModelChange)="changed()">
+              <mat-option *ngFor="let s of cat.secciones" [value]="s.clave">
+                {{ s.etiqueta }}{{ s.obligatoria ? ' (obligatoria)' : '' }}
+              </mat-option>
+            </mat-select>
+          </mat-form-field>
+          <p class="hint">Imprime este tramo exactamente como el ticket de fábrica.</p>
+          <p class="hint aviso" *ngIf="seccionObligatoria(sel.seccion)">
+            <mat-icon class="mini">lock</mat-icon> Sección obligatoria: no se puede quitar ni condicionar.
+          </p>
+        </ng-container>
+
+        <!-- separador -->
+        <mat-form-field appearance="outline" *ngIf="sel.tipo === 'separador'">
+          <mat-label>Carácter</mat-label>
+          <input matInput maxlength="1" [(ngModel)]="sel.caracter" (ngModelChange)="changed()" />
+          <mat-hint>Se repite a lo ancho del papel (- = * …)</mat-hint>
+        </mat-form-field>
+
+        <!-- espacio -->
+        <mat-form-field appearance="outline" *ngIf="sel.tipo === 'espacio'">
+          <mat-label>Líneas</mat-label>
+          <input matInput type="number" min="1" max="20" [(ngModel)]="sel.lineas" (ngModelChange)="changed()" />
+        </mat-form-field>
+
+        <!-- QR -->
+        <ng-container *ngIf="sel.tipo === 'qr'">
+          <mat-form-field appearance="outline">
+            <mat-label>Dato del QR</mat-label>
+            <input matInput #inQr [(ngModel)]="sel.dato" (ngModelChange)="changed()" />
+            <mat-hint>Texto o enlace; admite variables</mat-hint>
+          </mat-form-field>
+          <button mat-stroked-button class="btn-insertar" [matMenuTriggerFor]="menuVarQr" [disabled]="!variables.length">
+            <mat-icon>data_object</mat-icon> Insertar variable
+          </button>
+          <mat-menu #menuVarQr="matMenu">
+            <button mat-menu-item *ngFor="let v of variables" (click)="insertarVariable('dato', v.clave, inQr)">
+              {{ v.etiqueta }} <span class="clave">{{ v.clave }}</span>
+            </button>
+          </mat-menu>
+          <mat-form-field appearance="outline">
+            <mat-label>Tamaño (1 a 16)</mat-label>
+            <input matInput type="number" min="1" max="16" [(ngModel)]="sel.tamano" (ngModelChange)="changed()" />
+          </mat-form-field>
+        </ng-container>
+
+        <!-- imagen -->
+        <ng-container *ngIf="sel.tipo === 'imagen'">
+          <mat-radio-group class="radios" [value]="sel.origen" (change)="cambiarOrigenImagen($event.value)">
+            <mat-radio-button value="logo">Logo de la empresa</mat-radio-button>
+            <mat-radio-button value="base64">Imagen propia</mat-radio-button>
+          </mat-radio-group>
+          <ng-container *ngIf="sel.origen === 'base64'">
+            <input #archivo type="file" accept="image/png,image/jpeg" hidden (change)="subirImagen($event)" />
+            <button mat-stroked-button (click)="archivo.click()">
+              <mat-icon>upload</mat-icon> {{ sel.base64 ? 'Cambiar imagen' : 'Subir imagen' }}
+            </button>
+            <p class="hint">PNG o JPG de hasta 300 KB. Se imprime en blanco y negro.</p>
+            <img *ngIf="sel.base64" class="miniatura" [src]="sel.base64" alt="imagen del ticket" />
+          </ng-container>
+          <mat-form-field appearance="outline">
+            <mat-label>Ancho (% del papel)</mat-label>
+            <input matInput type="number" min="10" max="100" [(ngModel)]="sel.ancho" (ngModelChange)="changed()" />
+          </mat-form-field>
+        </ng-container>
+
+        <p class="hint" *ngIf="sel.tipo === 'corte'">Corta el papel en este punto.</p>
+        <p class="hint" *ngIf="sel.tipo === 'beep'">Hace sonar la impresora (si lo soporta).</p>
+
+        <!-- posición (lienzo libre) -->
+        <ng-container *ngIf="layout === 'LIBRE' && sel.pos">
+          <div class="sub-titulo">Posición en el lienzo (px)</div>
+          <div class="fila-4">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>X</mat-label>
+              <input matInput type="number" step="4" [ngModel]="sel.pos.x" (ngModelChange)="setPos('x', $event)" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Y</mat-label>
+              <input matInput type="number" step="4" [ngModel]="sel.pos.y" (ngModelChange)="setPos('y', $event)" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Ancho</mat-label>
+              <input matInput type="number" step="4" [ngModel]="sel.pos.w" (ngModelChange)="setPos('w', $event)" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Alto</mat-label>
+              <input matInput type="number" step="4" placeholder="auto" [ngModel]="sel.pos.h" (ngModelChange)="setPos('h', $event)" />
+            </mat-form-field>
+          </div>
+        </ng-container>
+
+        <!-- condición -->
+        <ng-container *ngIf="!(sel.tipo === 'seccion' && seccionObligatoria(sel.seccion))">
+          <div class="sub-titulo">Condición</div>
+          <mat-slide-toggle [checked]="!!sel.condicion" (change)="toggleCondicion($event.checked)" [disabled]="!variables.length">
+            Imprimir solo si…
+          </mat-slide-toggle>
+          <ng-container *ngIf="sel.condicion">
+            <mat-form-field appearance="outline">
+              <mat-label>Variable</mat-label>
+              <mat-select [(ngModel)]="sel.condicion.variable" (ngModelChange)="changed()">
+                <mat-option *ngFor="let v of variables" [value]="v.clave">{{ v.etiqueta }}</mat-option>
+              </mat-select>
+            </mat-form-field>
+            <div class="fila-2">
+              <mat-form-field appearance="outline">
+                <mat-label>Condición</mat-label>
+                <mat-select [value]="sel.condicion.op" (selectionChange)="cambiarOp($event.value)">
+                  <mat-option *ngFor="let o of operadores" [value]="o.v">{{ o.l }}</mat-option>
+                </mat-select>
+              </mat-form-field>
+              <mat-form-field appearance="outline" *ngIf="sel.condicion.op === '=' || sel.condicion.op === '!='">
+                <mat-label>Valor</mat-label>
+                <input matInput [(ngModel)]="sel.condicion.valor" (ngModelChange)="changed()" />
+              </mat-form-field>
+            </div>
+          </ng-container>
+        </ng-container>
+
+        <div class="acciones-bloque">
+          <button mat-stroked-button (click)="duplicar(sel)"><mat-icon>content_copy</mat-icon> Duplicar</button>
+          <span [matTooltip]="bloqueado(sel) ? 'obligatoria' : ''">
+            <button mat-stroked-button color="warn" (click)="eliminar(sel)" [disabled]="bloqueado(sel)">
+              <mat-icon>{{ bloqueado(sel) ? 'lock' : 'delete' }}</mat-icon> Quitar
+            </button>
+          </span>
+        </div>
+
+        <ng-template #alineacion>
+          <div class="grupo-prop">
+            <span class="grupo-label">Alineación</span>
+            <mat-button-toggle-group [value]="sel.align || 'L'" (change)="sel.align = $event.value; changed()">
+              <mat-button-toggle value="L" matTooltip="Izquierda"><mat-icon>format_align_left</mat-icon></mat-button-toggle>
+              <mat-button-toggle value="C" matTooltip="Centro"><mat-icon>format_align_center</mat-icon></mat-button-toggle>
+              <mat-button-toggle value="R" matTooltip="Derecha"><mat-icon>format_align_right</mat-icon></mat-button-toggle>
+            </mat-button-toggle-group>
+          </div>
+        </ng-template>
+      </div>
+    </div>
+
+    <!-- ═════════ Vista previa ═════════ -->
+    <div class="preview">
+      <div class="preview-header">
+        <h4>Vista previa · {{ width === 32 ? '58' : '80' }} mm</h4>
+        <mat-spinner *ngIf="previewCargando" diameter="16"></mat-spinner>
+      </div>
+      <div class="preview-meta">
+        <span class="etiqueta-ejemplo" *ngIf="previewEjemplo === 'EJEMPLO'">Datos de ejemplo</span>
+        <span class="etiqueta-real" *ngIf="previewEjemplo === 'REAL'">Último documento real</span>
+      </div>
+      <ul class="advertencias" *ngIf="advertencias.length">
+        <li *ngFor="let a of advertencias"><mat-icon class="mini">warning</mat-icon> {{ a }}</li>
+      </ul>
+      <div class="preview-error" *ngIf="previewError">{{ previewError }}</div>
+      <div class="preview-scroll">
+        <div class="preview-escala" *ngIf="previewHtml"
+             [style.width.px]="paperPx * escalaPreview" [style.height.px]="altoPreview * escalaPreview">
+          <iframe class="papel" sandbox="" title="Vista previa del ticket" [srcdoc]="previewHtml"
+                  [style.width.px]="paperPx" [style.height.px]="altoPreview"
+                  [style.transform]="'scale(' + escalaPreview + ')'"></iframe>
+        </div>
+      </div>
+    </div>
+  </div>
+</ng-container>
