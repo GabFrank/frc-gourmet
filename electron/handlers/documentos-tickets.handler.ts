@@ -2418,6 +2418,8 @@ export async function printCierreCajaInternal(
  */
 export interface DeliveryTicketBuild {
   lines: TicketLine[];
+  ctx: ContextoTicket;
+  secciones: SeccionesTicket;
   /** Total a pagar por el pedido, ya con descuentos/aumentos y envío. */
   total: number;
   /** Neto ya cobrado (PAGO − VUELTO), en moneda principal. */
@@ -2547,7 +2549,10 @@ export async function buildDeliveryTicketLines(
   // existe y se omite en vez de imprimirse en blanco.
   const esRetiro = (delivery as any).modo === 'RETIRO';
 
-  const lines: TicketLine[] = [...headerLines];
+  const marcas = new MarcasSecciones();
+  const lines: TicketLine[] = [];
+  marcas.marcar('encabezado', lines);
+  lines.push(...headerLines);
   lines.push(ticketSeparador('='));
   lines.push(ticketText(esRetiro ? 'RETIRO EN LOCAL' : 'DELIVERY',
     { align: 'C', bold: true, size: 'tall' }));
@@ -2557,6 +2562,7 @@ export async function buildDeliveryTicketLines(
 
   // Bloque de entrega. La dirección va en su propia línea a ancho completo:
   // en 32 columnas un `ticketKv` la truncaría justo donde importa.
+  marcas.marcar('cliente', lines);
   lines.push(ticketKv('CLIENTE', nombreCliente));
   lines.push(ticketKv('TEL', delivery.telefono || '—'));
   if (!esRetiro) {
@@ -2578,6 +2584,8 @@ export async function buildDeliveryTicketLines(
   // número y alineada entre líneas. Con 5 la x quedaba pegada al producto.
   const cantW = 6;
   const descW = width - cantW - totalW;
+  marcas.marcar('items', lines);
+  const itemsCtx: Record<string, any>[] = [];
   lines.push(ticketSeparador('-'));
   lines.push(ticketColumns([
     { text: 'CANT', width: cantW, align: 'L' },
@@ -2618,11 +2626,20 @@ export async function buildDeliveryTicketLines(
     for (const c of (cambiosByItem.get(it.id) || [])) detalle(`CAMBIAR ${c}`);
     for (const extra of (adicionalesByItem.get(it.id) || [])) detalle(`+ ${extra}`);
     for (const obs of (observacionesByItem.get(it.id) || [])) detalle(obs);
+    itemsCtx.push({
+      cantidad: qty, nombre: (it.producto?.nombre || 'PRODUCTO').toUpperCase(), precioUnitario: precio, total: totalLinea,
+      detalle: variacion
+        ? componerDetalleVariacion(variacion.presentacion, variacion.sabores, { mostrarPresentacion: variacion.mostrarPresentacion })
+        : ((it as any).ensambladoDescripcion ? String((it as any).ensambladoDescripcion).toUpperCase() : ''),
+      adicionales: adicionalesByItem.get(it.id) || [],
+      observacion: (observacionesByItem.get(it.id) || []).join(' / '),
+    });
   }
   if (items.length === 0) {
     lines.push(ticketText('(SIN ITEMS CARGADOS)', { align: 'C' }));
   }
 
+  marcas.marcar('totales', lines);
   lines.push(ticketSeparador('-'));
   if (descuentoItems > 0 || descPago > 0 || aumPago > 0 || costoEnvio > 0) {
     lines.push(ticketKv('SUBTOTAL', `Gs. ${ticketFmtMonto(bruto)}`));
@@ -2704,10 +2721,21 @@ export async function buildDeliveryTicketLines(
     // cuando el cliente saca la plata.
     for (const l of totalesOtras) lines.push(l);
   }
+  marcas.marcar('pie', lines);
   lines.push(ticketSeparador('='));
   lines.push(ticketBlank());
 
-  return { lines, total, yaPagado, saldo, itemsImpresos: items.length };
+  const ctx = await contextoBase(dataSource, {
+    venta: { id: venta?.id ?? '', fecha: delivery.fechaAbierto || new Date(), cliente: nombreCliente, total, pagado: yaPagado, saldo, esDelivery: !esRetiro },
+    delivery: {
+      id: deliveryId, telefono: delivery.telefono || '', direccion: (delivery.direccion || '').toUpperCase(),
+      referencia: (delivery.observacion || '').toUpperCase(),
+      zona: delivery.precioDelivery?.descripcion ? String(delivery.precioDelivery.descripcion).toUpperCase() : '',
+      repartidor: repartidor ? String(repartidor).toUpperCase() : '', cobrar: Math.max(0, saldo), esRetiro,
+    },
+  }, { items: itemsCtx });
+
+  return { lines, ctx, secciones: marcas.cortar(lines), total, yaPagado, saldo, itemsImpresos: items.length };
 }
 
 export async function printDeliveryTicketInternal(
@@ -2741,7 +2769,8 @@ export async function printDeliveryTicketInternal(
     return { ok: false, printed: [], errors: [{ message: `Delivery ${deliveryId} no encontrado` }] };
   }
 
-  const res = await printTicketSpec(printer, { printerWidth: width, lines: build.lines, cutAtEnd: true });
+  const finales = await aplicarDiseno(dataSource, 'DELIVERY', printer, width, build.ctx, build.secciones, build.lines);
+  const res = await printTicketSpec(printer, { printerWidth: width, lines: finales, cutAtEnd: true });
   if (!res.ok) {
     broadcastPrinterEvent({
       level: 'error',
