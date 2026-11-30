@@ -41,7 +41,7 @@ export interface TicketDisenoHistorial {
 
 export interface TicketDisenoPreview {
   html: string;
-  ejemplo: 'REAL' | 'EJEMPLO';
+  ejemplo: 'REAL' | 'EJEMPLO' | 'ROTULOS';
   advertencias: string[];
 }
 

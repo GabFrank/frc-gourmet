@@ -23,6 +23,34 @@ export type AlineacionBloque = 'L' | 'C' | 'R';
 export type TamanoBloque = 'normal' | 'tall' | 'wide' | 'big';
 export type FormatoValor = 'texto' | 'monto' | 'fecha' | 'fechahora' | 'cantidad';
 
+/**
+ * Letra propia de un bloque de texto o variable. Solo en modo IMAGEN: por ESC/POS
+ * la impresora usa su fuente interna y estos campos se ignoran.
+ */
+export const FUENTES_IMAGEN: Record<string, { etiqueta: string; css: string }> = {
+  mono: { etiqueta: 'Monoespaciada (la de siempre)', css: '"DejaVu Sans Mono","Courier New",monospace' },
+  arial: { etiqueta: 'Arial', css: 'Arial,Helvetica,sans-serif' },
+  verdana: { etiqueta: 'Verdana', css: 'Verdana,Geneva,sans-serif' },
+  tahoma: { etiqueta: 'Tahoma', css: 'Tahoma,Verdana,sans-serif' },
+  times: { etiqueta: 'Times New Roman', css: '"Times New Roman",Times,serif' },
+  georgia: { etiqueta: 'Georgia', css: 'Georgia,serif' },
+  impact: { etiqueta: 'Impact', css: 'Impact,"Arial Black",sans-serif' },
+  courier: { etiqueta: 'Courier New', css: '"Courier New",Courier,monospace' },
+};
+export const TAMANO_PX_MIN = 10;
+export const TAMANO_PX_MAX = 72;
+
+export interface LetraBloque {
+  fuente?: string;            // clave de FUENTES_IMAGEN
+  tamanoPx?: number;          // entero, TAMANO_PX_MIN..TAMANO_PX_MAX
+  cursiva?: boolean;
+}
+
+/** El bloque pide letra propia (fuente, tamaño o cursiva). */
+export function tieneLetraPropia(b: any): boolean {
+  return !!b && (b.tipo === 'texto' || b.tipo === 'variable') && (!!b.fuente || b.tamanoPx != null || !!b.cursiva);
+}
+
 export interface CondicionBloque {
   variable: string;
   op: '=' | '!=' | 'vacio' | 'novacio';
@@ -38,7 +66,7 @@ interface BloqueBase {
   pos?: PosicionLibre;
 }
 
-export interface BloqueTexto extends BloqueBase {
+export interface BloqueTexto extends BloqueBase, LetraBloque {
   tipo: 'texto';
   texto: string;              // admite {{variable}} y {{variable|formato}}
   align?: AlineacionBloque;
@@ -48,7 +76,7 @@ export interface BloqueTexto extends BloqueBase {
   underline?: boolean;
 }
 
-export interface BloqueVariable extends BloqueBase {
+export interface BloqueVariable extends BloqueBase, LetraBloque {
   tipo: 'variable';
   etiqueta?: string;
   variable: string;
@@ -169,6 +197,16 @@ export function validarDiseno(
       const largo = (b.base64 || '').length * 0.75;
       if (!/^data:image\/(png|jpe?g);base64,/.test(b.base64 || '')) errores.push('La imagen tiene que ser PNG o JPG.');
       else if (largo > BYTES_MAX_IMAGEN) errores.push('La imagen pesa más de 300 KB.');
+    }
+    if (b.tipo === 'texto' || b.tipo === 'variable') {
+      const l = b as LetraBloque;
+      if (l.fuente != null && !Object.prototype.hasOwnProperty.call(FUENTES_IMAGEN, l.fuente)) {
+        errores.push(`El bloque ${b.id} tiene una fuente que no existe.`);
+      }
+      if (l.tamanoPx != null && (typeof l.tamanoPx !== 'number' || !Number.isInteger(l.tamanoPx)
+        || l.tamanoPx < TAMANO_PX_MIN || l.tamanoPx > TAMANO_PX_MAX)) {
+        errores.push(`El tamaño de letra del bloque ${b.id} tiene que ser un número entero entre ${TAMANO_PX_MIN} y ${TAMANO_PX_MAX}.`);
+      }
     }
     if (layout === 'LIBRE' && !b.pos && b.tipo !== 'corte' && b.tipo !== 'beep') {
       errores.push(`El bloque ${b.id} no tiene posición en el lienzo.`);

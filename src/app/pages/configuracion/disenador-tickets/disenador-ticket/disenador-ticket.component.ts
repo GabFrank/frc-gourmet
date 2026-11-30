@@ -37,6 +37,9 @@ import {
   disenoBase,
   pxPapel,
   validarDiseno,
+  FUENTES_IMAGEN,
+  TAMANO_PX_MIN,
+  TAMANO_PX_MAX,
 } from '../../../../database/entities/sistema/ticket-diseno.model';
 import { ImpresoraOpcion, TicketDisenosService } from '../ticket-disenos.service';
 
@@ -112,6 +115,9 @@ export class DisenadorTicketComponent implements OnDestroy {
   readonly tamanos = [
     { v: 'normal', l: 'Normal' }, { v: 'tall', l: 'Doble alto' }, { v: 'wide', l: 'Doble ancho' }, { v: 'big', l: 'Grande' },
   ];
+  readonly fuentes = Object.entries(FUENTES_IMAGEN).map(([v, f]) => ({ v, l: f.etiqueta, css: f.css }));
+  readonly tamanoMin = TAMANO_PX_MIN;
+  readonly tamanoMax = TAMANO_PX_MAX;
   readonly operadores = [
     { v: 'novacio', l: 'tiene valor' }, { v: 'vacio', l: 'está vacío' }, { v: '=', l: 'es igual a' }, { v: '!=', l: 'es distinto de' },
   ];
@@ -141,7 +147,7 @@ export class DisenadorTicketComponent implements OnDestroy {
   imprimiendo = false;
 
   previewHtml: SafeHtml | null = null;
-  previewEjemplo: 'REAL' | 'EJEMPLO' | null = null;
+  previewEjemplo: 'REAL' | 'EJEMPLO' | 'ROTULOS' | null = null;
   advertencias: string[] = [];
   previewCargando = false;
   previewError = '';
@@ -267,6 +273,13 @@ export class DisenadorTicketComponent implements OnDestroy {
   }
 
   // ─── cambios / validación / vista previa ─────────────────────────────────
+
+  /** Tamaño en px: vacío lo quita (vuelve al normal); si no, se guarda como entero. */
+  cambiarTamanoPx(b: any, v: any): void {
+    if (v === null || v === undefined || v === '') delete b.tamanoPx;
+    else b.tamanoPx = Math.round(Number(v));
+    this.changed();
+  }
 
   changed(): void {
     this.dirty = true;

@@ -522,3 +522,7 @@ $primario: #1976d2;
   border: 0;
   transform-origin: top left;
 }
+
+.letra-propia { margin-top: 8px; border-top: 1px dashed rgba(0, 0, 0, 0.15); padding-top: 8px; }
+.sub-titulo { font-size: 12px; font-weight: 500; opacity: 0.7; margin-bottom: 6px; }
+.nota-letra { font-size: 12px; opacity: 0.75; margin: 8px 0 0; display: flex; gap: 4px; align-items: flex-start; }

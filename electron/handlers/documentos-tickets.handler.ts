@@ -2859,7 +2859,10 @@ function registrarMuestrasTickets(): void {
     return id ? () => printVentaTicketInternal(ds, id, { isPrecuenta: true }) : null;
   });
   conCaptura('COMANDA', async (ds) => {
-    const id = await ultimoId(ds, Venta);
+    // La última venta de mesa o con comanda (una de mostrador no tiene comanda).
+    const fila: any = await ds.getRepository(Venta).createQueryBuilder('v').select('v.id', 'id')
+      .where('v.mesa_id IS NOT NULL OR v.comanda_id IS NOT NULL').orderBy('v.id', 'DESC').limit(1).getRawOne();
+    const id = fila?.id ? Number(fila.id) : null;
     return id ? () => printComandaInternal(ds, id, { forceReprint: true, silent: true } as any) : null;
   });
   conCaptura('DELIVERY', async (ds) => {

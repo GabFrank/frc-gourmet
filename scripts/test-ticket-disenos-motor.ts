@@ -15,7 +15,8 @@ import { MarcasSecciones } from '../electron/utils/ticket-disenos/secciones';
 import {
   aplicarDiseno, elegirDiseno, invalidarCacheDisenos, __setRenderPngForTests, estadisticasAplicar, TIMEOUT_IMAGEN_MS,
 } from '../electron/utils/ticket-disenos/aplicar';
-import { lineasAHtml, libreAHtml, esc } from '../electron/utils/ticket-disenos/render-html';
+import { lineasAHtml, libreAHtml, flujoAHtml, esc } from '../electron/utils/ticket-disenos/render-html';
+import { muestraDeEjemplo } from '../electron/utils/ticket-disenos/muestras';
 import { CATALOGO } from '../electron/utils/ticket-disenos/catalogo';
 import { validarDiseno, disenoBase, TIPOS_DOCUMENTO_TICKET } from '../src/app/database/entities/sistema/ticket-diseno.model';
 import { ticketText, ticketKv, renderTicketToPlainText, TicketLine } from '../electron/utils/ticket.utils';
@@ -163,6 +164,48 @@ async function main() {
   await aplicarDiseno(dsCuenta, 'VENTA', {}, 32, ctx, secciones, fab);
   Date.now = realNow;
   ok(consultas === 2, 'pasados 30 s vuelve a leer (vale un UPDATE directo o de otra PC)', consultas);
+
+  console.log('\n[motor] letra propia (modo imagen)');
+  {
+    const catV = (CATALOGO as any)['VENTA'];
+    const base = disenoBase(catV);
+    const conLetra = (extra: any) => ({ ...base, bloques: [...base.bloques, { id: 'L', tipo: 'texto', texto: 'GRACIAS {{venta.cliente}}', ...extra }] });
+    ok(validarDiseno(conLetra({ fuente: 'georgia', tamanoPx: 36, cursiva: true }) as any, catV, 'IMAGEN', 'FLUJO').length === 0, 'fuente, tamaño y cursiva válidos se aceptan');
+    ok(validarDiseno(conLetra({ fuente: 'comic;}body{x' }) as any, catV, 'IMAGEN', 'FLUJO').some((e) => /fuente/.test(e)), 'fuente fuera de la lista se rechaza');
+    for (const t of [9, 73, 20.5, '30', NaN]) {
+      ok(validarDiseno(conLetra({ tamanoPx: t }) as any, catV, 'IMAGEN', 'FLUJO').some((e) => /entero entre 10 y 72/.test(e)), `tamaño ${String(t)} se rechaza`);
+    }
+    const def = conLetra({ fuente: 'georgia', tamanoPx: 36, cursiva: true, align: 'C', bold: true });
+    const html = flujoAHtml(def as any, ctx, {}, 48);
+    ok(/font-family:Georgia,serif;font-size:36px/.test(html) && /font-style:italic/.test(html) && /text-align:center/.test(html) && /font-weight:bold/.test(html), 'el HTML de imagen lleva fuente, tamaño, cursiva, alineación y negrita');
+    ok(html.includes('GRACIAS ÁNGEL PÉREZ'), 'el texto con letra propia interpola variables (y conserva acentos en imagen)');
+    const libre = libreAHtml({ ...def, bloques: def.bloques.map((b: any, i: number) => ({ ...b, pos: { x: 0, y: i * 40, w: 300 } })) } as any, ctx, {}, 48);
+    ok(/font-size:36px/.test(libre), 'en el lienzo libre también');
+    const inj = flujoAHtml(conLetra({ fuente: 'nope', tamanoPx: 999, texto: '<img src=x onerror=1>' }) as any, ctx, {}, 48);
+    ok(!/<img src=x/.test(inj) && /font-size:72px/.test(inj) && /DejaVu Sans Mono/.test(inj), 'sin validar: el texto se escapa, la fuente desconocida cae a la de siempre y el tamaño se acota a 72');
+    const sinLetra = renderDiseno(conLetra({}) as any, ctx, {}, 32);
+    const conLetraEsc = renderDiseno(conLetra({ fuente: 'georgia', tamanoPx: 36, cursiva: true }) as any, ctx, {}, 32);
+    ok(JSON.stringify(sinLetra) === JSON.stringify(conLetraEsc), 'ESC/POS ignora fuente, tamaño en px y cursiva (mismas líneas)');
+    const v = flujoAHtml({ version: 1, bloques: [{ id: 'v', tipo: 'variable', etiqueta: 'TOTAL', variable: 'venta.total', formato: 'monto', tamanoPx: 40 }] } as any, ctx, {}, 48);
+    ok(/TOTAL: 150\.000/.test(v) && /font-size:40px/.test(v), 'una variable con letra propia sale «ETIQUETA: valor» con su tamaño');
+  }
+
+  console.log('\n[motor] ticket de ejemplo de la vista previa');
+  for (const tipo of TIPOS_DOCUMENTO_TICKET) {
+    for (const w of [32, 48]) {
+      const m = muestraDeEjemplo(tipo, w);
+      const lineas = m ? Object.values(m.secciones).flat() : [];
+      const texto = m ? plano(lineas as any, w) : '';
+      ok(!!m && lineas.length > 3 && !/\[ [A-ZÁÉÍÓÚ]/.test(texto), `${tipo}@${w}: ticket de ejemplo completo (${lineas.length} líneas)`);
+    }
+  }
+  const mv = muestraDeEjemplo('VENTA', 48)!;
+  const fechas: any[] = [];
+  const buscar = (x: any) => { if (x instanceof Date) fechas.push(x); else if (x && typeof x === 'object') Object.values(x).forEach(buscar); };
+  buscar(mv.ctx);
+  ok(fechas.length > 0 && fechas.every((d) => !isNaN(d.getTime())), `las fechas del ejemplo vuelven a ser Date (${fechas.length})`);
+  (mv.secciones as any).x = [];
+  ok(!(muestraDeEjemplo('VENTA', 48)!.secciones as any).x, 'cada pedido recibe una copia nueva del ejemplo');
 
   console.log(`\n[ticket-disenos-motor] ${passed} OK, ${failed} FALLARON`);
   process.exit(failed > 0 ? 1 : 0);

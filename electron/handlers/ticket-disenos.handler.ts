@@ -19,6 +19,7 @@ import { catalogoCompleto, catalogoDe } from '../utils/ticket-disenos/catalogo';
 import { invalidarCacheDisenos, lineasDeDiseno, htmlDeDiseno, impresoraSoloTexto } from '../utils/ticket-disenos/aplicar';
 import { ContextoTicket, SeccionesTicket } from '../utils/ticket-disenos/render-escpos';
 import { lineasAHtml } from '../utils/ticket-disenos/render-html';
+import { muestraDeEjemplo } from '../utils/ticket-disenos/muestras';
 import { TicketLine, printTicketSpec, printerWidthToChars, ticketText } from '../utils/ticket.utils';
 
 type GetCurrentUser = () => Usuario | null;
@@ -75,7 +76,9 @@ async function registrarHistorial(ds: DataSource, d: TicketDiseno, accion: strin
   }));
 }
 
-export async function muestraPara(ds: DataSource, tipo: TipoDocumentoTicket, width: number): Promise<{ muestra: MuestraTicket; ejemplo: 'REAL' | 'EJEMPLO' }> {
+export async function muestraPara(
+  ds: DataSource, tipo: TipoDocumentoTicket, width: number, opts: { soloReal?: boolean } = {},
+): Promise<{ muestra: MuestraTicket; ejemplo: 'REAL' | 'EJEMPLO' | 'ROTULOS' }> {
   const gen = generadores.get(tipo);
   if (gen) {
     try {
@@ -85,7 +88,11 @@ export async function muestraPara(ds: DataSource, tipo: TipoDocumentoTicket, wid
       console.warn(`[ticket-disenos] no pude armar la muestra real de ${tipo}:`, (e as any)?.message || e);
     }
   }
-  return { muestra: muestraEjemplo(tipo), ejemplo: 'EJEMPLO' };
+  if (opts.soloReal) return { muestra: muestraEjemplo(tipo), ejemplo: 'ROTULOS' };
+  // Sin documentos reales: el ticket completo de ejemplo (datos ficticios).
+  const ej = muestraDeEjemplo(tipo, width);
+  if (ej) return { muestra: { ...ej, lines: Object.values(ej.secciones).flat() }, ejemplo: 'EJEMPLO' };
+  return { muestra: muestraEjemplo(tipo), ejemplo: 'ROTULOS' };
 }
 
 export function registerTicketDisenosHandlers(dataSource: DataSource, getCurrentUser: GetCurrentUser) {

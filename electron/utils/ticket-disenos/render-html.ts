@@ -11,9 +11,11 @@
  */
 import * as fs from 'fs';
 import type { BloqueTicket, DefinicionDiseno } from '../../../src/app/database/entities/sistema/ticket-diseno.model';
-import { pxPapel } from '../../../src/app/database/entities/sistema/ticket-diseno.model';
+import { FUENTES_IMAGEN, TAMANO_PX_MAX, TAMANO_PX_MIN, pxPapel, tieneLetraPropia } from '../../../src/app/database/entities/sistema/ticket-diseno.model';
 import type { TicketLine } from '../ticket.utils';
-import { ContextoTicket, SeccionesTicket, renderBloque } from './render-escpos';
+import {
+  ContextoTicket, SeccionesTicket, cumpleCondicion, formatear, interpolar, leerVariable, renderBloque,
+} from './render-escpos';
 
 const PX_CHAR = 12;
 const FONT_PX = 20; // monoespaciada: 0,6 em ≈ 12 px
@@ -90,6 +92,30 @@ function pagina(width: number, cuerpo: string, alto?: number): string {
 </style></head><body><div class="p">${cuerpo}</div></body></html>`;
 }
 
+/**
+ * Bloque de texto o variable con letra propia (solo modo imagen): un párrafo con
+ * esa fuente, tamaño y cursiva, que corta las líneas solo según el ancho real.
+ * La fuente sale de la lista cerrada FUENTES_IMAGEN (nunca del texto del usuario)
+ * y el tamaño se acota, así que no se puede inyectar CSS.
+ */
+export function bloqueConLetraHtml(b: any, ctx: ContextoTicket): string {
+  const leer = (clave: string) => leerVariable(ctx, clave);
+  if (!cumpleCondicion(b.condicion, leer)) return '';
+  const texto = b.tipo === 'texto'
+    ? interpolar(b.texto || '', leer)
+    : [b.etiqueta, formatear(leer(b.variable), b.formato)].filter((x) => x != null && x !== '').join(b.estilo === 'linea' ? ' ' : ': ');
+  if (!texto) return '';
+  const fuente = (FUENTES_IMAGEN[b.fuente] || FUENTES_IMAGEN['mono']).css;
+  const px = Math.min(TAMANO_PX_MAX, Math.max(TAMANO_PX_MIN, Math.round(Number(b.tamanoPx) || FONT_PX)));
+  const estilo = [
+    `font-family:${fuente}`, `font-size:${px}px`, 'line-height:1.2', 'white-space:pre-wrap', 'overflow-wrap:anywhere',
+    `text-align:${b.align === 'C' ? 'center' : b.align === 'R' ? 'right' : 'left'}`,
+    b.bold ? 'font-weight:bold' : '', b.cursiva ? 'font-style:italic' : '', b.underline ? 'text-decoration:underline' : '',
+    b.invert ? 'background:#000;color:#fff' : '',
+  ].filter(Boolean).join(';');
+  return `<div class="letra" style="${estilo}">${esc(texto)}</div>`;
+}
+
 /** Armado en lista: las mismas líneas que saldrían por ESC/POS, dibujadas. */
 export function lineasAHtml(lines: TicketLine[], width: number, opts: { logo?: string | null } = {}): string {
   return pagina(width, lines.map((l) => lineaHtml(l, width, opts.logo ?? null)).join(''));
@@ -117,6 +143,8 @@ export function libreAHtml(
     if (b.tipo === 'imagen') {
       const src = b.origen === 'logo' ? (opts.logo ?? null) : dataUrlSegura(b.base64);
       html = src ? `<img src="${src}" style="width:100%">` : '';
+    } else if (tieneLetraPropia(b)) {
+      html = bloqueConLetraHtml(b, ctx);
     } else {
       html = renderBloque(b, ctx, secciones, cols, { logoPath: opts.logoPath }).map((l) => lineaHtml(l, cols, opts.logo ?? null)).join('');
     }
@@ -140,6 +168,10 @@ export function flujoAHtml(
       if (src && renderBloque({ ...b, origen: 'logo' } as any, ctx, secciones, width, { logoPath: 'x' }).length) {
         partes.push(`<div class="img"><img src="${src}" style="width:${ancho}%"></div>`);
       }
+      continue;
+    }
+    if (tieneLetraPropia(b)) {
+      partes.push(bloqueConLetraHtml(b, ctx));
       continue;
     }
     for (const l of renderBloque(b, ctx, secciones, width, { logoPath: opts.logoPath })) {

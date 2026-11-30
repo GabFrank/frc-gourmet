@@ -210,6 +210,7 @@
             <mat-checkbox [(ngModel)]="sel.underline" (ngModelChange)="changed()">Subrayado</mat-checkbox>
             <mat-checkbox [(ngModel)]="sel.invert" (ngModelChange)="changed()">Invertido</mat-checkbox>
           </div>
+          <ng-container *ngTemplateOutlet="letra"></ng-container>
         </ng-container>
 
         <!-- variable -->
@@ -241,6 +242,7 @@
           </div>
           <ng-container *ngTemplateOutlet="alineacion"></ng-container>
           <mat-checkbox [(ngModel)]="sel.bold" (ngModelChange)="changed()">Negrita</mat-checkbox>
+          <ng-container *ngTemplateOutlet="letra"></ng-container>
         </ng-container>
 
         <!-- lista -->
@@ -483,6 +485,30 @@
           </span>
         </div>
 
+        <ng-template #letra>
+          <div class="letra-propia" *ngIf="modo === 'IMAGEN'; else letraEscpos">
+            <div class="sub-titulo">Letra (modo imagen)</div>
+            <mat-form-field appearance="outline">
+              <mat-label>Fuente</mat-label>
+              <mat-select [(ngModel)]="sel.fuente" (ngModelChange)="changed()">
+                <mat-option [value]="undefined">Como el resto del ticket</mat-option>
+                <mat-option *ngFor="let f of fuentes" [value]="f.v"><span [style.font-family]="f.css">{{ f.l }}</span></mat-option>
+              </mat-select>
+            </mat-form-field>
+            <div class="fila-2">
+              <mat-form-field appearance="outline">
+                <mat-label>Tamaño (px)</mat-label>
+                <input matInput type="number" step="1" [min]="tamanoMin" [max]="tamanoMax" [(ngModel)]="sel.tamanoPx" (ngModelChange)="cambiarTamanoPx(sel, $event)" />
+                <mat-hint>{{ tamanoMin }} a {{ tamanoMax }}; vacío = normal</mat-hint>
+              </mat-form-field>
+              <mat-checkbox [(ngModel)]="sel.cursiva" (ngModelChange)="changed()">Cursiva</mat-checkbox>
+            </div>
+          </div>
+          <ng-template #letraEscpos>
+            <p class="nota-letra"><mat-icon class="mini">info</mat-icon> En texto ESC/POS la impresora usa su propia letra: elegí el tamaño y el estilo. Para elegir fuente, tamaño en px o cursiva, pasá el ticket a modo Imagen.</p>
+          </ng-template>
+        </ng-template>
+
         <ng-template #alineacion>
           <div class="grupo-prop">
             <span class="grupo-label">Alineación</span>
@@ -503,7 +529,8 @@
         <mat-spinner *ngIf="previewCargando" diameter="16"></mat-spinner>
       </div>
       <div class="preview-meta">
-        <span class="etiqueta-ejemplo" *ngIf="previewEjemplo === 'EJEMPLO'">Datos de ejemplo</span>
+        <span class="etiqueta-ejemplo" *ngIf="previewEjemplo === 'EJEMPLO'" matTooltip="No hay documentos de este tipo todavía: se muestra un ticket de ejemplo con datos ficticios">Ticket de ejemplo</span>
+        <span class="etiqueta-ejemplo" *ngIf="previewEjemplo === 'ROTULOS'">Solo rótulos (sin ejemplo)</span>
         <span class="etiqueta-real" *ngIf="previewEjemplo === 'REAL'">Último documento real</span>
       </div>
       <ul class="advertencias" *ngIf="advertencias.length">

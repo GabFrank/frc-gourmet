@@ -60,6 +60,7 @@ const docs = require('../electron/handlers/documentos-tickets.handler');
 
 const FIXTURE = path.resolve(__dirname, 'fixtures/ticket-disenos-dorado.json');
 const GRABAR = process.argv.includes('--grabar');
+const GRABAR_MUESTRAS = process.argv.includes('--grabar-muestras');
 /**
  * `--diseno-base`: antes de imprimir activa, para los 13 tipos, el diseño base
  * del diseñador (las secciones de fábrica en orden). Tiene que dar EXACTAMENTE
@@ -520,6 +521,40 @@ async function main() {
   for (const c of capturas) {
     const desborda = c.texto.split('\n').filter(l => l.length > c.ancho);
     if (desborda.length) console.log(`    (info) ${clave(c)}: ${desborda.length} línea(s) de texto plano pasan de ${c.ancho} col.`);
+  }
+
+  // ── Ticket de ejemplo de la vista previa (muestras-ejemplo.json) ─────────
+  // Las muestras se arman con estos mismos datos semilla. Si cambia una sección
+  // de fábrica o la semilla, esta comparación avisa que hay que regenerarlas.
+  if (!DISENO_BASE) {
+    const { muestraPara } = require('../electron/handlers/ticket-disenos.handler');
+    const { TIPOS_DOCUMENTO_TICKET } = require('../src/app/database/entities/sistema/ticket-diseno.model');
+    const { serializarMuestras, RUTA_MUESTRAS } = require('../electron/utils/ticket-disenos/muestras');
+    const muestras: Record<string, any> = {};
+    for (const tipo of TIPOS_DOCUMENTO_TICKET) {
+      for (const w of [32, 48]) {
+        let { muestra, ejemplo } = await muestraPara(ds, tipo, w, { soloReal: true });
+        if (ejemplo !== 'REAL' && tipo === 'CONTEO_CAJA') {
+          // El acta de conteo no sale de la base (la arma la pantalla de conteo): se captura el disparo de arriba.
+          const { capturarMuestra } = require('../electron/utils/ticket-disenos/aplicar');
+          const imp = impresoras.find((p: any) => ticketUtils.printerWidthToChars(p.width) === w);
+          const m = await capturarMuestra(tipo, () => invokeHandler('print-conteo-caja-ticket', {
+            conteoId: conteoCi.id, total: 1250000, diferencia: -15000, cajaNombre: 'Caja Principal', responsable: 'María Gómez', printerId: imp.id,
+          }));
+          if (m) { muestra = m; ejemplo = 'REAL'; }
+        }
+        ok(ejemplo === 'REAL', `muestra ${tipo}@${w}: armada con el documento semilla`);
+        if (ejemplo === 'REAL') muestras[`${tipo}@${w}`] = { ctx: muestra.ctx, secciones: muestra.secciones };
+      }
+    }
+    const json = serializarMuestras(muestras);
+    if (GRABAR_MUESTRAS) {
+      fs.writeFileSync(RUTA_MUESTRAS, json, 'utf8');
+      console.log(`[grabar-muestras] ${Object.keys(muestras).length} muestras → ${path.relative(process.cwd(), RUTA_MUESTRAS)}`);
+    } else {
+      const guardado = fs.existsSync(RUTA_MUESTRAS) ? fs.readFileSync(RUTA_MUESTRAS, 'utf8') : '';
+      ok(guardado === json, 'muestras-ejemplo.ts al día con las secciones de fábrica (si no: --grabar-muestras)');
+    }
   }
 
   await ds.destroy();
