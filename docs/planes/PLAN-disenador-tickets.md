@@ -115,3 +115,12 @@ Comunes: `id`, `tipo`, `condicion?` (`{ variable, op: '='|'!='|'vacio'|'novacio'
 4. Motor imagen (FLUJO y LIBRE) + vista previa.
 5. UI del diseñador (lista + editor + lienzo + vista previa + imprimir prueba).
 6. Pruebas de interfaz con cobro y factura, test:all, auditoría del diff, PR en borrador con capturas. Merge solo con OK del propietario tras imprimir en el local.
+
+## 12. Observaciones de la auditoría del plan (29/11, aprobada) — se aplican al implementar
+
+1. **Fallback también en IMAGEN:** el render (BrowserWindow + capturePage) corre con timeout de 8 s; si falla, vence o `printImageBuffer` tira error, se imprime la versión de fábrica (ESC/POS) en la misma llamada. Prueba en `test:ticket-disenos-motor` con un render que lanza y otro que no responde.
+2. **HTML seguro:** todo texto (variables y texto libre) se escapa; la ventana offscreen usa `sandbox`, `javascript: false`, sin `nodeIntegration`, CSP `default-src 'none'; img-src data:; style-src 'unsafe-inline'`; imágenes solo inline base64 (el logo se lee de disco y se convierte). La vista previa del diseñador se muestra en `<iframe sandbox srcdoc>`.
+3. **Documentos con contenido legal o de control** (pagaré CPC, vale, retiro, conteo y cierre de caja, acreditación POS, recibos de cuotas): las secciones obligatorias (leyenda del pagaré, montos, firmas, totales) quedan marcadas como requeridas en el catálogo; el handler rechaza guardar o activar un diseño de esos tipos sin ellas. Auditoría: `created_by`/`updated_by` del `BaseEntity` más un registro en `ticket_disenos_historial` (diseño, usuario, acción, definición anterior, fecha) en cada guardar/activar/desactivar/borrar.
+4. **Caché con TTL:** los diseños activos se cachean 30 s (además de invalidarse al guardar o activar). Un `UPDATE` directo o un cambio desde otra PC vale a los 30 s sin reiniciar.
+5. **Dorado de punta a punta:** además del builder, la prueba dorada pasa por la función de impresión completa con `aplicarDiseno` conectado y sin diseño activo (impresora simulada que captura los bytes ESC/POS y el texto plano del fallback), incluidos los extras del ticket de venta (cajón, beep, corte).
+6. **Precisiones:** un diseño de tipo `FICHA` se aplica a cada ficha impresa; la excepción por impresora usa la impresora real de destino que resuelve `getPrinterByRol` en todos los tipos (no solo comanda). En la prueba de interfaz la copia usa solo impresoras simuladas (tipo archivo/consola en la base local); no hay ninguna impresora de producción configurada en la estación.
