@@ -60,7 +60,8 @@ import { computeResumenCaja } from '../utils/resumen-caja.utils';
 
 import type { TipoDocumentoTicket } from '../../src/app/database/entities/sistema/ticket-diseno.model';
 import { MarcasSecciones } from '../utils/ticket-disenos/secciones';
-import { aplicarDiseno } from '../utils/ticket-disenos/aplicar';
+import { aplicarDiseno, capturarMuestra } from '../utils/ticket-disenos/aplicar';
+import { registrarGeneradorMuestra } from './ticket-disenos.handler';
 import { contextoBase } from '../utils/ticket-disenos/contexto';
 import type { ContextoTicket, SeccionesTicket } from '../utils/ticket-disenos/render-escpos';
 
@@ -1754,6 +1755,7 @@ export function registerDocumentosTicketsHandlers(
   dataSource: DataSource,
   getCurrentUser: GetCurrentUser,
 ) {
+  registrarMuestrasTickets();
   /** Detalle de variación de los ítems de una venta, para el panel del PdV. */
   ipcMain.handle('get-detalle-variacion-items', async (_e: any, itemIds: number[]) => {
     return await detalleVariacionDeItems(dataSource, itemIds || []);
@@ -2825,4 +2827,72 @@ export async function printDeliveryTicketInternal(
     printed: [{ itemId: deliveryId, sectorId: null, printerId: printer.id, printerName: printer.name }],
     errors: [],
   };
+}
+
+// ============================================================
+// MUESTRAS PARA LA VISTA PREVIA DEL DISEÑADOR
+// ============================================================
+//
+// Cada generador corre la impresión real del último documento de su tipo
+// dentro de `capturarMuestra`: se corta en `aplicarDiseno`, antes de mandar
+// nada a la impresora y de registrar la impresión (PLAN-disenador-tickets §7).
+
+async function ultimoId(dataSource: DataSource, entidad: any, where: any = {}): Promise<number | null> {
+  const fila: any = await dataSource.getRepository(entidad).findOne({ where, order: { id: 'DESC' } as any, select: ['id'] as any });
+  return fila?.id ?? null;
+}
+
+function registrarMuestrasTickets(): void {
+  const conCaptura = (tipo: TipoDocumentoTicket, fn: (ds: DataSource, width: number) => Promise<(() => Promise<any>) | null>) =>
+    registrarGeneradorMuestra(tipo, async (ds, width) => {
+      const correr = await fn(ds, width);
+      if (!correr) return null;
+      return capturarMuestra(tipo, correr);
+    });
+
+  conCaptura('VENTA', async (ds) => {
+    const id = await ultimoId(ds, Venta, { estado: VentaEstado.CONCLUIDA as any });
+    return id ? () => printVentaTicketInternal(ds, id, {}) : null;
+  });
+  conCaptura('PRECUENTA', async (ds) => {
+    const id = await ultimoId(ds, Venta);
+    return id ? () => printVentaTicketInternal(ds, id, { isPrecuenta: true }) : null;
+  });
+  conCaptura('COMANDA', async (ds) => {
+    const id = await ultimoId(ds, Venta);
+    return id ? () => printComandaInternal(ds, id, { forceReprint: true, silent: true } as any) : null;
+  });
+  conCaptura('DELIVERY', async (ds) => {
+    const id = await ultimoId(ds, Delivery);
+    return id ? () => printDeliveryTicketInternal(ds, id, {}) : null;
+  });
+  conCaptura('CIERRE_CAJA', async (ds) => {
+    const { Caja } = require('../../src/app/database/entities/financiero/caja.entity');
+    const id = await ultimoId(ds, Caja);
+    return id ? () => printCierreCajaInternal(ds, id, {}) : null;
+  });
+  conCaptura('PAGARE_CPC', async (ds) => {
+    const { CuentaPorCobrar } = require('../../src/app/database/entities/financiero/cuenta-por-cobrar.entity');
+    const id = await ultimoId(ds, CuentaPorCobrar);
+    return id ? () => printPagareCpcTicketInternal(ds, id, {}) : null;
+  });
+  conCaptura('RECIBO_COBRO_CUOTA', async (ds) => {
+    const id = await ultimoId(ds, CuentaPorCobrarCuota);
+    return id ? () => printReciboCobroCuotaInternal(ds, id, { formaPago: 'EFECTIVO' }) : null;
+  });
+  const recibo = (tipo: TipoDocumentoTicket, titulo: string, idLabel: string, contraparteLabel: string, firmaLabel: string) =>
+    conCaptura(tipo, async (ds) => () => printReciboGenericoInternal(ds, {
+      tipo, titulo, idLabel, numeroRef: '123', monto: 150000, contraparteLabel, contraparteValor: 'JUAN PEREZ', firmaLabel,
+    }));
+  recibo('RETIRO_CAJA', 'RETIRO DE CAJA', 'RETIRO N°', 'RESPONSABLE', 'FIRMA RESPONSABLE');
+  recibo('VALE', 'VALE / ADELANTO', 'VALE N°', 'FUNCIONARIO', 'FIRMA FUNCIONARIO');
+  recibo('RECIBO_PAGO_CUOTA', 'RECIBO DE PAGO', 'CUOTA N°', 'PROVEEDOR', 'FIRMA PROVEEDOR');
+  recibo('ACREDITACION_POS', 'ACREDITACIÓN POS', 'ACR. N°', 'MAQUINA POS', 'OPERADOR');
+  registrarGeneradorMuestra('FICHA', async (ds, width) => {
+    const id = await ultimoId(ds, Venta);
+    if (!id) return null;
+    const fichas = await buildFichasVenta(ds, id, { width });
+    const f = fichas?.[0];
+    return f && f.ctx && f.secciones ? { ctx: f.ctx, secciones: f.secciones, lines: f.lines } : null;
+  });
 }
