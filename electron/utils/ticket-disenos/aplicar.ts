@@ -136,6 +136,9 @@ export async function capturarMuestra(
   return null;
 }
 
+/** Contadores para los tests (cuántas veces salió un diseño y cuántas cayó a fábrica). */
+export const estadisticasAplicar = { disenosAplicados: 0, fallbacks: 0 };
+
 export interface AplicarOpts {
   /** Ruta del logo para el bloque «logo» (si no, se toma del encabezado de fábrica). */
   logoPath?: string | null;
@@ -166,8 +169,11 @@ export async function aplicarDiseno(
   }
   if (!diseno) return lineasFabrica;
   try {
-    return await lineasDeDiseno(diseno, printer, width, ctx, secciones, opts);
+    const out = await lineasDeDiseno(diseno, printer, width, ctx, secciones, opts);
+    estadisticasAplicar.disenosAplicados++;
+    return out;
   } catch (e: any) {
+    estadisticasAplicar.fallbacks++;
     console.error(`[ticket-disenos] el diseño #${diseno.id} (${tipo}) falló, imprimo fábrica:`, e?.message || e);
     return lineasFabrica;
   }

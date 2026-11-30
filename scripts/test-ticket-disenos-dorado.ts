@@ -60,6 +60,13 @@ const docs = require('../electron/handlers/documentos-tickets.handler');
 
 const FIXTURE = path.resolve(__dirname, 'fixtures/ticket-disenos-dorado.json');
 const GRABAR = process.argv.includes('--grabar');
+/**
+ * `--diseno-base`: antes de imprimir activa, para los 13 tipos, el diseño base
+ * del diseñador (las secciones de fábrica en orden). Tiene que dar EXACTAMENTE
+ * el mismo fixture: es la prueba de que arrancar del diseño base no cambia nada
+ * (PLAN-disenador-tickets §5).
+ */
+const DISENO_BASE = process.argv.includes('--diseno-base');
 
 let passed = 0, failed = 0;
 function ok(cond: boolean, name: string, extra?: any) {
@@ -424,6 +431,21 @@ async function main() {
 
   docs.registerDocumentosTicketsHandlers(ds, () => usuarioActual);
 
+  if (DISENO_BASE) {
+    if (GRABAR) throw new Error('--diseno-base no graba: compara contra el fixture de fábrica');
+    const { CATALOGO } = require('../electron/utils/ticket-disenos/catalogo');
+    const { disenoBase } = require('../src/app/database/entities/sistema/ticket-diseno.model');
+    const { TicketDiseno } = require('../src/app/database/entities/sistema/ticket-diseno.entity');
+    for (const cat of Object.values(CATALOGO) as any[]) {
+      await save(TicketDiseno, {
+        tipoDocumento: cat.tipo, nombre: `BASE ${cat.tipo}`, activo: true, modo: 'ESCPOS', layout: 'FLUJO',
+        definicion: JSON.stringify(disenoBase(cat)), version: 1,
+      });
+    }
+    require('../electron/utils/ticket-disenos/aplicar').invalidarCacheDisenos();
+    console.log('[diseno-base] 13 diseños base activos');
+  }
+
   // ── Disparos ─────────────────────────────────────────────────────────────
   console.log('\n[captura] 13 documentos × 2 anchos');
   const capturas: Captura[] = [];
@@ -545,6 +567,14 @@ async function main() {
       }
       if (distintos.length) console.error(`\n  Documentos que difieren: ${distintos.join(', ')}`);
     }
+  }
+
+  if (DISENO_BASE) {
+    const est = require('../electron/utils/ticket-disenos/aplicar').estadisticasAplicar;
+    // Cada captura salió del diseño (no de fábrica por error): si el motor cayera
+    // a fábrica en silencio, la comparación pasaría igual y no probaría nada.
+    ok(est.fallbacks === 0, 'diseño base: ningún diseño cayó a fábrica', est);
+    ok(est.disenosAplicados >= capturas.length, `diseño base: se aplicó en las ${capturas.length} capturas`, est);
   }
 
   console.log(`\n[ticket-disenos-dorado] ${capturas.length} capturas · ${passed} OK, ${failed} FALLARON`);
