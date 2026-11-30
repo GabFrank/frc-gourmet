@@ -135,6 +135,7 @@
     "test:caja-cerrada": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-caja-cerrada-e2e.ts",
     "test:caja-apertura": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-caja-apertura-e2e.ts",
     "test:ticket-delivery-pagos": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-ticket-delivery-pagos-e2e.ts",
+    "test:ticket-disenos-dorado": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-ticket-disenos-dorado.ts",
     "test:integridad-cobro": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-integridad-cobro-e2e.ts",
     "test:resumen-caja-numeros": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-resumen-caja-numeros.ts",
     "test:sesion-cliente": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-sesion-cliente-e2e.ts",
