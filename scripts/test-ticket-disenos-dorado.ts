@@ -177,7 +177,7 @@ function diffTexto(a: string, b: string, contexto = 2): string {
 async function main() {
   const tmpDir = path.resolve(__dirname, '../.tmp');
   if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
-  const dbFile = path.join(tmpDir, 'test-ticket-disenos-dorado.db');
+  const dbFile = path.join(tmpDir, DISENO_BASE ? 'test-ticket-disenos-base.db' : 'test-ticket-disenos-dorado.db');
   if (fs.existsSync(dbFile)) fs.unlinkSync(dbFile);
 
   const base = getDataSourceOptions(tmpDir);
