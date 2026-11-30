@@ -1309,6 +1309,9 @@ export interface FichaArmada {
   total: number;
   ventaItemId: number;
   lines: TicketLine[];
+  /** Para el diseñador de tickets (un diseño FICHA se aplica a cada ficha). */
+  ctx?: ContextoTicket;
+  secciones?: SeccionesTicket;
 }
 
 /** Modo efectivo de un ítem: el del producto gana sobre el global. */
@@ -1412,13 +1415,16 @@ export async function buildFichasVenta(
 
     for (let k = 0; k < p.fichas; k++) {
       numero++;
+      const marcas = new MarcasSecciones();
       const lines: TicketLine[] = [];
+      marcas.marcar('evento', lines);
       if (nombreEvento) {
         for (const parte of envolverDetalle(nombreEvento, width)) {
           lines.push(ticketText(parte, { align: 'C', bold: true, size: 'tall' }));
         }
       }
       lines.push(ticketSeparador('='));
+      marcas.marcar('producto', lines);
       if (p.modo === FichaModo.POR_ITEM) {
         // La cantidad va ANTES y en grande: es lo primero que mira el barman.
         lines.push(ticketText(ticketCantidad(p.qty, 6).trim(), { align: 'C', bold: true, size: 'big' }));
@@ -1433,6 +1439,7 @@ export async function buildFichasVenta(
         const monto = p.modo === FichaModo.POR_ITEM ? unitario * p.qty : unitario;
         lines.push(ticketText(`Gs. ${ticketFmtMonto(monto)}`, { align: 'C', bold: true }));
       }
+      marcas.marcar('datos', lines);
       lines.push(ticketSeparador('-'));
       lines.push(ticketKv(`FICHA ${numero}/${total}`, `VENTA #${ventaId}`, true));
       lines.push(ticketKv(cajaId ? `CAJA ${cajaId}` : 'CAJA', fecha));
@@ -1443,7 +1450,16 @@ export async function buildFichasVenta(
       if (opts.reimpresion) {
         lines.push(ticketText('** REIMPRESION **', { align: 'C', bold: true }));
       }
-      fichas.push({ numero, total, ventaItemId: it.id, lines });
+      const montoFicha = p.modo === FichaModo.POR_ITEM ? unitario * p.qty : unitario;
+      const ctx = await contextoBase(dataSource, {
+        ficha: {
+          evento: nombreEvento || '', numero, total, producto: nombre, cantidad: p.modo === FichaModo.POR_ITEM ? p.qty : 1,
+          monto: mostrarPrecio ? montoFicha : '', codigo: `${ventaId}-${numero}${sufijo}`, detalle: detalle.join(' / '),
+          reimpresion: !!opts.reimpresion,
+        },
+        venta: { id: ventaId }, caja: { id: cajaId || '' },
+      });
+      fichas.push({ numero, total, ventaItemId: it.id, lines, ctx, secciones: marcas.cortar(lines) });
     }
   }
   return fichas;
@@ -1510,10 +1526,14 @@ export async function printFichasVentaInternal(
     return { ok: false, printed: [], errors: [{ printerId: printer.id, message: 'La venta no tiene ítems que emitan fichas' }] };
   }
 
-  const res = await printSpecsImpl(
-    printer,
-    fichas.map((f) => ({ printerWidth: width, lines: f.lines, cutAtEnd: true })),
-  );
+  const specs: TicketSpec[] = [];
+  for (const f of fichas) {
+    const finales = f.ctx && f.secciones
+      ? await aplicarDiseno(dataSource, 'FICHA', printer, width, f.ctx, f.secciones, f.lines)
+      : f.lines;
+    specs.push({ printerWidth: width, lines: finales, cutAtEnd: true });
+  }
+  const res = await printSpecsImpl(printer, specs);
   if (!res.ok) {
     const message = `No se imprimieron las ${fichas.length} fichas de la venta ${ventaId}`;
     broadcastPrinterEvent({
