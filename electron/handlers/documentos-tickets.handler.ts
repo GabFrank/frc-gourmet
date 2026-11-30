@@ -2255,7 +2255,10 @@ export async function printCierreCajaInternal(
   const dispositivo = caja?.dispositivo?.nombre || '—';
 
   const headerLines = await ticketHeaderEmpresa(dataSource, width);
-  const lines: TicketLine[] = [
+  const marcas = new MarcasSecciones();
+  const lines: TicketLine[] = [];
+  marcas.marcar('encabezado', lines);
+  lines.push(
     ...headerLines,
     ticketSeparador('='),
     ticketText('CIERRE DE CAJA', { align: 'C', bold: true, size: 'tall' }),
@@ -2268,8 +2271,9 @@ export async function printCierreCajaInternal(
     ticketKv('CIERRE', ticketFmtFechaHora(caja?.fechaCierre)),
     ticketKv('TIEMPO ABIERTO', formatDuracion(caja?.fechaApertura, caja?.fechaCierre)),
     ticketKv('N° VENTAS', String(resumen.cantidadVentas)),
-  ];
+  );
 
+  marcas.marcar('ventas', lines);
   // ── Ventas por forma de pago ──────────────────────────────
   lines.push(ticketSeparador('-'));
   lines.push(ticketText('VENTAS POR FORMA DE PAGO', { align: 'C', bold: true }));
@@ -2294,6 +2298,7 @@ export async function printCierreCajaInternal(
     );
   }
 
+  marcas.marcar('ajustes', lines);
   // ── Descuentos / Aumentos ─────────────────────────────────
   const descMonedas = Object.keys(resumen.descuentosPorMoneda).map(Number).filter(id => resumen.descuentosPorMoneda[id]);
   const aumMonedas = Object.keys(resumen.aumentosPorMoneda).map(Number).filter(id => resumen.aumentosPorMoneda[id]);
@@ -2304,6 +2309,7 @@ export async function printCierreCajaInternal(
     pushTotalMultimoneda('TOTAL AUMENTOS', aumMonedas.map(id => ({ monedaId: id, total: resumen.aumentosPorMoneda[id] })));
   }
 
+  marcas.marcar('gastos', lines);
   // ── Gastos ────────────────────────────────────────────────
   if (resumen.gastos.length > 0) {
     lines.push(ticketSeparador('-'));
@@ -2322,6 +2328,7 @@ export async function printCierreCajaInternal(
     );
   }
 
+  marcas.marcar('egresos', lines);
   // ── Egresos (Vales / Compras pagados del cajón) ───────────
   if ((resumen.egresos || []).length > 0) {
     lines.push(ticketSeparador('-'));
@@ -2340,6 +2347,7 @@ export async function printCierreCajaInternal(
     );
   }
 
+  marcas.marcar('delivery', lines);
   // ── Delivery ──────────────────────────────────────────────
   // Va después de las ventas y antes del arqueo: no mueve plata del cajón por
   // sí mismo (el cobro del envío ya está dentro de las ventas por forma de
@@ -2361,6 +2369,7 @@ export async function printCierreCajaInternal(
     }
   }
 
+  marcas.marcar('retiros', lines);
   // ── Retiros ───────────────────────────────────────────────
   if (resumen.retiros.length > 0) {
     lines.push(ticketSeparador('-'));
@@ -2382,6 +2391,7 @@ export async function printCierreCajaInternal(
     );
   }
 
+  marcas.marcar('arqueo', lines);
   // ── Arqueo (apertura / cierre / esperado / diferencia por moneda) ──
   lines.push(ticketSeparador('='));
   lines.push(ticketText('ARQUEO DE CAJA', { align: 'C', bold: true }));
@@ -2408,9 +2418,18 @@ export async function printCierreCajaInternal(
     }
   }
 
+  marcas.marcar('firma', lines);
   lines.push(...ticketLineasFirma(width, 'FIRMA CAJERO'));
 
-  const res = await printTicketSpec(printer, { printerWidth: width, lines });
+  const ctx = await contextoBase(dataSource, {
+    caja: {
+      id: caja?.id ?? cajaId, apertura: caja?.fechaApertura, cierre: caja?.fechaCierre,
+      duracion: formatDuracion(caja?.fechaApertura, caja?.fechaCierre), responsable: String(cajero).toUpperCase(),
+      dispositivo: String(dispositivo).toUpperCase(), cantidadVentas: resumen.cantidadVentas,
+    },
+  });
+  const finales = await aplicarDiseno(dataSource, 'CIERRE_CAJA', printer, width, ctx, marcas.cortar(lines), lines);
+  const res = await printTicketSpec(printer, { printerWidth: width, lines: finales });
   return res.ok
     ? { ok: true, printed: [{ itemId: caja?.id ?? cajaId, sectorId: null, printerId: printer.id, printerName: printer.name }], errors: [] }
     : { ok: false, printed: [], errors: [{ printerId: printer.id, message: res.error || 'Error' }] };
