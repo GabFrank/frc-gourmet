@@ -157,6 +157,7 @@ const SEED_PERMISOS: Array<{ codigo: string; descripcion: string; modulo: string
   // Sistema / Configuracion
   { codigo: 'EMPRESA_CONFIGURAR', descripcion: 'Configurar datos de la empresa (nombre, RUC, logo, timbrado)', modulo: 'SISTEMA' },
   { codigo: 'IMPRESORAS_GESTIONAR', descripcion: 'Gestionar impresoras del sistema', modulo: 'SISTEMA' },
+  { codigo: 'TICKETS_DISENAR', descripcion: 'Diseñar los tickets térmicos (crear, editar, activar y restaurar fábrica)', modulo: 'SISTEMA' },
   { codigo: 'SECTORES_IMPRESORAS_CONFIGURAR', descripcion: 'Asignar impresoras a sectores (M2M con rol comanda/ticket/precuenta)', modulo: 'SISTEMA' },
   { codigo: 'DISPOSITIVOS_GESTIONAR', descripcion: 'Gestionar dispositivos y puntos de venta', modulo: 'SISTEMA' },
   { codigo: 'SISTEMA_BACKUP', descripcion: 'Crear y restaurar backups de la base de datos', modulo: 'SISTEMA' },

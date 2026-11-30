@@ -58,6 +58,12 @@ import { obtenerPagosRegistrados, buildBloquePagosRegistrados } from '../utils/p
 import { broadcastPrinterEvent, PrinterEventPayload } from '../utils/printer-events.utils';
 import { computeResumenCaja } from '../utils/resumen-caja.utils';
 
+import type { TipoDocumentoTicket } from '../../src/app/database/entities/sistema/ticket-diseno.model';
+import { MarcasSecciones } from '../utils/ticket-disenos/secciones';
+import { aplicarDiseno } from '../utils/ticket-disenos/aplicar';
+import { contextoBase } from '../utils/ticket-disenos/contexto';
+import type { ContextoTicket, SeccionesTicket } from '../utils/ticket-disenos/render-escpos';
+
 type GetCurrentUser = () => Usuario | null;
 
 // ============================================================
@@ -651,14 +657,21 @@ export async function printComandaInternal(
 
     // Comanda de cocina: sin datos de empresa/RUC. Se enfatizan MESA y N° de
     // ticket (venta) en grande para identificar el pedido de un vistazo.
-    const lines: TicketLine[] = [
+    const marcas = new MarcasSecciones();
+    const lines: TicketLine[] = [];
+    marcas.marcar('titulo', lines);
+    lines.push(
       ticketText(`** COMANDA - ${sectorNombre} **`, { align: 'C', bold: true }),
       ticketText(ticketFmtFechaHora(new Date()), { align: 'C' }),
       ticketSeparador('='),
-    ];
+    );
+    marcas.marcar('ubicacion', lines);
     lines.push(...buildComandaHeaderLines(venta, ticketText));
+    marcas.marcar('numero', lines);
     lines.push(ticketText(`TICKET #${ventaId}`, { align: 'C', bold: true, size: 'tall' }));
     lines.push(ticketSeparador('='));
+    marcas.marcar('items', lines);
+    const itemsCtx: Record<string, any>[] = [];
 
     for (const j of job.items) {
       const v = j.item;
@@ -708,13 +721,27 @@ export async function printComandaInternal(
       }
       for (const t of (observacionesByItem.get(v.id) || [])) lines.push(ticketText(`   >> ${t}`));
       lines.push(ticketBlank());
+      const pizzaCtx = pizzaByItem.get(v.id);
+      itemsCtx.push({
+        cantidad: qty, nombre,
+        sabores: pizzaCtx ? pizzaCtx.sabores.map(s => s.nombre) : [],
+        detalle: v.ensambladoDescripcion ? String(v.ensambladoDescripcion).toUpperCase() : '',
+        sin: removidosByItem.get(v.id) || [], cambios: cambiosByItem.get(v.id) || [],
+        adicionales: adicionalesByItem.get(v.id) || [], observaciones: observacionesByItem.get(v.id) || [],
+      });
     }
 
+    marcas.marcar('cierre', lines);
     lines.push(ticketSeparador('='));
     // El margen inferior antes del corte lo agrega printTicketSpec de forma
     // centralizada (BOTTOM_SAFE_FEED) para todos los tickets por igual.
 
-    const spec: TicketSpec = { printerWidth: width, lines, cutAtEnd: true };
+    const ctxComanda = await contextoBase(dataSource, {
+      sector: sectorNombre,
+      venta: { id: ventaId, mesa: mesa?.numero ?? '', comanda: refComanda || '', referencia: refStr, esDelivery: !!deliveryModo },
+    }, { items: itemsCtx });
+    const finales = await aplicarDiseno(dataSource, 'COMANDA', job.printer, width, ctxComanda, marcas.cortar(lines), lines);
+    const spec: TicketSpec = { printerWidth: width, lines: finales, cutAtEnd: true };
 
     const res = await printTicketSpec(job.printer, spec);
     for (const j of job.items) {
@@ -830,6 +857,9 @@ async function getAdicionalesActivosPorItem(
 /** Resultado de armar el contenido del ticket de venta / pre-cuenta. */
 export interface VentaTicketBuild {
   lines: TicketLine[];
+  /** Para el diseñador de tickets: datos y tramos de fábrica. */
+  ctx: ContextoTicket;
+  secciones: SeccionesTicket;
   /** Bruto de los ítems impresos (precio + adicionales, sin descuentos). */
   bruto: number;
   /** Descuento de nivel ítem de los ítems impresos. */
@@ -942,7 +972,11 @@ export async function buildVentaTicketLines(
     ? Number((venta as any).total)
     : bruto - descItems - descPago + aumPago + costoDelivery;
 
-  const lines: TicketLine[] = [...headerLines];
+  const marcas = new MarcasSecciones();
+  const lines: TicketLine[] = [];
+  marcas.marcar('encabezado', lines);
+  lines.push(...headerLines);
+  marcas.marcar('titulo', lines);
 
   // MESA y/o COMANDA en grande — identifica el pedido de un vistazo (reemplaza el
   // título "PRE-CUENTA", que era redundante). La comanda no aparecia NUNCA en
@@ -965,6 +999,7 @@ export async function buildVentaTicketLines(
   lines.push(ticketSeparador('-'));
 
   const clienteTxt = (venta.cliente as any)?.razon_social || (venta.cliente as any)?.persona?.nombre;
+  marcas.marcar('cliente', lines);
   if (clienteTxt) lines.push(ticketKv('CLIENTE', clienteTxt));
 
   // Ancho de la columna CANT: mínimo 5 para que "CANT" (4) + la cantidad no
@@ -976,6 +1011,8 @@ export async function buildVentaTicketLines(
   // número y alineada entre líneas. Con 5 la x quedaba pegada al producto.
   const cantW = 6;
   const descW = width - cantW - totalW;
+  marcas.marcar('items', lines);
+  const itemsCtx: Record<string, any>[] = [];
   lines.push(ticketSeparador('-'));
   lines.push(ticketColumns([
     { text: 'CANT', width: cantW, align: 'L' },
@@ -1034,8 +1071,18 @@ export async function buildVentaTicketLines(
     for (const extra of (adicionalesByItem.get(it.id) || [])) detalle(`+ ${extra}`);
 
     for (const obs of (observacionesByItem.get(it.id) || [])) detalle(obs);
+
+    itemsCtx.push({
+      cantidad: qty, nombre, precioUnitario: precio, total,
+      detalle: variacion
+        ? componerDetalleVariacion(variacion.presentacion, variacion.sabores, { mostrarPresentacion: variacion.mostrarPresentacion })
+        : ((it as any).ensambladoDescripcion ? String((it as any).ensambladoDescripcion).toUpperCase() : ''),
+      adicionales: adicionalesByItem.get(it.id) || [],
+      observacion: (observacionesByItem.get(it.id) || []).join(' / '),
+    });
   }
 
+  marcas.marcar('totales', lines);
   lines.push(ticketSeparador('-'));
   if (descuentoTotal > 0 || costoDelivery > 0) {
     lines.push(ticketKv('SUBTOTAL', `Gs. ${ticketFmtMonto(bruto)}`));
@@ -1093,6 +1140,7 @@ export async function buildVentaTicketLines(
     }
   }
 
+  marcas.marcar('pagos', lines);
   // Totales en las demás monedas configuradas (según cotización vigente).
   const otrasMonedas = (monedasActivas || []).filter((m: any) => m.id !== (principalMoneda as any)?.id);
   const totalesMonedaLines: TicketLine[] = [];
@@ -1138,6 +1186,7 @@ export async function buildVentaTicketLines(
     lines.push(ticketKv('FORMA PAGO', (venta.formaPago as any).nombre || (venta.formaPago as any).descripcion || ''));
   }
 
+  marcas.marcar('pie', lines);
   lines.push(ticketBlank());
   if (opts.isPrecuenta) {
     lines.push(ticketText('*** NO ES COMPROBANTE FISCAL ***', { align: 'C' }));
@@ -1145,8 +1194,19 @@ export async function buildVentaTicketLines(
     lines.push(ticketText('GRACIAS POR SU COMPRA', { align: 'C', bold: true }));
   }
 
+  const ctx = await contextoBase(dataSource, {
+    venta: {
+      id: ventaId, fecha: (venta as any).fechaCierre || new Date(), mesa: mesaNro ?? '', comanda: comandaRef || '',
+      cliente: clienteTxt || '', ruc: (venta.cliente as any)?.ruc || (venta.cliente as any)?.persona?.documento || '',
+      subtotal: bruto, descuento: descuentoTotal, envio: costoDelivery, total: totalPrincipal, pagado, saldo,
+      esDelivery: esDelivery,
+    },
+  }, { items: itemsCtx });
+
   return {
     lines,
+    ctx,
+    secciones: marcas.cortar(lines),
     bruto,
     descItems,
     descuentoTotal,
@@ -1198,7 +1258,10 @@ export async function printVentaTicketInternal(
     };
   }
 
-  const spec: TicketSpec = { printerWidth: width, lines: build.lines, cutAtEnd: true };
+  const finales = await aplicarDiseno(
+    dataSource, opts.isPrecuenta ? 'PRECUENTA' : 'VENTA', printer, width, build.ctx, build.secciones, build.lines,
+  );
+  const spec: TicketSpec = { printerWidth: width, lines: finales, cutAtEnd: true };
   const res = await printTicketSpec(printer, spec);
 
   if (!res.ok) {
@@ -1584,21 +1647,34 @@ async function printReciboCobroCuotaInternal(
   const clienteNombre = cliente?.razon_social || cliente?.persona?.nombre || '—';
   const monto = opts.montoCobrado ?? Number(cuota.montoCobrado || cuota.monto || 0);
 
-  const lines: TicketLine[] = [
-    ...headerLines,
+  const marcas = new MarcasSecciones();
+  const lines: TicketLine[] = [];
+  marcas.marcar('encabezado', lines);
+  lines.push(...headerLines);
+  marcas.marcar('titulo', lines);
+  lines.push(
     ticketSeparador('='),
     ticketText('RECIBO DE COBRO', { align: 'C', bold: true, size: 'tall' }),
     ticketText(ticketFmtFechaHora(new Date()), { align: 'C' }),
     ticketSeparador('-'),
+  );
+  marcas.marcar('datos', lines);
+  lines.push(
     ticketKv('CLIENTE', clienteNombre),
     ticketKv('CUOTA N°', String(cuota.numero)),
     ticketKv('VENCIMIENTO', ticketFmtFecha(cuota.fechaVencimiento)),
     ticketKv('MONTO COBRADO', `Gs. ${ticketFmtMonto(monto)}`, true),
-  ];
+  );
   if (opts.formaPago) lines.push(ticketKv('FORMA PAGO', opts.formaPago));
+  marcas.marcar('firma', lines);
   lines.push(...ticketLineasFirma(width, 'FIRMA CLIENTE'));
 
-  const spec: TicketSpec = { printerWidth: width, lines };
+  const ctx = await contextoBase(dataSource, {
+    recibo: { titulo: 'RECIBO DE COBRO', numero: String(cuota.numero), contraparte: clienteNombre, monto, formaPago: opts.formaPago || '' },
+    cuota: { numero: cuota.numero, vencimiento: cuota.fechaVencimiento },
+  });
+  const finales = await aplicarDiseno(dataSource, 'RECIBO_COBRO_CUOTA', printer, width, ctx, marcas.cortar(lines), lines);
+  const spec: TicketSpec = { printerWidth: width, lines: finales };
   const res = await printTicketSpec(printer, spec);
   return res.ok
     ? { ok: true, printed: [{ itemId: cuotaId, sectorId: null, printerId: printer.id, printerName: printer.name }], errors: [] }
@@ -1764,6 +1840,7 @@ export function registerDocumentosTicketsHandlers(
   }) => {
     await ensurePermission(dataSource, getCurrentUser, ['CAJA_MAYOR_OPERAR', 'DOCUMENTOS_IMPRIMIR_TICKET']);
     return await printReciboGenericoInternal(dataSource, {
+      tipo: 'RECIBO_PAGO_CUOTA',
       titulo: 'RECIBO DE PAGO',
       idLabel: 'CUOTA N°',
       numeroRef: String(params.cuotaId),
@@ -1785,6 +1862,7 @@ export function registerDocumentosTicketsHandlers(
   }) => {
     await ensurePermission(dataSource, getCurrentUser, ['CAJA_MAYOR_OPERAR', 'DOCUMENTOS_IMPRIMIR_TICKET']);
     return await printReciboGenericoInternal(dataSource, {
+      tipo: 'RETIRO_CAJA',
       titulo: 'RETIRO DE CAJA',
       idLabel: 'RETIRO N°',
       numeroRef: String(params.retiroId),
@@ -1805,6 +1883,7 @@ export function registerDocumentosTicketsHandlers(
   }) => {
     await ensurePermission(dataSource, getCurrentUser, ['RRHH_VALE_CONFIRMAR', 'DOCUMENTOS_IMPRIMIR_TICKET']);
     return await printReciboGenericoInternal(dataSource, {
+      tipo: 'VALE',
       titulo: 'VALE / ADELANTO',
       idLabel: 'VALE N°',
       numeroRef: String(params.valeId),
@@ -1847,6 +1926,7 @@ export function registerDocumentosTicketsHandlers(
   }) => {
     await ensurePermission(dataSource, getCurrentUser, ['BANCOS_GESTIONAR', 'DOCUMENTOS_IMPRIMIR_TICKET']);
     return await printReciboGenericoInternal(dataSource, {
+      tipo: 'ACREDITACION_POS',
       titulo: 'ACREDITACIÓN POS',
       idLabel: 'ACR. N°',
       numeroRef: String(params.acreditacionId),
@@ -1872,19 +1952,34 @@ export function registerDocumentosTicketsHandlers(
     if (!printer) return { ok: false, printed: [], errors: [{ message: 'Sin impresora' }] };
     const width = printerWidthToChars(printer.width);
     const headerLines = await ticketHeaderEmpresa(dataSource, width);
-    const lines: TicketLine[] = [
-      ...headerLines,
+    const marcas = new MarcasSecciones();
+    const lines: TicketLine[] = [];
+    marcas.marcar('encabezado', lines);
+    lines.push(...headerLines);
+    marcas.marcar('titulo', lines);
+    lines.push(
       ticketSeparador('='),
       ticketText('ACTA DE CONTEO DE CAJA', { align: 'C', bold: true }),
       ticketText(ticketFmtFechaHora(new Date()), { align: 'C' }),
       ticketSeparador('-'),
+    );
+    marcas.marcar('datos', lines);
+    lines.push(
       ticketKv('CAJA', (params.cajaNombre || '—').toUpperCase()),
       ticketKv('CONTEO N°', String(params.conteoId)),
       ticketKv('TOTAL CONTADO', `Gs. ${ticketFmtMonto(params.total ?? 0)}`, true),
       ticketKv('DIFERENCIA', `Gs. ${ticketFmtMonto(params.diferencia ?? 0)}`),
-      ...ticketLineasFirma(width, 'FIRMA RESPONSABLE'),
-    ];
-    const res = await printTicketSpec(printer, { printerWidth: width, lines });
+    );
+    marcas.marcar('firma', lines);
+    lines.push(...ticketLineasFirma(width, 'FIRMA RESPONSABLE'));
+    const ctx = await contextoBase(dataSource, {
+      conteo: {
+        id: params.conteoId, caja: (params.cajaNombre || '—').toUpperCase(), total: params.total ?? 0,
+        diferencia: params.diferencia ?? 0, responsable: (params.responsable || '').toUpperCase(),
+      },
+    });
+    const finales = await aplicarDiseno(dataSource, 'CONTEO_CAJA', printer, width, ctx, marcas.cortar(lines), lines);
+    const res = await printTicketSpec(printer, { printerWidth: width, lines: finales });
     return res.ok
       ? { ok: true, printed: [{ itemId: params.conteoId, sectorId: null, printerId: printer.id, printerName: printer.name }], errors: [] }
       : { ok: false, printed: [], errors: [{ printerId: printer.id, message: res.error || 'Error' }] };
@@ -1909,6 +2004,9 @@ export function registerDocumentosTicketsHandlers(
 // ============================================================
 
 interface ReciboGenericoOpts {
+  /** Tipo para el diseñador de tickets. */
+  tipo: TipoDocumentoTicket;
+  extraVars?: Record<string, any>;
   titulo: string;
   idLabel: string;
   numeroRef: string;
@@ -1952,21 +2050,31 @@ export async function printPagareCpcTicketInternal(
   const fechaInicio = ticketFmtFecha((cpc as any).fechaInicio);
   const cuotas: any[] = ((cpc as any).cuotas || []).sort((a: any, b: any) => (a.numero || a.numeroCuota || 0) - (b.numero || b.numeroCuota || 0));
 
-  const lines: TicketLine[] = [
-    ...headerLines,
+  const marcas = new MarcasSecciones();
+  const lines: TicketLine[] = [];
+  marcas.marcar('encabezado', lines);
+  lines.push(...headerLines);
+  marcas.marcar('titulo', lines);
+  lines.push(
     ticketSeparador('='),
     ticketText('PAGARE', { align: 'C', bold: true, size: 'tall' }),
     ticketText(`CPC N${ String.fromCharCode(248) } ${cpc.id}`, { align: 'C' }),
     ticketText(ticketFmtFechaHora(new Date()), { align: 'C' }),
     ticketSeparador('-'),
+  );
+  marcas.marcar('datos', lines);
+  lines.push(
     ticketKv('CLIENTE', clienteNombre),
     ticketKv('DOCUMENTO', clienteDoc),
     ticketKv('MONTO TOTAL', `${monedaSimbolo} ${ticketFmtMonto(Number((cpc as any).montoTotal || 0))}`, true),
     ticketKv('CUOTAS', String((cpc as any).cantidadCuotas || cuotas.length)),
     ticketKv('FECHA INICIO', fechaInicio),
+  );
+  marcas.marcar('cuotas', lines);
+  lines.push(
     ticketSeparador('-'),
     ticketText('DETALLE DE CUOTAS:', { bold: true }),
-  ];
+  );
 
   for (const c of cuotas) {
     lines.push(ticketColumns([
@@ -1976,6 +2084,7 @@ export async function printPagareCpcTicketInternal(
     ]));
   }
 
+  marcas.marcar('leyenda', lines);
   lines.push(ticketSeparador('-'));
   lines.push(ticketText(
     'Por el presente PAGARE me obligo a pagar al beneficiario las cuotas detalladas en las fechas indicadas, sin protesto. La falta de pago de cualquier cuota faculta al cobro inmediato del saldo total.',
@@ -1983,13 +2092,23 @@ export async function printPagareCpcTicketInternal(
   ));
   // Sección de firma con nombre del cliente debajo. Padding inferior
   // para que el corte de papel no recorte el texto.
+  marcas.marcar('firma', lines);
   lines.push(ticketBlank(3));
   lines.push(ticketText('_'.repeat(Math.min(width - 2, 32)), { align: 'C' }));
   lines.push(ticketText(clienteNombre, { align: 'C', bold: true }));
   lines.push(ticketText('FIRMA DEL CLIENTE', { align: 'C' }));
   // El margen inferior antes del corte lo agrega printTicketSpec (BOTTOM_SAFE_FEED).
 
-  const res = await printTicketSpec(printer, { printerWidth: width, lines, cutAtEnd: true });
+  const ctx = await contextoBase(dataSource, {
+    cpc: {
+      id: cpc.id, cliente: clienteNombre, documento: clienteDoc, montoTotal: Number((cpc as any).montoTotal || 0),
+      moneda: monedaSimbolo, cantidadCuotas: (cpc as any).cantidadCuotas || cuotas.length, fechaInicio: (cpc as any).fechaInicio,
+    },
+  }, {
+    cuotas: cuotas.map((c: any) => ({ numero: c.numero || c.numeroCuota || '', vencimiento: c.fechaVencimiento, monto: Number(c.monto || 0) })),
+  });
+  const finales = await aplicarDiseno(dataSource, 'PAGARE_CPC', printer, width, ctx, marcas.cortar(lines), lines);
+  const res = await printTicketSpec(printer, { printerWidth: width, lines: finales, cutAtEnd: true });
   return res.ok
     ? { ok: true, printed: [{ itemId: cpcId, sectorId: null, printerId: printer.id, printerName: printer.name }], errors: [] }
     : { ok: false, printed: [], errors: [{ printerId: printer.id, message: res.error || 'Error' }] };
@@ -2004,20 +2123,33 @@ async function printReciboGenericoInternal(
   const width = printerWidthToChars(printer.width);
   const headerLines = await ticketHeaderEmpresa(dataSource, width);
 
-  const lines: TicketLine[] = [
-    ...headerLines,
+  const marcas = new MarcasSecciones();
+  const lines: TicketLine[] = [];
+  marcas.marcar('encabezado', lines);
+  lines.push(...headerLines);
+  marcas.marcar('titulo', lines);
+  lines.push(
     ticketSeparador('='),
     ticketText(opts.titulo, { align: 'C', bold: true, size: 'tall' }),
     ticketText(ticketFmtFechaHora(new Date()), { align: 'C' }),
     ticketSeparador('-'),
+  );
+  marcas.marcar('datos', lines);
+  lines.push(
     ticketKv(opts.idLabel, opts.numeroRef),
     ticketKv(opts.contraparteLabel, opts.contraparteValor.toUpperCase()),
     ticketKv('MONTO', `Gs. ${ticketFmtMonto(opts.monto)}`, true),
-  ];
+  );
   if (opts.formaPago) lines.push(ticketKv('FORMA PAGO', opts.formaPago));
+  marcas.marcar('firma', lines);
   lines.push(...ticketLineasFirma(width, opts.firmaLabel));
 
-  const res = await printTicketSpec(printer, { printerWidth: width, lines });
+  const ctx = await contextoBase(dataSource, {
+    recibo: { titulo: opts.titulo, numero: opts.numeroRef, contraparte: opts.contraparteValor.toUpperCase(), monto: opts.monto, formaPago: opts.formaPago || '' },
+    ...(opts.extraVars || {}),
+  });
+  const finales = await aplicarDiseno(dataSource, opts.tipo, printer, width, ctx, marcas.cortar(lines), lines);
+  const res = await printTicketSpec(printer, { printerWidth: width, lines: finales });
   return res.ok
     ? { ok: true, printed: [{ itemId: 0, sectorId: null, printerId: printer.id, printerName: printer.name }], errors: [] }
     : { ok: false, printed: [], errors: [{ printerId: printer.id, message: res.error || 'Error' }] };

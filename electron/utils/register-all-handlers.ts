@@ -31,6 +31,7 @@ import { registerFilesHandlers } from '../handlers/files.handler';
 import { registerQrUploadHandler } from '../handlers/qr-upload.handler';
 import { registerAdjuntosHandlers } from '../handlers/adjuntos.handler';
 import { registerDocumentosTicketsHandlers } from '../handlers/documentos-tickets.handler';
+import { registerTicketDisenosHandlers } from '../handlers/ticket-disenos.handler';
 import { registerSectoresImpresorasHandlers } from '../handlers/sectores-impresoras.handler';
 import { registerProductoSectoresHandlers } from '../handlers/producto-sectores.handler';
 import { registerProductosHandlers } from '../handlers/productos.handler';
@@ -134,6 +135,7 @@ export function registerAllAppHandlers(opts: RegisterAllOptions): void {
   registerQrUploadHandler(dataSource); // emparejamiento QR -> subida desde la PWA mobile
   registerAdjuntosHandlers(dataSource, getCurrentUser); // CRUD generico de adjuntos polimorficos
   registerDocumentosTicketsHandlers(dataSource, getCurrentUser); // Tickets termicos (comanda multi-sector, venta, recibos, vales, etc.)
+  registerTicketDisenosHandlers(dataSource, getCurrentUser); // Diseñador de tickets térmicos
   registerSectoresImpresorasHandlers(dataSource, getCurrentUser); // M2M Sector<->Printer con rol (COMANDA/TICKET_VENTA/PRECUENTA)
   registerProductoSectoresHandlers(dataSource, getCurrentUser); // M2M Producto<->Sector (routing comanda por producto)
   registerProductosHandlers(dataSource, getCurrentUser);
