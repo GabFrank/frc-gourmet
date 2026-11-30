@@ -43,7 +43,8 @@ Entidad nueva `TicketDiseno` (`src/app/database/entities/sistema/ticket-diseno.e
 - Regla: **a lo sumo uno activo por (tipo, impresora)**; al activar uno, el handler desactiva los otros del mismo par en la misma transacción (no índice parcial, para que SQLite y Postgres se comporten igual).
 - Resolución al imprimir: activo con `(tipo, impresora_id = impresora destino)` → activo con `(tipo, null)` → fábrica.
 - Migración `1795200000000-TicketDisenos.ts` (Postgres + SQLite, con `down` que hace DROP). Registrar en `entities/index.ts` y en la lista de migraciones.
-- Permiso nuevo `TICKETS_DISENAR` (ver/crear/editar/activar), sembrado en la migración y asignado al rol ADMIN como los permisos anteriores.
+- Permiso nuevo `TICKETS_DISENAR` (ver/crear/editar/activar). **Implementado:** va en `SEED_PERMISOS` (como los demás permisos del sistema; el admin lo recibe con el sembrado), no en la migración.
+- **Agregado al implementar:** tabla `ticket_disenos_historial` (entidad `TicketDisenoHistorial`: diseño, tipo, acción CREAR/EDITAR/ACTIVAR/DESACTIVAR/BORRAR, usuario, definición anterior) y canal `ticket-disenos-historial`, para saber quién cambió cada ticket y poder recuperar una versión anterior. Misma migración, también aditiva.
 
 ## 5. Bloques (definición JSON)
 
@@ -105,7 +106,7 @@ Comunes: `id`, `tipo`, `condicion?` (`{ variable, op: '='|'!='|'vacio'|'novacio'
 ## 10. Vuelta atrás
 
 - Operativa inmediata: «Restaurar fábrica» en el tipo afectado (o `UPDATE ticket_disenos SET activo=false`) → vuelve al código de fábrica sin reinstalar.
-- Código: revert del squash-merge por PR (con OK del propietario); la migración `down` elimina la tabla y el permiso.
+- Código: revert del squash-merge por PR (con OK del propietario); la migración `down` elimina las dos tablas (`ticket_disenos` y `ticket_disenos_historial`). La fila del permiso `TICKETS_DISENAR` queda en `permissions` (la siembra `SEED_PERMISOS`; sin la pantalla no habilita nada).
 
 ## 11. Fases
 
