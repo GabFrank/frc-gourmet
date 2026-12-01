@@ -18,6 +18,7 @@ import { dbQuery } from '../utils/db-query';
 import { getMovimientosBancariosUnificados } from '../utils/movimientos-bancarios';
 import { ensurePermission } from '../utils/auth.utils';
 import { calcularParaMaquina } from './acreditaciones-pos-reglas.handler';
+import { normalizarMaquinaPosInput } from '../services/pos-integrado/maquina-pos-input';
 import { ajustarSaldoCuentaBancaria, ajustarSaldoReservadoCuentaBancaria } from '../utils/saldo-atomico.utils';
 
 // Incrementa el numero de cheque (soporta sufijos no numericos: extrae digitos finales)
@@ -220,7 +221,7 @@ export function registerBankingHandlers(
     try {
       const repo = dataSource.getRepository(MaquinaPos);
       return await repo.find({
-        relations: ['cuentaBancaria', 'cuentaBancaria.moneda'],
+        relations: ['cuentaBancaria', 'cuentaBancaria.moneda', 'dispositivo'],
         order: { nombre: 'ASC' },
       });
     } catch (error) {
@@ -234,7 +235,7 @@ export function registerBankingHandlers(
       const repo = dataSource.getRepository(MaquinaPos);
       return await repo.findOne({
         where: { id },
-        relations: ['cuentaBancaria', 'cuentaBancaria.moneda'],
+        relations: ['cuentaBancaria', 'cuentaBancaria.moneda', 'dispositivo'],
       });
     } catch (error) {
       console.error(`Error getting maquina pos ${id}:`, error);
@@ -246,11 +247,8 @@ export function registerBankingHandlers(
     try {
       await ensurePermission(dataSource, getCurrentUser, 'BANCOS_GESTIONAR');
       const repo = dataSource.getRepository(MaquinaPos);
-      const entity = repo.create({
-        ...data,
-        nombre: data.nombre?.toUpperCase(),
-        proveedor: data.proveedor?.toUpperCase(),
-      });
+      // Lista blanca + validación de la integración (host contra SSRF, driver, código de barras).
+      const entity = repo.create(await normalizarMaquinaPosInput(dataSource, data, null) as any);
       await setEntityUserTracking(dataSource, entity, getCurrentUser()?.id, false);
       const result = await repo.save(entity);
       return Array.isArray(result) ? result[0] : result;
@@ -267,11 +265,8 @@ export function registerBankingHandlers(
       const existing = await repo.findOne({ where: { id } });
       if (!existing) throw new Error(`MaquinaPos ${id} no encontrada`);
 
-      const updateData = { ...data };
-      if (data.nombre) updateData.nombre = data.nombre.toUpperCase();
-      if (data.proveedor) updateData.proveedor = data.proveedor.toUpperCase();
-
-      Object.assign(existing, updateData);
+      // Lista blanca: un campo ausente no se toca (un cliente viejo no borra la integración).
+      Object.assign(existing, await normalizarMaquinaPosInput(dataSource, data, existing));
       await setEntityUserTracking(dataSource, existing, getCurrentUser()?.id, true);
       return await repo.save(existing);
     } catch (error) {

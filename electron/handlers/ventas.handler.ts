@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron';
+import { assertSinCobrosPosPendientesVenta } from '../services/pos-integrado/cobro-pos-guardas';
 import { DataSource } from 'typeorm';
 import { PrecioDelivery } from '../../src/app/database/entities/ventas/precio-delivery.entity';
 import { Delivery, DeliveryEstado } from '../../src/app/database/entities/ventas/delivery.entity';
@@ -977,6 +978,7 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
               contexto: 'cerrarVentasAbiertasMesa',
               lock: 'read',
             });
+            await assertSinCobrosPosPendientesVenta(manager, v.id);
           }
           // Concluir es cobrar, también por acá: sin `Pago` vinculado no se
           // concluye (#329). Es el mismo camino por el que se cerró sin cobro la
@@ -1533,6 +1535,9 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
         && estadoAnterior === VentaEstado.ABIERTA
       ) {
         await assertCajaAbiertaSiVino(dataSource, cajaDeLaVenta, { contexto: 'updateVenta(CONCLUIDA)' });
+        // POS integrado: con un cobro en curso o sin respuesta, el POS pudo haber cobrado.
+        // Incondicional (no opt-in como el gate de terminal).
+        await assertSinCobrosPosPendientesVenta(dataSource, id);
 
       }
 

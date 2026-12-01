@@ -778,6 +778,20 @@ interface ElectronAPI {
   getMaquinasPos: () => Promise<any[]>;
   getMaquinaPos: (id: number) => Promise<any>;
   createMaquinaPos: (data: any) => Promise<any>;
+  posDriversList: () => Promise<any>;
+  getMaquinaPosPorCodigo: (codigo: string) => Promise<any>;
+  posProbarConexion: (args: { maquinaPosId?: number; borrador?: any }) => Promise<any>;
+  posCobroIniciar: (input: any) => Promise<any>;
+  posCobroEstado: (token: string) => Promise<any>;
+  posCobroCancelar: (token: string) => Promise<any>;
+  posCobroConsultar: (token: string) => Promise<any>;
+  posCobroDescartar: (args: { token: string; observacion: string; forzar?: boolean }) => Promise<any>;
+  posCobrosPendientesVenta: (ventaId: number) => Promise<any>;
+  posCobrosPendientesCaja: (cajaId: number) => Promise<any>;
+  posCobroVincular: (args: { token: string; pagoId: number; formaPagoId: number; otraVenta?: boolean }) => Promise<any>;
+  posCobroAnular: (args: { token: string; observacion: string; manual?: boolean }) => Promise<any>;
+  posCobrosList: (filtros: any) => Promise<any>;
+  posCobroDetalle: (token: string) => Promise<any>;
   updateMaquinaPos: (id: number, data: any) => Promise<any>;
   deleteMaquinaPos: (id: number) => Promise<any>;
 
@@ -3479,6 +3493,48 @@ export class RepositoryIpcService extends RepositoryService {
   }
   getMaquinaPos(id: number): Observable<any> {
     return from(this.api.getMaquinaPos(id));
+  }
+  posDriversList(): Observable<any> {
+    return from(this.api.posDriversList());
+  }
+  getMaquinaPosPorCodigo(codigo: string): Observable<any> {
+    return from(this.api.getMaquinaPosPorCodigo(codigo));
+  }
+  posProbarConexion(args: { maquinaPosId?: number; borrador?: any }): Observable<any> {
+    return from(this.api.posProbarConexion(args));
+  }
+  posCobroIniciar(input: any): Observable<any> {
+    return from(this.api.posCobroIniciar(input));
+  }
+  posCobroEstado(token: string): Observable<any> {
+    return from(this.api.posCobroEstado(token));
+  }
+  posCobroCancelar(token: string): Observable<any> {
+    return from(this.api.posCobroCancelar(token));
+  }
+  posCobroConsultar(token: string): Observable<any> {
+    return from(this.api.posCobroConsultar(token));
+  }
+  posCobroDescartar(args: { token: string; observacion: string; forzar?: boolean }): Observable<any> {
+    return from(this.api.posCobroDescartar(args));
+  }
+  posCobrosPendientesVenta(ventaId: number): Observable<any> {
+    return from(this.api.posCobrosPendientesVenta(ventaId));
+  }
+  posCobrosPendientesCaja(cajaId: number): Observable<any> {
+    return from(this.api.posCobrosPendientesCaja(cajaId));
+  }
+  posCobroVincular(args: { token: string; pagoId: number; formaPagoId: number; otraVenta?: boolean }): Observable<any> {
+    return from(this.api.posCobroVincular(args));
+  }
+  posCobroAnular(args: { token: string; observacion: string; manual?: boolean }): Observable<any> {
+    return from(this.api.posCobroAnular(args));
+  }
+  posCobrosList(filtros: any): Observable<any> {
+    return from(this.api.posCobrosList(filtros));
+  }
+  posCobroDetalle(token: string): Observable<any> {
+    return from(this.api.posCobroDetalle(token));
   }
   createMaquinaPos(data: any): Observable<any> {
     return from(this.api.createMaquinaPos(data));

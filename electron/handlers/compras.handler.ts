@@ -1,4 +1,7 @@
 import { ipcMain } from 'electron';
+import { crearLineaDeIntento, ErrorCobroPos, liberarIntentosDeLineas } from '../services/pos-integrado/cobro-pos.service';
+import { assertSinCobrosPosPendientesVenta } from '../services/pos-integrado/cobro-pos-guardas';
+import { MaquinaPos } from '../../src/app/database/entities/financiero/maquina-pos.entity';
 import { DataSource, Brackets } from 'typeorm';
 import { Proveedor } from '../../src/app/database/entities/compras/proveedor.entity';
 import { Compra } from '../../src/app/database/entities/compras/compra.entity';
@@ -1538,7 +1541,9 @@ export function registerComprasHandlers(dataSource: DataSource, getCurrentUser: 
     const entity = await repo.findOne({ where: { id }, relations: ['detalles'] });
     if (!entity) throw new Error(`Pago ID ${id} not found`);
     if (entity.detalles?.length) {
+      const ids = entity.detalles.map((d) => d.id);
       await dataSource.getRepository(PagoDetalle).remove(entity.detalles);
+      await liberarIntentosDeLineas(dataSource, ids);
     }
     await repo.remove(entity);
     return { success: true, affected: 1 };
@@ -1566,12 +1571,57 @@ export function registerComprasHandlers(dataSource: DataSource, getCurrentUser: 
     // La resolución de la caja dejó de ser condicional al flag: el invariante de
     // caja cerrada corre SIEMPRE, no sólo cuando el cobro del PdV pide el gate
     // de terminal.
-    const { validarDispositivoCaja, ...detalleData } = data ?? {};
+    // `posIntentoId` / `cargaManualPos` no son columnas que el cliente escriba: el primero hace que
+    // la línea nazca del cobro aprobado con POS (valor/moneda/máquina salen del intento); el segundo
+    // autoriza la carga a mano en una máquina integrada si la máquina lo permite.
+    const { validarDispositivoCaja, posIntentoId, cargaManualPos, ...detalleData } = data ?? {};
     const pagoIdDetalle = detalleData?.pago?.id ?? detalleData?.pago ?? null;
     const cajaDelPago = await cajaDePago(dataSource, pagoIdDetalle);
     if (validarDispositivoCaja) {
       await assertTerminalPuedeOperar(dataSource, _event, cajaDelPago, 'PAGO');
     }
+
+    // ─── POS integrado ─────────────────────────────────────────────────────
+    if (posIntentoId) {
+      await assertCajaAbiertaSiVino(dataSource, cajaDelPago, { contexto: 'createPagoDetalle(pos)' });
+      let linea: any;
+      try {
+        linea = await crearLineaDeIntento(dataSource, {
+          posIntentoId: Number(posIntentoId),
+          pagoId: Number(pagoIdDetalle),
+          formaPagoId: Number(detalleData?.formaPago?.id ?? detalleData?.formaPago),
+          usuarioId: getCurrentUser()?.id ?? null,
+        });
+      } catch (e) {
+        if (e instanceof ErrorCobroPos) throw new Error(`${e.codigo}: ${e.message}`);
+        throw e;
+      }
+      try {
+        const venta = await dataSource.getRepository(Venta).findOne({ where: { pago: { id: Number(pagoIdDetalle) } } as any });
+        if (venta?.id) {
+          const { emitVentaCambio } = await import('../utils/mesa-emit.utils');
+          await emitVentaCambio(dataSource, venta.id);
+        }
+      } catch (e) {
+        console.warn('[createPagoDetalle] emit SSE falló:', e);
+      }
+      return linea;
+    }
+    if (pagoIdDetalle) {
+      const ventaDelPago = await dataSource.getRepository(Venta).findOne({ where: { pago: { id: Number(pagoIdDetalle) } } as any });
+      // Con un cobro POS en curso o sin respuesta no se carga otro pago: el POS pudo haber cobrado.
+      if (ventaDelPago) await assertSinCobrosPosPendientesVenta(dataSource, ventaDelPago.id);
+    }
+    if (detalleData?.maquinaPosId) {
+      const maq = await dataSource.getRepository(MaquinaPos).findOne({ where: { id: Number(detalleData.maquinaPosId) } });
+      if (maq?.integracion) {
+        if (!(cargaManualPos && maq.permitirManualSiFalla)) {
+          throw new Error('POS_REQUIERE_COBRO_INTEGRADO: Esta máquina POS cobra por sistema: usá «Cobrar en POS»');
+        }
+        detalleData.observacion = `CARGA MANUAL POS${detalleData.observacion ? ' · ' + detalleData.observacion : ''}`.toUpperCase().slice(0, 500);
+      }
+    }
+
     // Guard + `save` en la misma transacción en Postgres (P6): ídem `createPago`.
     const repo = dataSource.getRepository(PagoDetalle);
     const entityDetalle = repo.create(detalleData);
@@ -1606,8 +1656,18 @@ export function registerComprasHandlers(dataSource: DataSource, getCurrentUser: 
     const repo = dataSource.getRepository(PagoDetalle);
     const entity = await repo.findOneBy({ id });
     if (!entity) throw new Error(`PagoDetalle ID ${id} not found`);
-    repo.merge(entity, data);
-    return await repo.save(entity);
+    const { posIntentoId: _posIgnorado, ...cambios } = data ?? {};
+    if (entity.posIntentoId) {
+      // Una línea de cobro con POS refleja lo que cobró el aparato: no se edita su dinero.
+      if (cambios.valor !== undefined && Number(cambios.valor) !== Number(entity.valor)) {
+        throw new Error('POS_LINEA_NO_EDITABLE: El monto de un cobro con POS no se edita: quitá la línea y anulá el cobro');
+      }
+      for (const k of ['valor', 'moneda', 'formaPago', 'maquinaPosId', 'medioPos', 'tipo', 'pago', 'cuentaBancariaId']) delete (cambios as any)[k];
+    }
+    repo.merge(entity, cambios);
+    const guardada = await repo.save(entity);
+    if (entity.posIntentoId && cambios.activo === false) await liberarIntentosDeLineas(dataSource, [entity.id]);
+    return guardada;
   });
 
   ipcMain.handle('deletePagoDetalle', async (_event: any, id: number) => {
@@ -1624,7 +1684,11 @@ export function registerComprasHandlers(dataSource: DataSource, getCurrentUser: 
     if (entity.cobroParcialId != null) {
       throw new Error('PAGO_DETALLE_EN_COBRO_PARCIAL');
     }
+    const teniaIntento = !!entity.posIntentoId;
     await repo.remove(entity);
+    // POS integrado: se borra la línea, no la plata cobrada. El intento vuelve a huérfano
+    // (después del remove: si se corta en el medio, `repararVinculo` lo limpia al leer).
+    if (teniaIntento) await liberarIntentosDeLineas(dataSource, [id]);
     return { success: true, affected: 1 };
   });
 }

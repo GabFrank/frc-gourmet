@@ -153,6 +153,9 @@ const SEED_PERMISOS: Array<{ codigo: string; descripcion: string; modulo: string
   { codigo: 'MONEDAS_GESTIONAR', descripcion: 'Gestionar monedas y cotizaciones', modulo: 'FINANCIERO' },
   { codigo: 'BANCOS_VER', descripcion: 'Ver cuentas bancarias, cheques y POS', modulo: 'FINANCIERO' },
   { codigo: 'BANCOS_GESTIONAR', descripcion: 'Gestionar cuentas bancarias, cheques y POS', modulo: 'FINANCIERO' },
+  // POS integrado (la caja le manda el monto al POS por la red)
+  { codigo: 'POS_RESOLVER_COBROS', descripcion: 'Resolver cobros con POS sin respuesta o huérfanos (declarar sin cobro, vincular a una venta)', modulo: 'FINANCIERO' },
+  { codigo: 'POS_ANULAR_COBROS', descripcion: 'Anular cobros con POS (por sistema o registrar la anulación pedida al proveedor)', modulo: 'FINANCIERO' },
 
   // Sistema / Configuracion
   { codigo: 'EMPRESA_CONFIGURAR', descripcion: 'Configurar datos de la empresa (nombre, RUC, logo, timbrado)', modulo: 'SISTEMA' },

@@ -821,6 +821,21 @@ export abstract class RepositoryService {
   abstract getMaquinasPos(): Observable<any[]>;
   abstract getMaquinaPos(id: number): Observable<any>;
   abstract createMaquinaPos(data: any): Observable<any>;
+  // POS integrado
+  abstract posDriversList(): Observable<any>;
+  abstract getMaquinaPosPorCodigo(codigo: string): Observable<any>;
+  abstract posProbarConexion(args: { maquinaPosId?: number; borrador?: any }): Observable<any>;
+  abstract posCobroIniciar(input: any): Observable<any>;
+  abstract posCobroEstado(token: string): Observable<any>;
+  abstract posCobroCancelar(token: string): Observable<any>;
+  abstract posCobroConsultar(token: string): Observable<any>;
+  abstract posCobroDescartar(args: { token: string; observacion: string; forzar?: boolean }): Observable<any>;
+  abstract posCobrosPendientesVenta(ventaId: number): Observable<any>;
+  abstract posCobrosPendientesCaja(cajaId: number): Observable<any>;
+  abstract posCobroVincular(args: { token: string; pagoId: number; formaPagoId: number; otraVenta?: boolean }): Observable<any>;
+  abstract posCobroAnular(args: { token: string; observacion: string; manual?: boolean }): Observable<any>;
+  abstract posCobrosList(filtros: any): Observable<any>;
+  abstract posCobroDetalle(token: string): Observable<any>;
   abstract updateMaquinaPos(id: number, data: any): Observable<any>;
   abstract deleteMaquinaPos(id: number): Observable<any>;
   abstract getAcreditacionesPos(filtros?: any): Observable<any>;

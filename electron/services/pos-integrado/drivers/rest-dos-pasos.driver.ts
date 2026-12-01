@@ -181,6 +181,10 @@ export function crearDriverRestDosPasos(dia: DialectoRestDosPasos): DriverPos {
       ...(dia.camposExtra ?? []),
     ],
 
+    esDosPasos(op) {
+      return !!dia.rutas[op]?.dosPasos;
+    },
+
     topeMonto(op) {
       const r = dia.rutas[op];
       return r ? Math.pow(10, r.digitosMonto) - 1 : 0;

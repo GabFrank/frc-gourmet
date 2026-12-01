@@ -170,6 +170,8 @@ export interface DriverPos {
   capacidades: ReadonlySet<CapacidadPos>;
   /** Mayor monto aceptado por la operación (por la cantidad de dígitos del campo). */
   topeMonto(op: OperacionPos): number;
+  /** true = la operación se autoriza en un segundo paso (perder el primero no es un cobro). */
+  esDosPasos?(op: OperacionPos): boolean;
   /** Cuántos dígitos usa el `facturaNro` de este POS. */
   facturaNroDigitos: number;
   /** Mensajes que el driver quiere que la UI muestre (p. ej. "sin verificar con el aparato"). */

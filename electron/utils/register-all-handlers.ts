@@ -31,6 +31,7 @@ import { registerFilesHandlers } from '../handlers/files.handler';
 import { registerQrUploadHandler } from '../handlers/qr-upload.handler';
 import { registerAdjuntosHandlers } from '../handlers/adjuntos.handler';
 import { registerDocumentosTicketsHandlers } from '../handlers/documentos-tickets.handler';
+import { registerPosIntegradoHandlers } from '../handlers/pos-integrado.handler';
 import { registerTicketDisenosHandlers } from '../handlers/ticket-disenos.handler';
 import { registerSectoresImpresorasHandlers } from '../handlers/sectores-impresoras.handler';
 import { registerProductoSectoresHandlers } from '../handlers/producto-sectores.handler';
@@ -155,6 +156,7 @@ export function registerAllAppHandlers(opts: RegisterAllOptions): void {
   registerPdvEgresosHandlers(dataSource, getCurrentUser); // Vales/compras pagados desde el cajon (PdV)
   registerBankingHandlers(dataSource, getCurrentUser); // CuentasBancarias + MaquinasPos + Acreditaciones
   registerAcreditacionesPosReglasHandlers(dataSource, getCurrentUser); // Reglas por medio + conciliación POS (#320)
+  registerPosIntegradoHandlers(dataSource, getCurrentUser); // POS integrado: cobro mandando el monto al POS por la red
   registerCuentasBancariasDestinoHandlers(dataSource, getCurrentUser); // Cuentas Bancarias Destino (terceros, pago consolidado)
   registerCuentasPorPagarHandlers(dataSource, getCurrentUser); // CompraCategoria + CompraCuota + CuentaPorPagar
   registerPagoConsolidadoHandlers(dataSource, getCurrentUser); // Pago consolidado de obligaciones desde Caja Mayor

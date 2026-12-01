@@ -32,6 +32,7 @@ import { seedLiquidacionConceptos } from './electron/handlers/liquidacion-sueldo
 import { generarNotificacionesRrhh } from './electron/handlers/notificaciones-rrhh.handler';
 import { startAutoBackupScheduler } from './electron/handlers/backup.handler';
 import { startMotorFuncionesTareas, stopMotorFuncionesTareas } from './electron/services/funciones-tareas/motor';
+import { startRecuperacionPos } from './electron/services/pos-integrado/cobro-pos.service';
 import { seedNotificaciones } from './electron/handlers/notificaciones-config.handler';
 import { seedInitialData } from './electron/utils/seed-data';
 import { runBootstrapMigrations } from './electron/utils/db-migrations-bootstrap';
@@ -210,6 +211,8 @@ function initializeDatabase() {
       // con varias PC sobre el mismo Postgres coordina con el lock en base (ft_config.motor_lock).
       if (settings.mode !== 'client') {
         startMotorFuncionesTareas(dataSource);
+        // POS integrado: los cobros que quedaron esperando a un POS cuando se cerró la app.
+        startRecuperacionPos(dataSource);
       }
 
       // F5 paso 3: cargar el Dispositivo configurado localmente (si existe)

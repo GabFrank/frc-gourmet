@@ -3,7 +3,7 @@
  * AUTO-GENERADO por scripts/generate-mobile-api-map.js — NO editar a mano.
  * Mapa método de window.api → canal IPC (extraído de preload.ts).
  * Regenerar tras tocar preload.ts: `node scripts/generate-mobile-api-map.js`.
- * Total: 886 métodos.
+ * Total: 900 métodos.
  */
 export const API_CHANNEL_MAP: Record<string, string> = {
   "abrirCajaDesdeConteo": "abrir-caja-desde-conteo",
@@ -510,6 +510,7 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "getLiquidacionesSueldo": "get-liquidaciones-sueldo",
   "getLoginSessions": "getLoginSessions",
   "getMaquinaPos": "get-maquina-pos",
+  "getMaquinaPosPorCodigo": "get-maquina-pos-por-codigo",
   "getMaquinaPosReglas": "get-maquina-pos-reglas",
   "getMaquinasPos": "get-maquinas-pos",
   "getMenuConfig": "get-menu-config",
@@ -716,6 +717,19 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "pagarLiquidacionFinal": "pagar-liquidacion-final",
   "pagarLiquidacionSueldo": "pagar-liquidacion-sueldo",
   "pagarValeCaja": "pagar-vale-caja",
+  "posCobroAnular": "pos-cobro-anular",
+  "posCobroCancelar": "pos-cobro-cancelar",
+  "posCobroConsultar": "pos-cobro-consultar",
+  "posCobroDescartar": "pos-cobro-descartar",
+  "posCobroDetalle": "pos-cobro-detalle",
+  "posCobroEstado": "pos-cobro-estado",
+  "posCobroIniciar": "pos-cobro-iniciar",
+  "posCobroVincular": "pos-cobro-vincular",
+  "posCobrosList": "pos-cobros-list",
+  "posCobrosPendientesCaja": "pos-cobros-pendientes-caja",
+  "posCobrosPendientesVenta": "pos-cobros-pendientes-venta",
+  "posDriversList": "pos-drivers-list",
+  "posProbarConexion": "pos-probar-conexion",
   "printReceipt": "print-receipt",
   "printTestPage": "print-test-page",
   "procesarAcreditacionesAuto": "procesar-acreditaciones-auto",

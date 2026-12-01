@@ -25,6 +25,7 @@
 import { DataSource, EntityManager } from 'typeorm';
 import { Venta, VentaEstado } from '../../src/app/database/entities/ventas/venta.entity';
 import { VentaItem, EstadoVentaItem } from '../../src/app/database/entities/ventas/venta-item.entity';
+import { liberarIntentosDeLineas } from '../services/pos-integrado/cobro-pos.service';
 import { PagoDetalle } from '../../src/app/database/entities/compras/pago-detalle.entity';
 import { CobroParcial } from '../../src/app/database/entities/ventas/cobro-parcial.entity';
 import {
@@ -143,6 +144,10 @@ export async function cancelarVentaCompletaEnTx(
     for (const d of detalles) d.activo = false;
     if (detalles.length) await manager.save(PagoDetalle, detalles);
     resumen.pagoDetallesDesactivados = detalles.length;
+    // POS integrado: lo cobrado con el POS no se devuelve solo. Los intentos quedan huérfanos
+    // (aprobados sin línea) y aparecen en «Cobros con POS» para anular.
+    const conPos = detalles.filter((d) => d.posIntentoId).map((d) => d.id);
+    if (conPos.length) await liberarIntentosDeLineas(manager, conPos);
   }
 
   const rondas = await manager.getRepository(CobroParcial).find({

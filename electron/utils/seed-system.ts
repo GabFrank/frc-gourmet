@@ -508,6 +508,7 @@ const ROLES_PLANTILLA: Array<{ descripcion: string; permisos: string[] }> = [
       'CAJA_MAYOR_OPERAR',
       'MONEDAS_GESTIONAR',
       'BANCOS_VER', 'BANCOS_GESTIONAR',
+      'POS_RESOLVER_COBROS', 'POS_ANULAR_COBROS',
       // Sistema (no sensible)
       'EMPRESA_CONFIGURAR',
       'IMPRESORAS_GESTIONAR',

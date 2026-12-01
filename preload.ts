@@ -3282,6 +3282,49 @@ contextBridge.exposeInMainWorld('api', {
   getMaquinaPos: async (id: number): Promise<any> => {
     return await ipcRenderer.invoke('get-maquina-pos', id);
   },
+  // ── POS integrado (la caja le manda el monto al POS por la red)
+  posDriversList: async (): Promise<any> => {
+    return await ipcRenderer.invoke('pos-drivers-list');
+  },
+  getMaquinaPosPorCodigo: async (codigo: string): Promise<any> => {
+    return await ipcRenderer.invoke('get-maquina-pos-por-codigo', codigo);
+  },
+  posProbarConexion: async (args: { maquinaPosId?: number; borrador?: any }): Promise<any> => {
+    return await ipcRenderer.invoke('pos-probar-conexion', args);
+  },
+  posCobroIniciar: async (input: any): Promise<any> => {
+    return await ipcRenderer.invoke('pos-cobro-iniciar', input);
+  },
+  posCobroEstado: async (token: string): Promise<any> => {
+    return await ipcRenderer.invoke('pos-cobro-estado', token);
+  },
+  posCobroCancelar: async (token: string): Promise<any> => {
+    return await ipcRenderer.invoke('pos-cobro-cancelar', token);
+  },
+  posCobroConsultar: async (token: string): Promise<any> => {
+    return await ipcRenderer.invoke('pos-cobro-consultar', token);
+  },
+  posCobroDescartar: async (args: { token: string; observacion: string; forzar?: boolean }): Promise<any> => {
+    return await ipcRenderer.invoke('pos-cobro-descartar', args);
+  },
+  posCobrosPendientesVenta: async (ventaId: number): Promise<any> => {
+    return await ipcRenderer.invoke('pos-cobros-pendientes-venta', ventaId);
+  },
+  posCobrosPendientesCaja: async (cajaId: number): Promise<any> => {
+    return await ipcRenderer.invoke('pos-cobros-pendientes-caja', cajaId);
+  },
+  posCobroVincular: async (args: { token: string; pagoId: number; formaPagoId: number; otraVenta?: boolean }): Promise<any> => {
+    return await ipcRenderer.invoke('pos-cobro-vincular', args);
+  },
+  posCobroAnular: async (args: { token: string; observacion: string; manual?: boolean }): Promise<any> => {
+    return await ipcRenderer.invoke('pos-cobro-anular', args);
+  },
+  posCobrosList: async (filtros: any): Promise<any> => {
+    return await ipcRenderer.invoke('pos-cobros-list', filtros);
+  },
+  posCobroDetalle: async (token: string): Promise<any> => {
+    return await ipcRenderer.invoke('pos-cobro-detalle', token);
+  },
   createMaquinaPos: async (data: any): Promise<any> => {
     return await ipcRenderer.invoke('create-maquina-pos', data);
   },

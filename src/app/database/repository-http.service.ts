@@ -1776,6 +1776,48 @@ export class RepositoryHttpService extends RepositoryService {
   getMaquinaPos(id: number): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.getMaquinaPos() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
+  posDriversList(): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.posDriversList() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  getMaquinaPosPorCodigo(codigo: string): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getMaquinaPosPorCodigo() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  posProbarConexion(args: { maquinaPosId?: number; borrador?: any }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.posProbarConexion() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  posCobroIniciar(input: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.posCobroIniciar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  posCobroEstado(token: string): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.posCobroEstado() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  posCobroCancelar(token: string): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.posCobroCancelar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  posCobroConsultar(token: string): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.posCobroConsultar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  posCobroDescartar(args: { token: string; observacion: string; forzar?: boolean }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.posCobroDescartar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  posCobrosPendientesVenta(ventaId: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.posCobrosPendientesVenta() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  posCobrosPendientesCaja(cajaId: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.posCobrosPendientesCaja() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  posCobroVincular(args: { token: string; pagoId: number; formaPagoId: number; otraVenta?: boolean }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.posCobroVincular() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  posCobroAnular(args: { token: string; observacion: string; manual?: boolean }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.posCobroAnular() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  posCobrosList(filtros: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.posCobrosList() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  posCobroDetalle(token: string): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.posCobroDetalle() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
   createMaquinaPos(data: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.createMaquinaPos() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }

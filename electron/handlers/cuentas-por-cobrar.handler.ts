@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron';
+import { assertSinCobrosPosPendientesVenta } from '../services/pos-integrado/cobro-pos-guardas';
 import { DataSource, EntityManager, In, IsNull } from 'typeorm';
 import { CuentaPorCobrar } from '../../src/app/database/entities/financiero/cuenta-por-cobrar.entity';
 import { cancelarCuotasAbiertasDeCpc } from '../utils/cpc-cuotas.utils';
@@ -1128,6 +1129,7 @@ export function registerCuentasPorCobrarHandlers(
         lock: 'read',
         contexto: 'cobrar-venta-credito',
       });
+      await assertSinCobrosPosPendientesVenta(queryRunner.manager, venta.id);
 
       const cliente = await clienteRepo.findOne({ where: { id: data.clienteId } });
       if (!cliente) throw new Error(`Cliente ${data.clienteId} no encontrado`);
