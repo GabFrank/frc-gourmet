@@ -106,11 +106,16 @@ async function main() {
       ({ r1 } = await cobroTarjeta(driverFeitianDinelco, sf));
       ok(r1.tipo === esperado, `paso 1 ${c} → ${esperado}`, r1.tipo);
     }
+    sf.proximos.paso1.push('rechazar');
+    ({ r1 } = await cobroTarjeta(driverFeitianDinelco, sf));
+    ok(r1.mensaje === 'RECHAZADA, VUELVA A INTENTAR', 'paso 1: el 500 del F20 real se lee como rechazo con su mensaje', r1.mensaje);
 
     console.log('Feitian · paso 2');
     for (const [c, esperado] of [
       ['rechazar', 'RECHAZADO'], ['rechazar200', 'RECHAZADO'], ['colgar', 'SIN_RESPUESTA'], ['cortar', 'SIN_RESPUESTA'],
       ['jsonRoto', 'SIN_RESPUESTA'], ['error500', 'SIN_RESPUESTA'], ['sinNada', 'SIN_RESPUESTA'],
+      // F20 sin datos móviles: 500 «RECHAZADA…» en el paso 2. Ambiguo después de pasar la tarjeta → no se da por no cobrado.
+      ['sinRed', 'SIN_RESPUESTA'],
     ] as const) {
       sf.proximos.paso2.push(c);
       ({ r2 } = await cobroTarjeta(driverFeitianDinelco, sf));

@@ -18,7 +18,7 @@ export type Dialecto = 'feitian' | 'bancard';
 export type Comportamiento =
   | 'aprobar' | 'rechazar' | 'rechazar200' | 'ocupado' | 'colgar' | 'cortar' | 'jsonRoto'
   | 'sinCampos' | 'sinNada' | 'montoDistinto' | 'cuotaMayuscula' | 'error500' | 'noEncontrado'
-  | 'noAprobada' | 'noAprobadaConCodigo' | 'procesandoConCodigo' | 'procesandoSinCodigo';
+  | 'noAprobada' | 'noAprobadaConCodigo' | 'procesandoConCodigo' | 'procesandoSinCodigo' | 'sinRed';
 
 export interface LlamadaSim { metodo: string; ruta: string; cuerpo: any; t: number }
 
@@ -37,15 +37,17 @@ export interface SimuladorPos {
 
 let seq = 100;
 
+// Forma de la aprobación real del F20 (lab 2026-12-01): HTTP 202, comercio con ceros a la izquierda,
+// «TRANSACCION APROBADA», titular recortado por el propio POS.
 function aprobacionFeitian(monto: number, extra: Record<string, any> = {}) {
   seq++;
   return {
     codigoAutorizacion: String(575800 + seq).slice(-6),
     nroReferencia: String(574600394500 + seq),
-    codigoComercio: '100471',
+    codigoComercio: '000000000100471',
     nombreTarjeta: 'VISA - PREPAGA - BANCO CONTINENTAL',
     pan: '445653*******1005',
-    mensajeDisplay: 'APROBADA',
+    mensajeDisplay: 'TRANSACCION APROBADA',
     monto,
     nombreCliente: 'Prueba/Tarjeta',
     terminal: '60309772',
@@ -112,14 +114,17 @@ export function crearSimuladorPos(opts: { dialecto: Dialecto; puerto?: number; m
       if (esPaso1) {
         const c = tomar(sim.proximos.paso1);
         if (comun(c)) return;
-        if (c === 'rechazar') return error400('TARJETA NO LEIDA');
+        // El F20 real: tarjeta no pasada a tiempo, sin papel o sin red → 500 con este mensaje (lab 2026-12-01).
+        if (c === 'rechazar') return sim.dialecto === 'feitian'
+          ? enviar(500, { statusCode: 500, error: 'error', message: 'RECHAZADA, VUELVA A INTENTAR' })
+          : error400('TARJETA NO LEIDA');
         if (c === 'sinNada') return enviar(200, {});
         if (ruta.endsWith('cuotas') && Number(cuerpo?.cuotas) === 1) return error400('CANTIDAD DE CUOTAS INVALIDA');
         seq++;
         const nsu = String(seq).padStart(6, '0');
         const bin = sim.dialecto === 'bancard' ? '4456530000' : '00445653';
         pendientes.set(nsu, { facturaNro: String(cuerpo?.facturaNro), monto: Number(cuerpo?.monto), bin, extra: { cuotas: Number(cuerpo?.cuotas || 0) } });
-        return enviar(200, { bin, nsu });
+        return enviar(sim.dialecto === 'feitian' ? 202 : 200, { bin, nsu });
       }
 
       // ── paso 2
@@ -146,6 +151,8 @@ export function crearSimuladorPos(opts: { dialecto: Dialecto; puerto?: number; m
         if (Number(cuerpo?.monto) !== p.monto) return error400('MONTO INVALIDO');
         pendientes.delete(String(cuerpo?.nsu));
         if (c === 'rechazar') return error400('TRANSACCION INVALIDA');
+        // El F20 sin datos móviles: el paso 2 contesta 500 «RECHAZADA, VUELVA A INTENTAR» (lab 2026-12-01).
+        if (c === 'sinRed') return enviar(500, { statusCode: 500, error: 'error', message: 'RECHAZADA, VUELVA A INTENTAR' });
         if (c === 'rechazar200') return enviar(200, { mensajeDisplay: 'FONDOS INSUFICIENTES', monto: p.monto });
         if (c === 'noAprobada') return enviar(200, { mensajeDisplay: 'TRANSACCION NO APROBADA', monto: p.monto });
         if (c === 'noAprobadaConCodigo') return enviar(200, { mensajeDisplay: 'NO APROBADA', codigoAutorizacion: '111111', monto: p.monto });
@@ -158,7 +165,7 @@ export function crearSimuladorPos(opts: { dialecto: Dialecto; puerto?: number; m
         if (c === 'cuotaMayuscula') { extra.cuotas = undefined; extra.Cuota = p.extra.cuotas || 3; }
         const r = sim.dialecto === 'feitian' ? aprobacionFeitian(Number(cuerpo.monto), extra) : aprobacionBancard(Number(cuerpo.monto), extra);
         sim.aprobadas.push({ facturaNro: p.facturaNro, monto: Number(cuerpo.monto), boleta: String((r as any).nroReferencia ?? (r as any).nroBoleta), autorizacion: (r as any).codigoAutorizacion, cuerpoPaso2: texto });
-        return enviar(200, r);
+        return enviar(sim.dialecto === 'feitian' ? 202 : 200, r);
       }
 
       // ── consulta Bancard

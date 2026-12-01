@@ -157,7 +157,8 @@ interface CurrencyDisplay {
   ],
 })
 export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
-  readonly DISPLAY_COLUMNS = ['numero', 'moneda', 'formaPago', 'valor', 'tipo', 'actions'];
+  // Valor siempre última (antes del menú): es lo que el cajero mira.
+  readonly DISPLAY_COLUMNS = ['numero', 'moneda', 'formaPago', 'tipo', 'valor', 'actions'];
 
   @ViewChild('monedaSelect') monedaSelectRef!: ElementRef;
   @ViewChild('valorInputRef') valorInputRef!: ElementRef;

@@ -274,11 +274,14 @@ mat-dialog-content {
   font-size: 11px;
 }
 
-.row-obs {
-  display: block;
-  font-size: 10px;
-  opacity: 0.5;
-  font-style: italic;
+.row-obs-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  vertical-align: middle;
+  color: var(--text-secondary);
+  cursor: help;
 }
 
 // Selection panel

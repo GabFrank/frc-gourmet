@@ -25,7 +25,8 @@ export const DIALECTO_FEITIAN_DINELCO: DialectoRestDosPasos = {
   empresa: 'Bepsa / Red Dinelco',
   puertoPorDefecto: 9000,
   facturaNroDigitos: 13,
-  advertencias: ['Implementado según el manual 1.0.6; todavía no se probó contra un POS Dinelco real.'],
+  // Tarjeta al contado probada contra un F20 real (app 1.3.2893) el 2026-12-01; lo demás sale del manual.
+  advertencias: ['Tarjeta al contado probada contra un POS Dinelco real; las demás operaciones siguen el manual 1.0.6.'],
   rutas: {
     TARJETA_CONTADO: tarjeta('/pos/venta/contado', (s) => ({ facturaNro: fn(s.facturaNro), monto: s.monto })),
     TARJETA_CUOTAS: tarjeta('/pos/venta/cuotas', (s) => ({ facturaNro: fn(s.facturaNro), monto: s.monto, cuotas: Number(s.parametros?.['cuotas']) })),

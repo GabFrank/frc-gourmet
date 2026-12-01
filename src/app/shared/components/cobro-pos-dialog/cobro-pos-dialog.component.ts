@@ -306,6 +306,12 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
     this.token = null;
     this.intento = null;
     this.instruccion = '';
+    // Cobro nuevo: el motivo y la casilla de un descarte anterior no se arrastran.
+    this.mostrandoDescarte = false;
+    this.observacionDescarte = '';
+    this.descarteValido = false;
+    this.forzarDescarte = false;
+    this.ofrecerForzar = false;
     void this.verificarConexion();
   }
 

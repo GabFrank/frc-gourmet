@@ -172,12 +172,13 @@
           </ng-container>
 
           <ng-container matColumnDef="tipo">
-            <th mat-header-cell *matHeaderCellDef style="width: 80px">Tipo</th>
+            <th mat-header-cell *matHeaderCellDef style="width: 90px">Tipo</th>
             <td mat-cell *matCellDef="let row">
               <span [class.tipo-pago]="row.tipo === 'PAGO'" [class.tipo-descuento]="row.tipo === 'DESCUENTO'" [class.tipo-vuelto]="row.tipo === 'VUELTO'" [class.tipo-aumento]="row.tipo === 'AUMENTO'">
                 {{ row.tipoLabel }}
               </span>
-              <span *ngIf="row.observacion" class="row-obs">{{ row.observacion }}</span>
+              <!-- La observación (p. ej. el comprobante del POS) se lee al pasar el mouse: no agranda la fila. -->
+              <mat-icon *ngIf="row.observacion" class="row-obs-icon" [matTooltip]="row.observacion" matTooltipPosition="above">error_outline</mat-icon>
             </td>
           </ng-container>
 
