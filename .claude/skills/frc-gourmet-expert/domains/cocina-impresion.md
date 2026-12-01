@@ -254,6 +254,12 @@ VENTA              #123
 ==============================
 ```
 
+### Adicionales y retirados (#315/#316, oct 2026)
+
+En `printComandaInternal`: `SIN <ingrediente>` sale en negrita + **invertido** + **doble alto** (`size: 'tall'`), y `   ADD <adicional>` en negrita + **doble alto**. El doble alto no cambia el ancho, así que no altera columnas. En tamaño normal la cocina los pasaba por alto.
+
+> **Diseño personalizable (#374):** desde nov 2026 la comanda y los otros 12 tickets térmicos pueden tener un diseño propio (por tipo y por impresora) en Configuración → «Diseño de tickets». Sin diseño activo sale exactamente lo de esta sección. Ver [tickets-impresos.md](tickets-impresos.md#diseñador-de-tickets-374-nov-2026).
+
 ### Encabezado: delivery/retiro (2026-09)
 
 `buildEncabezadoUbicacion` distingue el modo del delivery:
