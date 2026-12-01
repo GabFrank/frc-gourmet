@@ -1,5 +1,5 @@
 import { Component, Inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
@@ -44,6 +44,10 @@ export class RegistrarComprobantePosDialogComponent {
   ocupado = false;
   error = '';
 
+  /** El monto escrito no es el del cobro (se avisa antes de mandarlo). */
+  montoDistinto = false;
+  private readonly decimal = new DecimalPipe('es-PY');
+
   constructor(
     @Inject(MAT_DIALOG_DATA) public data: RegistrarComprobantePosData,
     private ref: MatDialogRef<RegistrarComprobantePosDialogComponent>,
@@ -52,10 +56,11 @@ export class RegistrarComprobantePosDialogComponent {
   ) {}
 
   onCambio(): void {
+    this.montoDistinto = this.montoTicket != null && String(this.montoTicket) !== '' && Number(this.montoTicket) !== this.data.monto;
     this.valido = /^[A-Za-z0-9]{4,12}$/.test(this.codigoAutorizacion.trim())
       && /^[A-Za-z0-9]{1,30}$/.test(this.numeroReferencia.trim())
       && /^\d{4}$/.test(this.ultimos4.trim())
-      && Number(this.montoTicket) > 0
+      && Number(this.montoTicket) === this.data.monto
       && this.observacion.trim().length >= 5
       && (!this.ofrecerForzar || this.forzar);
   }
@@ -66,7 +71,7 @@ export class RegistrarComprobantePosDialogComponent {
       width: '460px',
       data: {
         title: 'Registrar cobro del comprobante',
-        message: `Sólo si el ticket impreso dice APROBADO y es de ESTA venta (₲ ${this.data.monto.toLocaleString('es-PY')}). `
+        message: `Sólo si el ticket impreso dice APROBADO y es de ESTA venta (₲ ${this.decimal.transform(this.data.monto, '1.0-2')}). `
           + 'El cobro queda registrado como aprobado y marcado A REVISAR.',
         confirmText: 'Registrar', cancelText: 'Volver',
       },

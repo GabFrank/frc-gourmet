@@ -29,3 +29,4 @@ mat-form-field { width: 100%; }
 @media (max-width: 520px) {
   .fila { grid-template-columns: 1fr; }
 }
+.hint-error { color: var(--error-color); }

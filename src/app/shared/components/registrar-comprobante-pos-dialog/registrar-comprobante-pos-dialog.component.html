@@ -27,7 +27,8 @@
     <mat-form-field appearance="outline">
       <mat-label>Monto del ticket (₲)</mat-label>
       <input matInput type="number" [(ngModel)]="montoTicket" (ngModelChange)="onCambio()" min="1">
-      <mat-hint>Tiene que coincidir con el cobro</mat-hint>
+      <mat-hint *ngIf="!montoDistinto">Tiene que coincidir con el cobro</mat-hint>
+      <mat-hint *ngIf="montoDistinto" class="hint-error">No coincide con el cobro (₲ {{ data.monto | number:'1.0-2' }})</mat-hint>
     </mat-form-field>
   </div>
   <mat-form-field appearance="outline" class="ancho">

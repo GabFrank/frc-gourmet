@@ -241,7 +241,8 @@ Detalles → [../domains/pedidos-online.md](../domains/pedidos-online.md) secci�
 
 ## Financiero
 
-- [ ] **POS integrado — verificar contra los aparatos.** Dinelco F20 (terminal 60309772) sigue sólo en 4G: pedir a Bepsa IP en la LAN, clave de Mantenimiento y cómo se activa el modo integración. Con el aparato: correr `frc-cicd/integracion-pos-api/lab/pos-lab.mjs` y ajustar el dialecto `feitian-dinelco.ts` a las capturas. Bancard: tarjetas de prueba que aprueben (aprobación, consulta, anulación y QR sin ver).
+- [ ] **POS integrado — verificar contra los aparatos.** Dinelco F20 ya en la LAN (2026-12-01): tarjeta al contado vista; falta cuotas, QR, billeteras, SPI, puntos y la consulta. Bancard: tarjetas de prueba que aprueben (aprobación, consulta, anulación y QR sin ver).
+- [ ] **POS integrado — preguntas técnicas a Bepsa (F20).** (1) Por qué `/pos/descuento` responde 500 «RECHAZADA, VUELVA A INTENTAR» con la venta ya aprobada; (2) cómo consultar una transacción por `facturaNro` (el reenvío del paso 2 no contestó); (3) confirmar que el paso 1 ya autoriza; (4) qué devuelve un rechazo real del autorizador (status y cuerpo); (5) por qué el ticket de un paso 2 fallido salió con la boleta anterior. Según la respuesta, relajar `paso1PuedeCobrar` (hoy un 500 en el paso 1 deja el cobro sin respuesta y lo resuelve un supervisor).
 - [ ] **POS integrado — adelanto de efectivo.** Los drivers lo declaran, la caja no lo ofrece: definir el asiento (egreso de efectivo de la caja + ingreso al banco por la máquina) antes de habilitarlo.
 - [ ] **POS integrado — liquidación de canje de puntos, billeteras y SPI.** Hoy se acreditan como `CREDITO` (puntos) y `QR` (billeteras, SPI): confirmar con el proveedor.
 - [ ] **POS integrado — comprobante con los datos de la tarjeta** (marca, ****1234, autorización, referencia) en el ticket de venta; hoy van en la observación de la línea de pago.

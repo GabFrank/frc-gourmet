@@ -140,8 +140,11 @@ de pago. Genérico por empresa: catálogo de operaciones como datos, contrato `D
 de dos pasos con un **dialecto** por proveedor (Dinelco Feitian, Bancard Caja POS A2). Intento
 persistido antes de llamar al aparato, lock por máquina en la base, `SIN_RESPUESTA` que bloquea la
 venta, huérfanos visibles, la línea nace del intento (nunca del cliente). Simulador para probar sin
-el aparato. Los dos dialectos **no se vieron aprobar contra un POS real** todavía. Detalles, reglas
-y lo que falta verificar → [domains/financiero-bancos-pos.md](domains/financiero-bancos-pos.md) § POS integrado.
+el aparato. Con el **F20 real** (tarde del 2026-12-01) se vio aprobar tarjeta al contado y apareció
+que **el F20 autoriza en el paso 1** (el paso 2 puede dar 500 con la venta cobrada): de ahí
+`paso1PuedeCobrar` por operación, «verificar en el POS» para declarar sin cobro y **registrar con el
+comprobante**. Bancard sigue sin verse aprobar. Detalles, reglas y lo que falta verificar →
+[domains/financiero-bancos-pos.md](domains/financiero-bancos-pos.md) § POS integrado.
 
 Lo que conviene no volver a aprender por las malas:
 

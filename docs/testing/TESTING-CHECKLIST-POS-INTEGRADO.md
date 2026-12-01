@@ -12,8 +12,18 @@ npm run pos:simulador -- --dialecto feitian --puerto 9000 --demora 4000
 ```
 
 La demora (ms) simula el tiempo que el cliente tarda en pasar la tarjeta. Mientras corre, escribir
-en esa terminal un modo y Enter cambia cómo responde: `aprobar`, `rechazar`, `rechazar200`,
-`ocupado`, `colgar` (no responde nunca), `cortar` (corta la conexión), `jsonRoto`.
+en esa terminal un modo y Enter cambia cómo responde: `aprobar`, `rechazar400`, `rechazar`,
+`rechazar200`, `sinRed`, `ocupado`, `colgar` (no responde nunca), `cortar` (corta la conexión), `jsonRoto`.
+Con `<paso>:<modo>` sólo cambia el **próximo** pedido de ese paso (`eco`, `paso1`, `paso2`), por
+ejemplo `paso2:colgar` o `eco:ocupado`.
+
+El dialecto Feitian del simulador contesta como el **F20 real** (lab 2026-12-01):
+- eco con HTTP 400 y `status: OK`;
+- pasos 1 y 2 con 202;
+- `rechazar` es un 500 «RECHAZADA, VUELVA A INTENTAR».
+
+Como el F20 **autoriza en el paso 1**, para Dinelco sólo un 4xx antes de leer la tarjeta (`rechazar400`)
+es un rechazo seguro. Todo lo demás después de mandar el paso 1 queda **sin respuesta**.
 
 La app tiene que estar **sin empaquetar** (`npm start`): sólo así acepta `127.0.0.1` como IP del POS.
 
@@ -47,12 +57,15 @@ en el POS.
    los dos intercambios con el POS, y el nombre del titular aparece **sólo con la inicial**.
 
 ### 2. Rechazo
-1. En el simulador: `rechazar` + Enter. Cobrar con tarjeta.
-2. **Esperado:** «No se cobró — TRANSACCION INVALIDA» y botón Reintentar; la venta no tiene línea.
-3. Simulador en `rechazar200` → **Esperado:** «No se cobró — FONDOS INSUFICIENTES».
+1. En el simulador: `paso1:rechazar400` + Enter. Cobrar con tarjeta.
+2. **Esperado:** «No se cobró — TARJETA NO LEIDA» y botón Reintentar; la venta no tiene línea.
+3. Simulador en `paso1:rechazar` (500, como el F20 sin tarjeta, sin papel o sin datos) → **Esperado:**
+   «El POS no confirmó el resultado — RECHAZADA, VUELVA A INTENTAR: puede haber cobrado». No es un rechazo.
+4. Simulador en `paso2:rechazar200` → **Esperado:** también «no confirmó». Con el F20, después de leer
+   la tarjeta nada se da por no cobrado.
 
 ### 3. El POS no contesta después de pasar la tarjeta (lo más importante)
-1. Simulador en `colgar`. Cobrar con tarjeta.
+1. Simulador: `paso2:colgar`. Cobrar con tarjeta. (`colgar` a secas cuelga también el eco.)
 2. **Esperado:** después del tiempo de espera, «El POS no confirmó el resultado — puede haber
    cobrado», con Consultar resultado, Declarar sin cobro y Dejar pendiente.
 3. Dejar pendiente. Intentar cargar **efectivo** en esa venta → **Esperado:** rechazado: «Hay un
@@ -67,11 +80,16 @@ en el POS.
 ### 4. Declarar sin cobro
 1. Repetir 3.1–3.2. «Declarar sin cobro» con un **cajero** → **Esperado:** «Necesitás el permiso
    Resolver cobros con POS».
-2. Con un supervisor (GERENTE): sin escribir el motivo, el botón Confirmar está deshabilitado.
-   Escribir el motivo y confirmar → **Esperado:** el cobro queda «Declarado sin cobro» y el POS
-   se libera (otra venta puede cobrar).
-3. Con el simulador en `ocupado` al declarar → **Esperado:** «El POS no responde o sigue
-   ocupado…» y recién ahí aparece la casilla «verifiqué en el aparato que no cobró».
+2. Con un supervisor (GERENTE), en una máquina Dinelco: Confirmar sigue deshabilitado hasta que se
+   cumplan las dos condiciones:
+   - el motivo está escrito;
+   - está marcada **«Busqué la venta en el reporte del POS y no figura»**. El F20 puede haber cobrado al leer la tarjeta.
+
+   Al confirmar → **Esperado:** «Declarado sin cobro: <motivo>», y el POS se libera.
+3. Con `eco:ocupado` al declarar → **Esperado:** «El POS no responde o sigue ocupado…» y recién ahí
+   aparece la casilla «verifiqué en el aparato que no cobró».
+4. Desde **Bancos → Cobros con POS** → menú → Declarar sin cobro → **Esperado:** después del motivo,
+   pregunta «¿Lo buscaste en el POS?» antes de declarar.
 
 ### 5. Cerrar la app en medio del cobro
 1. Simulador con `--demora 30000`. Cobrar con tarjeta y, mientras espera, **cerrar la app**.
@@ -125,10 +143,39 @@ en el POS.
 2. Editar sólo el nombre de una máquina integrada → la integración (IP, puerto) se conserva.
 3. Dos máquinas con el mismo código de barras → **Esperado:** «El código ya es de la máquina …».
 
+### 13. Registrar con el comprobante (el POS cobró y no lo confirmó)
+1. Simulador `paso2:sinRed` (el F20 contesta 500 al paso 2 después de aprobar). Cobrar → «no confirmó».
+2. Un **cajero** no ve el botón «Registrar con el comprobante».
+3. Supervisor → «Registrar con el comprobante». **Esperado:**
+   - pide autorización, boleta, últimos 4, monto del ticket y motivo;
+   - Registrar queda deshabilitado hasta completar todo;
+   - confirma «Sólo si el ticket dice APROBADO y es de ESTA venta».
+4. Un monto distinto del cobro → «El monto del ticket no coincide».
+5. Datos correctos → **Esperado:** el diálogo pasa a APROBADO y se crea la línea. En Cobros con POS figura
+   aprobado con la bandera **a revisar** («APROBACIÓN CARGADA A MANO DESDE EL COMPROBANTE»).
+6. Otro cobro con la **misma boleta o autorización** → **Esperado:** «… YA ESTÁN EN OTRO COBRO (VENTA n)» y
+   recién ahí la casilla para forzar. Lo mismo si la venta ya tiene otro cobro aprobado.
+7. Desde Cobros con POS, un **Declarado sin cobro** también ofrece «Registrar con el comprobante»: así se
+   corrige un «sin cobro» declarado por error.
+8. Un cobro cargado desde el comprobante **no** se anula por sistema: sólo «Registrar anulación pedida».
+
+## Con el POS real (Dinelco F20, 2026-12-01)
+
+- **Red:** el F20 necesita la WiFi local para la API (`192.168.0.129:9000`) **y los datos móviles
+  encendidos** para autorizar. Sin datos, el paso 2 contesta 500 «RECHAZADA, VUELVA A INTENTAR».
+- **El F20 autoriza en el paso 1.** La venta queda aprobada en el POS al contestar el paso 1. Si el paso 2
+  falla, el POS igual cobró. Ante un «no confirmó», mirar **Consultar transacción** en el F20.
+  - Si figura aprobada → «Registrar con el comprobante».
+  - Si no figura → «Declarar sin cobro».
+- «RECHAZADA, VUELVA A INTENTAR» en el paso 1 a los ~30 s: no se pasó la tarjeta a tiempo, falta papel o no
+  hay datos. Queda «no confirmó»: verificarlo en el F20.
+- El F20 puede imprimir un comprobante con la **boleta de la venta anterior** (pasó a las 15:55). Por eso el
+  registro con comprobante frena las boletas repetidas.
+
 ## Sin probar contra el aparato real
 
-- **Dinelco**: todo el dialecto sale del manual 1.0.6. El POS de prueba (F20) todavía no está en la
-  red local. Al tenerlo, correr primero el laboratorio (`frc-cicd/integracion-pos-api/lab/pos-lab.mjs`).
+- **Dinelco**: probado con el F20 sólo **tarjeta al contado** (aprobado, error del paso 2, eco). Cuotas, QR,
+  billeteras, SPI, puntos y anulación siguen sin verse funcionar con el aparato.
 - **Bancard**: aprobación, consulta, anulación y QR no se vieron funcionar (las tarjetas de prueba
   no aprobaban).
 - **Consulta de Bancard (casos 3.7 con Bancard)**: busca por monto; lo que encuentra lo tiene que

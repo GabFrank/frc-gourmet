@@ -320,7 +320,7 @@ async function cambiosDeResultado(ds: DataSource, id: number, r: ResultadoPos): 
   const terminal = esTerminal(estado);
   const c: Partial<PosIntentoCobro> = {
     estado,
-    mensaje: (r.mensaje ?? '').slice(0, 255) || null,
+    mensaje: (r.mensaje ?? '').toUpperCase().slice(0, 255) || null,
     respuestaCruda: recortarTitular(r.intercambios?.length ? r.intercambios[r.intercambios.length - 1].respuesta : null),
   };
   if (terminal) { c.lockMaquinaPosId = null; c.finalizadoEn = new Date(); }
@@ -413,7 +413,7 @@ export async function consultarCobro(ds: DataSource, token: string, confirmar = 
     const msj = r.tipo === 'NO_ENCONTRADO'
       ? `${r.mensaje ?? 'El POS no registra el cobro'}. Si confirmás en el aparato que no cobró, declaralo sin cobro`
       : r.mensaje ?? 'El POS sigue sin responder';
-    await repoI(ds).update({ id: i.id, estado: PosIntentoEstado.SIN_RESPUESTA }, { mensaje: msj.slice(0, 255) });
+    await repoI(ds).update({ id: i.id, estado: PosIntentoEstado.SIN_RESPUESTA }, { mensaje: msj.toUpperCase().slice(0, 255) });
   }
   return { intento: await repoI(ds).findOneOrFail({ where: { id: i.id } }), candidato };
 }
@@ -615,7 +615,7 @@ export async function crearLineaDeIntento(ds: DataSource, input: LineaDeIntentoI
     const guardada = await repoPD.save(linea as any) as PagoDetalle;
     const cierre = {
       pagoDetalleId: guardada.id, pagoId,
-      ...(input.permitirOtraVenta && i.ventaId !== venta.id ? { ventaId: venta.id, resolucion: 'VINCULADO', resueltoPorId: input.usuarioId ?? null } : {}),
+      ...(input.permitirOtraVenta && i.ventaId !== venta.id ? { ventaId: venta.id, resolucion: i.resolucion === RESOLUCION_COMPROBANTE ? RESOLUCION_COMPROBANTE : 'VINCULADO', resueltoPorId: input.usuarioId ?? null } : {}),
     };
     const fin = await repoI(ds).update({ id: i.id, pagoDetalleId: RECLAMO_LINEA as any }, cierre);
     // Si alguien soltó el reclamo entre medio, la línea existe y manda (el índice único la protege).
@@ -672,7 +672,7 @@ export interface ComprobanteInput {
 }
 
 /** Estados desde los que un supervisor puede decir «el POS cobró, acá está el ticket». */
-const ORIGEN_COMPROBANTE = [PosIntentoEstado.SIN_RESPUESTA, PosIntentoEstado.DESCARTADO, PosIntentoEstado.SIN_COBRO, PosIntentoEstado.RECHAZADO];
+const ORIGEN_COMPROBANTE = [PosIntentoEstado.SIN_RESPUESTA, PosIntentoEstado.DESCARTADO, PosIntentoEstado.SIN_COBRO, PosIntentoEstado.RECHAZADO, PosIntentoEstado.ERROR];
 
 async function referenciaEnOtroCobro(ds: DataSource, i: PosIntentoCobro, ref: string, aut: string): Promise<PosIntentoCobro | null> {
   const otros = await repoI(ds).find({
@@ -697,7 +697,7 @@ export async function registrarConComprobante(ds: DataSource, token: string, usu
   if (obs.length < 5) throw new ErrorCobroPos('POS_OBSERVACION_REQUERIDA', 'Explicá por qué se registra desde el comprobante');
   const i = await intentoPorToken(ds, token);
   if (!ORIGEN_COMPROBANTE.includes(i.estado as PosIntentoEstado)) {
-    throw new ErrorCobroPos('POS_ESTADO_INVALIDO', 'Sólo se registra con el comprobante un cobro sin respuesta, rechazado o declarado sin cobro');
+    throw new ErrorCobroPos('POS_ESTADO_INVALIDO', 'Sólo se registra con el comprobante un cobro que no quedó aprobado');
   }
   if (i.pagoDetalleId) throw new ErrorCobroPos('POS_ESTADO_INVALIDO', 'Este cobro ya está registrado en una venta');
   if (Math.round(Number(input?.montoTicket)) !== i.monto) {
@@ -728,17 +728,25 @@ export async function registrarConComprobante(ds: DataSource, token: string, usu
     resueltoPorId: usuarioId, resolucion: RESOLUCION_COMPROBANTE, observacionResolucion: obs.toUpperCase().slice(0, 255),
   });
   if (!ok.affected) throw new ErrorCobroPos('POS_ESTADO_INVALIDO', 'El cobro cambió de estado mientras tanto');
-  // Dos registros simultáneos con la misma boleta: el chequeo de arriba no es atómico. Se repite y el
-  // que llegó segundo se revierte (salvo que se haya forzado).
-  if (!input?.forzar && (await referenciaEnOtroCobro(ds, i, ref, aut))) {
-    // Si la reversión falla (p. ej. otro cobro tomó el POS), queda aprobado A REVISAR: no se pierde nada.
-    await repoI(ds).update({ id: i.id, estado: PosIntentoEstado.APROBADO, resolucion: RESOLUCION_COMPROBANTE, pagoDetalleId: IsNull() as any }, {
-      estado: i.estado as PosIntentoEstado, lockMaquinaPosId: i.lockMaquinaPosId ?? null, finalizadoEn: i.finalizadoEn ?? null,
+  // Dos registros simultáneos (misma boleta, o la misma venta): los chequeos de arriba no son atómicos.
+  // Se repiten y el que llegó segundo se revierte (salvo que se haya forzado).
+  const choque = !input?.forzar && (
+    !!(await referenciaEnOtroCobro(ds, i, ref, aut))
+    || (!!i.ventaId && (await repoI(ds).count({ where: { ventaId: i.ventaId, estado: PosIntentoEstado.APROBADO } })) > 1)
+  );
+  if (choque) {
+    const revertido = await repoI(ds).update({ id: i.id, estado: PosIntentoEstado.APROBADO, resolucion: RESOLUCION_COMPROBANTE, pagoDetalleId: IsNull() as any }, {
+      // Sin el lock: lo liberamos al aprobar y otro cobro pudo tomar el POS mientras tanto.
+      estado: i.estado as PosIntentoEstado, lockMaquinaPosId: null, finalizadoEn: i.finalizadoEn ?? new Date(),
       codigoAutorizacion: i.codigoAutorizacion ?? null, numeroReferencia: i.numeroReferencia ?? null, panEnmascarado: i.panEnmascarado ?? null,
       montoAprobado: i.montoAprobado ?? null, medio: i.medio ?? null, mensaje: i.mensaje ?? null, revisar: i.revisar, motivoRevision: i.motivoRevision ?? null,
       resueltoPorId: i.resueltoPorId ?? null, resolucion: i.resolucion ?? null, observacionResolucion: i.observacionResolucion ?? null,
-    }).catch(() => undefined);
-    throw new ErrorCobroPos('POS_REFERENCIA_USADA', 'Otro cobro se registró con la misma boleta al mismo tiempo');
+    }).catch(() => ({ affected: 0 }));
+    if (!revertido.affected) {
+      // No se pudo deshacer (alguien ya lo tomó): queda aprobado, pero a la vista para revisarlo.
+      await repoI(ds).update({ id: i.id }, { revisar: true, motivoRevision: `${motivo} · REFERENCIA DUPLICADA: REVISAR`.slice(0, 500) }).catch(() => undefined);
+    }
+    throw new ErrorCobroPos('POS_REFERENCIA_USADA', 'Otro cobro se registró al mismo tiempo con la misma boleta o en la misma venta');
   }
   return repoI(ds).findOneOrFail({ where: { id: i.id } });
 }
@@ -761,7 +769,8 @@ export async function anularCobro(ds: DataSource, token: string, usuarioId: numb
     if (!ok.affected) throw new ErrorCobroPos('POS_ESTADO_INVALIDO', 'El cobro cambió mientras tanto (¿se registró en una venta?)');
     return repoI(ds).findOneOrFail({ where: { id: i.id } });
   }
-  if (i.resolucion === RESOLUCION_COMPROBANTE) {
+  // Doble marca (la resolución y el motivo de revisión): ninguna operación posterior borra las dos.
+  if (i.resolucion === RESOLUCION_COMPROBANTE || /DESDE EL COMPROBANTE/.test(i.motivoRevision ?? '')) {
     // Cargado a mano desde el ticket: el sistema no tiene los datos de la transacción para anularla por API.
     throw new ErrorCobroPos('POS_SIN_ANULACION', 'Este cobro se cargó desde el comprobante: anulalo en el POS y registrá la anulación solicitada');
   }

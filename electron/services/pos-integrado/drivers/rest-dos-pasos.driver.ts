@@ -295,7 +295,11 @@ export function crearDriverRestDosPasos(dia: DialectoRestDosPasos): DriverPos {
           // Agotado el reintento, no sabemos si quedó procesando el nuestro: conservador.
           return { ...r, tipo: 'SIN_RESPUESTA', mensaje: 'El POS siguió ocupado: verificá en el aparato si cobró', intercambios };
         }
-        // Si el paso 1 ya pudo cobrar, un «rechazo» en el paso 2 no prueba que no haya cobro.
+        // Si el paso 1 ya pudo cobrar, ni un «rechazo» ni no poder conectar en el paso 2 prueban que no
+        // haya cobro (p. ej. la WiFi se cortó un segundo entre los dos pasos).
+        if (r.tipo === 'ERROR_ANTES_DE_ENVIAR' && ruta?.paso1PuedeCobrar) {
+          return { ...r, tipo: 'SIN_RESPUESTA', mensaje: 'No se pudo hablar con el POS después de leer la tarjeta: puede haber cobrado. Mirá el POS', intercambios };
+        }
         if (r.tipo === 'RECHAZADO' && ruta?.paso1PuedeCobrar) {
           return { ...r, tipo: 'SIN_RESPUESTA', mensaje: `El POS dijo «${r.mensaje}» después de leer la tarjeta: puede haber cobrado. Mirá el POS`, intercambios };
         }

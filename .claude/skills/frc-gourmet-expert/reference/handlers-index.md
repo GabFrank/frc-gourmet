@@ -13,7 +13,7 @@
 | **backup.handler.ts** | 548 | Backup/restore de BD + `startAutoBackupScheduler` |
 | **banking.handler.ts** | 916 | CuentaBancaria, MovimientoBancario, MaquinaPos, AcreditacionPos, Chequera, Cheque + `startAcreditacionesScheduler` |
 | **acreditaciones-pos-reglas.handler.ts** | 435 | MaquinaPosRegla (reglas por medio), ConciliacionPos (conciliar/deshacer), resumen de comisiones y retenciones (#320) |
-| **pos-integrado.handler.ts** | 250 | POS integrado: `pos-drivers-list`, `get-maquina-pos-por-codigo`, `pos-probar-conexion`, `pos-cobro-{iniciar,estado,cancelar,consultar,descartar,vincular,anular,detalle}`, `pos-cobros-{list,pendientes-venta,pendientes-caja}` |
+| **pos-integrado.handler.ts** | 250 | POS integrado: `pos-drivers-list`, `get-maquina-pos-por-codigo`, `pos-probar-conexion`, `pos-cobro-{iniciar,estado,cancelar,consultar,descartar,registrar-comprobante,vincular,anular,detalle}`, `pos-cobros-{list,pendientes-venta,pendientes-caja}` |
 | **caja-mayor.handler.ts** | 2530 | CajaMayor*, Gasto*, RetiroCaja*, EntradaVaria*, OperacionFinanciera*. Incluye `anular-caja-mayor-movimiento` y `recalcular-saldos`. |
 | **caja-mayor-utils.ts** | 51 | (no es handler) `actualizarSaldoCajaMayor()`, `esIngreso()` — helpers del módulo financiero |
 | **comisiones.handler.ts** | 723 | ReglaComision*, FuncionarioReglaComision, LiquidacionComision* + motor de evaluación |

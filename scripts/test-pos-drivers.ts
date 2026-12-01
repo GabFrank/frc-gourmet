@@ -153,6 +153,16 @@ async function main() {
     sf.proximos.paso2.push('rechazar200');
     ({ r2 } = await cobroTarjeta(driverFeitianDinelco, sf));
     ok(/FONDOS INSUFICIENTES/.test(r2?.mensaje ?? ''), '  …mostrando lo que dijo el POS', r2?.mensaje);
+    // La WiFi se corta entre el paso 1 y el 2: el paso 2 ni conecta, pero el F20 ya cobró al leer la tarjeta.
+    {
+      const facturaNro = String(++fact);
+      const r1c = await driverFeitianDinelco.iniciar(destino(sf), { operacion: 'TARJETA_CONTADO', facturaNro, monto: 15000 }, ctx);
+      const sinRed = { ...ctx, http: async () => ({ fase: 'conexion' as const, ms: 1, error: 'ECONNREFUSED' }) } as any;
+      const r2c = await driverFeitianDinelco.continuar!(destino(sf), { operacion: 'TARJETA_CONTADO', facturaNro, monto: 15000, bin: r1c.bin, nsu: r1c.nsu }, sinRed);
+      ok(r2c.tipo === 'SIN_RESPUESTA', 'F20: paso 2 sin conexión después de leer la tarjeta → SIN_RESPUESTA (no ERROR, que libera el POS)', r2c.tipo);
+      const r2g = await driverGenerico.continuar!(destino(sf), { operacion: 'TARJETA_CONTADO', facturaNro, monto: 15000, bin: r1c.bin, nsu: r1c.nsu }, sinRed);
+      ok(r2g.tipo === 'ERROR_ANTES_DE_ENVIAR', 'genérico (autoriza en el paso 2): paso 2 sin conexión → no llegó, no cobró', r2g.tipo);
+    }
     sf.proximos.paso2.push('rechazar200');
     ({ r2 } = await cobroTarjeta(driverGenerico, sf));
     ok(r2?.mensaje === 'FONDOS INSUFICIENTES', 'rechazo 200 muestra mensajeDisplay', r2?.mensaje);

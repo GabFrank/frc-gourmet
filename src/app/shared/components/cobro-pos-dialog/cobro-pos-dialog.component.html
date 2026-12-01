@@ -140,8 +140,10 @@
     <button mat-button type="button" (click)="cerrar()">Dejar pendiente</button>
     <button mat-stroked-button type="button" *appHasPermission="'POS_RESOLVER_COBROS'" [disabled]="ocupado" (click)="registrarConComprobante()"
             matTooltip="El POS imprimió el ticket aprobado: registralo con sus datos">Registrar con el comprobante</button>
-    <button mat-stroked-button type="button" *ngIf="!mostrandoDescarte" (click)="mostrandoDescarte = true">Declarar sin cobro</button>
-    <button mat-stroked-button color="warn" type="button" *ngIf="mostrandoDescarte" [disabled]="ocupado || !descarteValido" (click)="declararSinCobro()">Confirmar sin cobro</button>
+    <ng-container *appHasPermission="'POS_RESOLVER_COBROS'">
+      <button mat-stroked-button type="button" *ngIf="!mostrandoDescarte" (click)="mostrandoDescarte = true">Declarar sin cobro</button>
+      <button mat-stroked-button color="warn" type="button" *ngIf="mostrandoDescarte" [disabled]="ocupado || !descarteValido" (click)="declararSinCobro()">Confirmar sin cobro</button>
+    </ng-container>
     <button mat-stroked-button type="button" *ngIf="candidato" [disabled]="ocupado" (click)="confirmarCandidato()">Es este cobro</button>
     <button mat-raised-button color="primary" type="button" [disabled]="ocupado" (click)="consultar()">Consultar resultado</button>
   </ng-container>

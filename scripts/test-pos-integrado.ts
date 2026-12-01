@@ -384,6 +384,26 @@ async function main() {
     const reg3 = await invokeHandler('pos-cobro-registrar-comprobante', { ...c3, forzar: true });
     ok(reg3?.ok && (await intento(k3.token)).estado === 'APROBADO', 'un DESCARTADO por error se corrige con el comprobante (forzando por la venta)');
 
+    // Un RECHAZADO o SIN_COBRO también pudo cobrar (el POS es la verdad): se corrige igual.
+    for (const [modo, esperado, monto] of [['rechazar400', 'RECHAZADO', 31000], ['colgar', 'SIN_COBRO', 32000]] as const) {
+      const vX = await nuevaVenta();
+      if (modo === 'colgar') {
+        // Sin «paso 1 puede cobrar» (Bancard): paso 1 colgado → SIN_COBRO.
+        simB.proximos.paso1.push('colgar');
+        const x = await iniciar(maqB.id, vX.venta.id, monto);
+        ok((await esperar(x.token)).estado === esperado, `Bancard paso 1 colgado → ${esperado}`);
+        ok((await invokeHandler('pos-cobro-detalle', x.token))?.intento?.verificarEnPos === false, 'Bancard: la vista no pide verificar en el POS');
+        const rx = await invokeHandler('pos-cobro-registrar-comprobante', { token: x.token, codigoAutorizacion: `B${monto}`, numeroReferencia: `B${monto}`, ultimos4: '4242', montoTicket: monto, observacion: 'el POS lo muestra aprobado' });
+        ok(rx?.ok && rx.intento.estado === 'APROBADO', `desde ${esperado} se registra con el comprobante`);
+      } else {
+        sim.proximos.paso1.push(modo);
+        const x = await iniciar(maq.id, vX.venta.id, monto);
+        ok((await esperar(x.token)).estado === esperado, `paso 1 ${modo} → ${esperado}`);
+        const rx = await invokeHandler('pos-cobro-registrar-comprobante', { token: x.token, codigoAutorizacion: `R${monto}`, numeroReferencia: `R${monto}`, ultimos4: '4242', montoTicket: monto, observacion: 'el POS lo muestra aprobado' });
+        ok(rx?.ok && rx.intento.estado === 'APROBADO', `desde ${esperado} se registra con el comprobante`);
+      }
+    }
+
     // ════════════════ recuperación ════════════════
     console.log('Recuperación al arranque');
     const viejo = new Date(Date.now() - 60 * 60 * 1000);

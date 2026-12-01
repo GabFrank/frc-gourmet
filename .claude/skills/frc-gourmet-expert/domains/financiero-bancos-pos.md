@@ -257,7 +257,7 @@ parámetros que pide). Nada fuera de los archivos del dialecto nombra a Dinelco 
 
 `CREADO → ENVIADO_PASO1 → ESPERANDO_PASO2 → ENVIADO_PASO2 → APROBADO`; terminales `RECHAZADO`,
 `ERROR` (no salió nada), `SIN_COBRO` (el protocolo garantiza que no cobró: p. ej. se perdió la
-lectura del paso 1, la autorización es en el paso 2), `CANCELADO`, `DESCARTADO`, `ANULADO`,
+lectura del paso 1 de un POS que autoriza en el paso 2 — **no aplica al F20**, ver abajo), `CANCELADO`, `DESCARTADO`, `ANULADO`,
 `ANULACION_SOLICITADA`. **`SIN_RESPUESTA`** (salió el pedido y no volvió nada interpretable)
 **retiene el lock** y bloquea la venta.
 
@@ -283,9 +283,27 @@ lectura del paso 1, la autorización es en el paso 2), `CANCELADO`, `DESCARTADO`
   cobro en curso o sin respuesta tampoco se carga otro pago en esa venta.
 - **Aprobado tardío no se pierde**: si llega después de declararlo sin cobro (o de una
   recuperación), queda `APROBADO` sin línea y a revisar.
+- **El POS puede cobrar en el paso 1 (`paso1PuedeCobrar`)**: el F20 de Dinelco aprueba al contestar el
+  paso 1; el paso 2 sólo entrega el resultado y puede dar 500 «RECHAZADA, VUELVA A INTENTAR» con la
+  venta ya aprobada (lab 2026-12-01, intentos #10 y #14). Es un dato **por operación** del dialecto
+  (`RutaOperacionDialecto.paso1PuedeCobrar`, sólo tarjetas en Feitian) y del contrato
+  (`DriverPos.paso1PuedeCobrar(op)`). Con él:
+  - paso 1 sin respuesta, con ≥ 500 o sin `bin/nsu` → `SIN_RESPUESTA` (sólo un 4xx es rechazo);
+  - el paso 2, la consulta y un paso 2 que ni conecta nunca terminan en rechazo/ERROR → `SIN_RESPUESTA`;
+  - la recuperación deja `SIN_RESPUESTA` lo que quedó en el paso 1 o esperando el 2;
+  - declarar sin cobro exige `verificadoEnPos` (buscarlo en «Consultar transacción» del POS).
+  Un POS que no lo declare conserva el comportamiento anterior (paso 1 perdido = `SIN_COBRO`).
+- **Registrar con el comprobante** (`pos-cobro-registrar-comprobante`, `POS_RESOLVER_COBROS`): el POS
+  cobró y no lo confirmó → el supervisor carga autorización, boleta, últimos 4 y el monto del ticket
+  (tiene que ser el del cobro). Desde `SIN_RESPUESTA`, `DESCARTADO` (corrige un «sin cobro» por error),
+  `SIN_COBRO`, `RECHAZADO` o `ERROR`. Boleta o autorización ya usadas (normalizadas) o venta con otro
+  aprobado frenan salvo `forzar`; se re-chequea después del CAS y el segundo se revierte. Queda
+  `APROBADO` sin línea, **a revisar**, `resolucion = COMPROBANTE` (vincular no la pisa) y **no se anula
+  por API**. El F20 puede imprimir un ticket con la boleta de la venta anterior: por eso el freno.
 - **Recuperación** al arrancar y cada minuto, sólo de lo que lleva **más de 8 minutos quieto**:
   puede haber varias PC standalone sobre el mismo Postgres y un intento reciente estar vivo en
-  otra. Paso 2 enviado → `SIN_RESPUESTA`; paso 1 de dos pasos → `SIN_COBRO`; creado → `ERROR`.
+  otra. Paso 2 enviado → `SIN_RESPUESTA`; paso 1 de dos pasos → `SIN_COBRO` (o `SIN_RESPUESTA` si
+  `paso1PuedeCobrar`); creado → `ERROR`.
 - **`facturaNro` por reloj** (13 dígitos Dinelco, 10 Bancard), monótono y único, con reintento
   ante choque: una secuencia retrocede con un restore y un número repetido podría «recuperar» un
   cobro viejo.
@@ -294,7 +312,8 @@ lectura del paso 1, la autorización es en el paso 2), `CANCELADO`, `DESCARTADO`
   excluye las boletas de otros cobros, y lo encontrado **lo confirma un supervisor**
   (`pos-cobro-consultar` con `confirmar`): dos clientes con el mismo monto no se cruzan.
 - **Declarar sin cobro** (`POS_RESOLVER_COBROS`) primero hace eco: con el POS ocupado o caído pide
-  `forzar` y observación.
+  `forzar` y observación. Si el POS puede cobrar en el paso 1, además `verificadoEnPos`: el eco no
+  prueba que la venta no haya quedado aprobada.
 - **Huérfanos** (aprobado sin línea): aparecen al reabrir el cobro de la venta, en Bancos →
   Cobros con POS y como aviso en el cierre de caja. **No bloquean el cierre** (un cobro Dinelco
   sólo se anula llamando a Bepsa). Quitar una línea con POS o cancelar la venta los produce;
@@ -312,12 +331,27 @@ lectura del paso 1, la autorización es en el paso 2), `CANCELADO`, `DESCARTADO`
 - **Medio de acreditación**: lo dice el catálogo (QR, billeteras y SPI → `QR`); en tarjetas, el
   emisor que informa el POS; si no, el que eligió el cajero.
 
+### Lo visto con el F20 real (Dinelco, app 1.3.2893, 2026-12-01)
+
+- En la WiFi local, `192.168.0.129:9000`. **Necesita además los datos móviles** para autorizar: sin
+  ellos el paso 2 da 500 «RECHAZADA, VUELVA A INTENTAR».
+- Eco: **HTTP 400** con `{"status":"OK","mensaje":"POS conectado correctamente"}`: manda el cuerpo.
+- Pasos 1 y 2 contestan **202**. Aprobación: `mensajeDisplay` «TRANSACCION APROBADA», `codigoComercio`
+  con ceros a la izquierda (`000000000100471`; el cotejo los ignora), `nombreCliente` ya recortado
+  («F.»), `issuerId` `DC` = DINELCO CRÉDITO.
+- Errores: 500 `{"statusCode":500,"error":"error","message":"…"}`. Paso 1 a los ~30 s si no se pasa
+  la tarjeta (o sin papel): no figura en el reporte del POS.
+- **Autoriza en el paso 1** (ver `paso1PuedeCobrar`). El comprobante de un cobro cuyo paso 2 falló salió
+  con la boleta y autorización del cobro anterior.
+- El simulador (`scripts/pos-simulador.ts`, dialecto feitian) imita todo esto; `<paso>:<modo>` por
+  stdin cambia sólo el próximo pedido de ese paso.
+
 ### Sin verificar (contra el aparato)
 
-- **Dinelco**: todo el dialecto sale del manual 1.0.6 (con ejemplos de JSON inválido). El POS de
-  prueba (F20, terminal 60309772) está sólo en 4G; falta que Bepsa lo deje en la red local.
-  Abiertas: qué body reenviar para recuperar, si el rechazo es 200 o 4xx, cómo se liquidan canje
-  de puntos y billeteras.
+- **Dinelco**: con el F20 sólo se vio **tarjeta al contado**. Cuotas, QR, billeteras, SPI, puntos y la
+  consulta (reenviar el paso 2: a las 15:57 el F20 no contestó en 75 s) siguen sin ver. Abiertas con
+  Bepsa: por qué el paso 2 da 500 después de aprobar, cómo consultar por `facturaNro`, qué devuelve
+  un rechazo real del autorizador, cómo se liquidan canje de puntos y billeteras.
 - **Bancard**: eco, paso 1, rechazo y «transacción en proceso» están verificados en laboratorio;
   una aprobación real, la consulta con resultados, la anulación y el QR no (las tarjetas de prueba
   no aprobaban).
