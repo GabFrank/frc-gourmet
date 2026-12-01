@@ -60,13 +60,17 @@ async function main() {
     for (let i = 0; i < posteriores; i++) await ds.undoLastMigration({ transaction: 'each' });
   };
 
-  await hasta();
+  // Las entidades describen el esquema COMPLETO (todas las migraciones): se comparan contra ése, no
+  // contra el esquema a mitad de camino, que pierde columnas que agrega una migración posterior.
+  await ds.runMigrations({ transaction: 'each' });
+  const completo = await esquema();
+  for (let i = 0; i < posteriores; i++) await ds.undoLastMigration({ transaction: 'each' });
   const con = await esquema();
   ok(TABLAS.every((t) => !!con[t]), 'up crea maquinas_pos_reglas y conciliaciones_pos');
   const difs: string[] = [];
   for (const meta of ds.entityMetadatas.filter((m) => [...TABLAS, ...Object.keys(COLS_NUEVAS)].includes(m.tableName))) {
     const ent = meta.columns.map((c) => c.databaseName).sort();
-    if (JSON.stringify(ent) !== JSON.stringify(con[meta.tableName])) difs.push(`${meta.tableName}: ${JSON.stringify(ent)} vs ${JSON.stringify(con[meta.tableName])}`);
+    if (JSON.stringify(ent) !== JSON.stringify(completo[meta.tableName])) difs.push(`${meta.tableName}: ${JSON.stringify(ent)} vs ${JSON.stringify(completo[meta.tableName])}`);
   }
   ok(difs.length === 0, 'las columnas coinciden con las entidades (tablas nuevas y modificadas)', difs);
 
