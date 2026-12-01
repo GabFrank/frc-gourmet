@@ -1,6 +1,6 @@
 # Índice de entidades
 
-**157 archivos `*.entity.ts`** en `src/app/database/entities/` (incluye `base.entity.ts` abstracto). Todas las entidades concretas extienden `BaseModel` (id, createdAt, updatedAt, createdBy, updatedBy). Listadas en `getEntitiesList()` de `database.config.ts`. Lista regenerada del filesystem.
+**231 archivos `*.entity.ts`** (conteo 2026-12-01) en `src/app/database/entities/` (incluye `base.entity.ts` abstracto). Todas las entidades concretas extienden `BaseModel` (id, createdAt, updatedAt, createdBy, updatedBy). Listadas en `getEntitiesList()` de `database.config.ts`. Lista regenerada del filesystem.
 
 > El esquema se gestiona **solo por migraciones** (`synchronize: false`). Una entity nueva exige también una migración driver-aware. Ver [architecture/database.md](../architecture/database.md).
 

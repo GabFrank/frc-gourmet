@@ -60,7 +60,7 @@ Handler registration happens in `main.ts` after DB initialization. Each handler 
 
 ### Entity Domains
 
-Entities live under `src/app/database/entities/<domain>/` (~157 entities). Main domains:
+Entities live under `src/app/database/entities/<domain>/` (~230 entities, 231 `.entity.ts` files as of Dec 2026). Main domains:
 
 - **productos/** — Familia → Subfamilia → Producto → Presentacion → PrecioVenta/PrecioCosto; Receta (+ ingredientes, fases, materiales, presentaciones), Sabor/SaborPizza/EnsambladoPizza, Combo, Promocion, Observacion, Adicional, Produccion, StockMovimiento.
 - **financiero/** — Moneda/MonedaBillete/MonedaCambio, Caja/Conteo, Dispositivo, TipoPrecio; **Caja Mayor** (saldos, movimientos, gastos, retiros); **Bancos** (CuentaBancaria, Cheque, MaquinaPos/AcreditacionPos); **CPP/CPC** (CuentaPorPagar/Cobrar + cuotas).
