@@ -128,12 +128,26 @@ Estas las debo respetar SIEMPRE, sin que el usuario las repita:
 
 ---
 
-## 4. Estado actual del repo (snapshot 2026-05-15, ampliado y reauditado 2026-07-26)
+## 4. Estado actual del repo (snapshot 2026-05-15, reauditado 2026-07-26, actualizado 2026-12-01)
 
 > Esta sección puede quedar desactualizada. Si el usuario pregunta por estado actual, **revisar `git log` y memorias antes de responder**.
-> Canal alpha en `develop` va por **`v1.21.0-alpha.98`** (2026-07). El "primer stable v1.1.0" del snapshot viejo es historia lejana.
+> Canal alpha en `develop` va por **`v1.21.0-alpha.190`** (2026-12-01; es la que corre Don Franco). El "primer stable v1.1.0" del snapshot viejo es historia lejana.
+> Conteos reales al 2026-12-01: **231** `.entity.ts`, **84** handlers, **~1050** canales IPC, **92** migraciones, **~137** códigos en `SEED_PERMISOS`.
 
-### Sesión 2026-10-26 — Funciones y Tareas (rama `feat-funciones-tareas`, sin mergear)
+### Oct–nov 2026 — lo que entró a `develop` (PRs #316–#374)
+
+- **Seguridad/servidor:** handlers ven al **usuario del request** (`getEffectiveUser`, #356); `/api/rpc` **fail-closed** con usuario borrado/inactivo y sin `login`/`logout`/`restoreSession` por HTTP (#358); `/pub/rpc` corre como usuario de servicio **`SISTEMA_ONLINE`** (#365). → [architecture/auth-permissions.md](architecture/auth-permissions.md).
+- **Saldos:** ajustes atómicos de saldo en cuentas bancarias y clientes (`saldo-atomico.utils.ts`, #349); saves que no pisan saldo (#352); saldo bancario no editable (#361); caja mayor: sólo nombre/descr. y cierre validado (#364). → [conventions/pitfalls-typeorm-electron.md](conventions/pitfalls-typeorm-electron.md), [domains/financiero-bancos-pos.md](domains/financiero-bancos-pos.md), [domains/financiero-caja-mayor.md](domains/financiero-caja-mayor.md).
+- **POS:** acreditaciones por medio (crédito/débito/QR), reglas por máquina, IVA/retenciones, días hábiles, conciliación agrupada (#321). → [domains/financiero-bancos-pos.md](domains/financiero-bancos-pos.md).
+- **CPC/CPP:** cancelar CPC o venta a crédito cancela cuotas (#346, #351); `cancelar-cpc-lote` (#367) y `fusionar-clientes` (#368), ambos con **simular + esperado**; cuota CPP en Gs con fracción (#369). → [domains/financiero-cpp-cpc.md](domains/financiero-cpp-cpc.md), [domains/personas-clientes.md](domains/personas-clientes.md).
+- **Compras:** clasificación de ítems por clase/destino CMV/GASTO_OPERATIVO/REVENTA (#362); anular compra revierte el costo promedio (#363). → [domains/compras-cpp.md](domains/compras-cpp.md).
+- **RRHH:** liquidación descuenta consumos a crédito vencidos y `cobrar-cpc-por-liquidacion` cierra lo descontado a mano (`8da4a316`); DR + FT mergeados juntos (#318). → [domains/rrhh-liquidaciones.md](domains/rrhh-liquidaciones.md).
+- **Impresión:** diseñador de tickets térmicos para 13 documentos, ESC/POS o imagen, fábrica intacta sin diseño activo (#374); comanda con ADD/SIN en doble alto (#316); pre-cuenta tras cobro parcial con PAGADO/SALDO (#348). → [domains/tickets-impresos.md](domains/tickets-impresos.md).
+- **Reportes:** `fechaParamSql` en Postgres usa hora local sin zona (#345).
+- **Patrón nuevo para operaciones masivas sobre datos de producción:** `simular:true` (corre y hace rollback) + la real exige `esperado` igual al simulado + devuelve `respaldo` + SQL de vuelta atrás en `scripts/sql/`. Usarlo en cualquier método nuevo que corrija datos en lote.
+- **Abiertos sin mergear:** #370 tienda online (piloto), #372 dinelco, #373 tarjeta guardada dinelco. Implementaciones pausadas por el propietario desde 18/11/2026 salvo pedido puntual.
+
+### Sesión 2026-10-26 — Funciones y Tareas (mergeado junto con DR en PR #318)
 
 - **Funciones y Tareas (FT):** módulo RRHH nuevo en la rama `bot/ceo-frc-gourmet/feat-funciones-tareas` (se mergea junto con DR, PR #314). 9 tablas `ft_*` (migración aditiva `1793042064365-FuncionesTareas`, up/down/up en SQLite y Postgres), motor en `electron/services/funciones-tareas/` (tick cada `intervalo_min`, solo en standalone/server, lock en base, **apagado por defecto**), handlers `funciones-tareas.handler.ts` y `funciones-tareas-lectura.handler.ts` (lecturas para el bot Gerente). Funciones generales por cargo + específicas por funcionario; plantillas por cargo(+turno), funcionario o área (grupo DR), con reemplazo de general por específica; avisos con dedupe atómico por canal `APP`/`WHATSAPP`/`AMBOS`/`GERENTE`; nivel 3 → `ft_propuesta_falta` (nunca `dr_falta`); hooks post-commit de caja PDV/Mayor y compras que nunca rompen la operación; foto de evidencia en `ft-evidencias` (incluida en el backup); nadie verifica lo propio. 5 permisos `RRHH_FT_*`. Tests: `npm run test:funciones-tareas` (122/122) y `test:funciones-tareas-migracion` (11/11), no están en `test:all`. Pantallas: tablero y configuración en escritorio; *Mis tareas* y *Verificar tareas* en la PWA. Manual: `docs/testing/TESTING-CHECKLIST-FUNCIONES-TAREAS.md`. Detalles → [domains/rrhh-funciones-tareas.md](domains/rrhh-funciones-tareas.md).
 
