@@ -68,7 +68,7 @@ Soy el experto interno del sistema FRC Gourmet. Conozco la arquitectura, los dom
 | **KDS (Kitchen Display Screen)** (componente compartido desktop/PWA `/kds`, SSE, modo TV, bump bar) | [domains/cocina-impresion.md](domains/cocina-impresion.md) |
 | **Música ambiental** (Spotify Connect, descubrimiento con IA, playlists por bloque, runtime, control en PWA) | [domains/musica-ambiental.md](domains/musica-ambiental.md) |
 | **Caja Mayor** (movimientos, anulaciones, configuración, **pago consolidado de obligaciones**) | [domains/financiero-caja-mayor.md](domains/financiero-caja-mayor.md) |
-| **Bancos, cheques, POS** (cuentas bancarias, acreditaciones) | [domains/financiero-bancos-pos.md](domains/financiero-bancos-pos.md) |
+| **Bancos, cheques, POS** (cuentas bancarias, acreditaciones, **POS integrado**: cobrar mandando el monto al POS por la red, drivers por empresa, intentos, huérfanos) | [domains/financiero-bancos-pos.md](domains/financiero-bancos-pos.md) |
 | **CPP / CPC** (dirección de flujo, préstamos a funcionarios, **cobro consolidado por convenio**) | [domains/financiero-cpp-cpc.md](domains/financiero-cpp-cpc.md) |
 | **RRHH** (funcionarios, asistencias, vales, vacaciones) | [domains/rrhh.md](domains/rrhh.md) |
 | **RRHH — Fichaje facial** (reconocimiento facial de asistencia, embeddings on-device, match 1:N, liveness, geocerca, kiosco PWA) | [domains/rrhh-asistencia-facial.md](domains/rrhh-asistencia-facial.md) |
@@ -132,6 +132,27 @@ Estas las debo respetar SIEMPRE, sin que el usuario las repita:
 
 > Esta sección puede quedar desactualizada. Si el usuario pregunta por estado actual, **revisar `git log` y memorias antes de responder**.
 > Canal alpha en `develop` va por **`v1.21.0-alpha.98`** (2026-07). El "primer stable v1.1.0" del snapshot viejo es historia lejana.
+
+### Sesión 2026-12-01 — POS integrado (Dinelco / Bancard por la red)
+
+La caja le manda el monto a la **máquina POS por la LAN** y el cobro aprobado crea solo la línea
+de pago. Genérico por empresa: catálogo de operaciones como datos, contrato `DriverPos`, base REST
+de dos pasos con un **dialecto** por proveedor (Dinelco Feitian, Bancard Caja POS A2). Intento
+persistido antes de llamar al aparato, lock por máquina en la base, `SIN_RESPUESTA` que bloquea la
+venta, huérfanos visibles, la línea nace del intento (nunca del cliente). Simulador para probar sin
+el aparato. Los dos dialectos **no se vieron aprobar contra un POS real** todavía. Detalles, reglas
+y lo que falta verificar → [domains/financiero-bancos-pos.md](domains/financiero-bancos-pos.md) § POS integrado.
+
+Lo que conviene no volver a aprender por las malas:
+
+- **«TRANSACCION NO APROBADA» contiene «APROBAD».** Interpretar la respuesta por substring daba
+  aprobado. Y al revés, rechazar todo lo que no diga «APROBAD» liberaba el POS con la tarjeta ya
+  cobrada. Ante la duda: `SIN_RESPUESTA`, nunca rechazo.
+- **Una consulta que encuentra «por monto» no identifica el cobro**: dos clientes con el mismo
+  monto se cruzan. Lo confirma un supervisor y se excluyen boletas ya usadas.
+- **Un flag del payload no es evidencia.** `cargaManualPos` era un interruptor para anotar cobros
+  con tarjeta sin cobrarlos; ahora exige una falla real y reciente del POS en el log.
+- **Reparar un reclamo «colgado» puede pisar uno en curso**: los reclamos recientes se respetan.
 
 ### Sesión 2026-10-26 — Funciones y Tareas (rama `feat-funciones-tareas`, sin mergear)
 

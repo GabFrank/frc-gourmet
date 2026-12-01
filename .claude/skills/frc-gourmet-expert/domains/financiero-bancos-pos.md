@@ -126,6 +126,8 @@ Transacción atómica:
 }
 ```
 
+Además (2026-12): `autoAcreditar` (#320) y las columnas del **POS integrado** — `integracion`, `host`, `puerto`, `configJson`, `codigoTerminal`, `codigoComercio`, `dispositivo` (preselección), `codigoBarra` (único), `permitirManualSiFalla`. Ver la sección [POS integrado](#pos-integrado-cobrar-mandando-el-monto-al-pos).
+
 ## AcreditacionPos
 
 Cobro de venta con máquina POS → se crea una AcreditacionPos PENDIENTE. Tras `minutosAcreditacion` se acredita automáticamente.
@@ -202,3 +204,126 @@ Cubre (handlers, sin números de línea fijos):
 - Cheque: `get-cheques`, `get-cheque`, `emitir-cheque`, `cobrar-cheque`, `anular-cheque`
 
 Además exporta (fuera de `ipcMain.handle`) `procesarAcreditacionesPendientes(dataSource)` y `startAcreditacionesScheduler(dataSource, 5)`, usados por el scheduler del main process.
+
+
+## POS integrado (cobrar mandando el monto al POS)
+
+Desde 2026-12 la caja puede **mandarle el monto a la máquina POS por la red**: el cliente paga en
+el aparato y el cobro aprobado crea solo la línea de pago con autorización, referencia, tarjeta
+enmascarada, marca y cuotas. Una máquina sin `integracion` se comporta exactamente como antes.
+
+Primeros proveedores: **Dinelco (Bepsa, API «Feitian», puerto 9000)** y **Bancard (Caja POS
+Android 2.0, puerto 3000)**. El análisis previo para FRC Comercial (manual, capturas reales del
+laboratorio de Bancard) está en `frc-cicd/integracion-pos-api/`.
+
+### Piezas
+
+| Capa | Dónde |
+| --- | --- |
+| Contrato genérico (`DriverPos`, resultados, HTTP inyectable) | `electron/services/pos-integrado/tipos.ts` |
+| Catálogo de operaciones (datos, compartido con el renderer) | `src/app/shared/utils/pos-operaciones.util.ts` |
+| Base REST de dos pasos + dialectos | `electron/services/pos-integrado/drivers/` (`rest-dos-pasos.driver.ts`, `dialectos/feitian-dinelco.ts`, `dialectos/bancard-cajapos-a2.ts`, registro en `index.ts`) |
+| Cliente HTTP con fase de falla | `electron/services/pos-integrado/http.ts` |
+| Validación del host (SSRF) | `electron/services/pos-integrado/validar-host.ts` |
+| Servicio de cobro (intentos, lock, CAS, recuperación, línea, anulación) | `electron/services/pos-integrado/cobro-pos.service.ts` |
+| Lista blanca del ABM de la máquina | `electron/services/pos-integrado/maquina-pos-input.ts` |
+| Canales `pos-*` | `electron/handlers/pos-integrado.handler.ts` |
+| Entidades | `PosIntentoCobro` (`pos_intentos_cobro`), `PosIntentoCobroLog` (`pos_intentos_cobro_log`), `PagoDetalle.posIntentoId` (único) |
+| UI | `shared/components/cobro-pos-dialog/`, rama en `cobrar-venta-dialog`, ABM `create-edit-maquina-pos` (sección «Cobro integrado»), `pages/financiero/caja-mayor/pos/cobros-pos/` (Bancos → Cobros con POS), aviso en `create-caja-dialog` |
+| Simulador (tests y prueba manual sin el aparato) | `scripts/pos-simulador.ts` — `npm run pos:simulador -- --dialecto feitian --puerto 9000` |
+
+**Sumar una empresa:** si habla el mismo esquema de dos pasos (paso 1 → `{bin, nsu}`, paso 2
+autoriza), es un **dialecto** nuevo (rutas, cuerpos, nombres de campo, cómo consulta y anula) y
+una línea en `drivers/index.ts`. Si es otro esquema (nube con polling, SDK), es un `DriverPos`
+nuevo; reusa intento, lock, recuperación, UI y conciliación. Una operación que no esté en el
+catálogo se agrega como **fila** del catálogo (código, etiqueta, medio de acreditación,
+parámetros que pide). Nada fuera de los archivos del dialecto nombra a Dinelco o Bancard.
+
+### Flujo
+
+1. La forma de pago tiene máquinas. Se preselecciona la de **este dispositivo**
+   (`maquinas_pos.dispositivo_id`), o la única; el cajero puede **escanear la etiqueta** del POS
+   (`codigo_barra`, se resuelve con Enter).
+2. Con una máquina integrada, «Agregar» pasa a **Cobrar en POS** (`CobroPosDialog`): eco, elegir
+   operación (las que el driver declara), `pos-cobro-iniciar` → token **en el acto**, y polling
+   cada 1 s a `pos-cobro-estado`. El ejecutor corre en el nodo con la base (standalone, o el server
+   en modo cliente).
+3. Aprobado → `createPagoDetalle({ posIntentoId })`: **la línea nace del intento** (valor, moneda
+   y máquina del intento, nunca del cliente). Idempotente.
+4. Venta en otra moneda: se convierte a la moneda de la cuenta de la máquina con la cotización
+   del cobro (bloquea si no hay cotización real) y se guarda `montoOrigen`/`cotizacion`.
+
+### Estados
+
+`CREADO → ENVIADO_PASO1 → ESPERANDO_PASO2 → ENVIADO_PASO2 → APROBADO`; terminales `RECHAZADO`,
+`ERROR` (no salió nada), `SIN_COBRO` (el protocolo garantiza que no cobró: p. ej. se perdió la
+lectura del paso 1, la autorización es en el paso 2), `CANCELADO`, `DESCARTADO`, `ANULADO`,
+`ANULACION_SOLICITADA`. **`SIN_RESPUESTA`** (salió el pedido y no volvió nada interpretable)
+**retiene el lock** y bloquea la venta.
+
+### Reglas que sostienen el diseño (y su porqué)
+
+- **`conexion` vs `enviado`.** El cliente HTTP dice en qué fase falló: sin conexión el POS no
+  recibió nada (se puede reintentar); con el cuerpo enviado y sin respuesta, el POS pudo cobrar.
+  Ante la duda, `enviado`.
+- **Interpretar la respuesta nunca libera el POS por error.** Mensaje negativo («NO APROBADA»,
+  «INSUFICIENTE»…) → rechazo; positivo → aprobado; sin mensaje claro: con código de autorización
+  → aprobado **a revisar**, sin código → `SIN_RESPUESTA`. Antes «TRANSACCION NO APROBADA» contaba
+  como aprobado porque contiene «APROBAD».
+- **Lock por máquina en la base**: `lock_maquina_pos_id` único (varios NULL conviven en los dos
+  drivers). Se libera sólo en estados terminales.
+- **Transiciones compare-and-set** con `repo.update({id, estado: In(desde)})` + `affected`.
+  Nada de `save()` ni SQL crudo para mover estados.
+- **Una línea por cobro**: índice único `pagos_detalles.pos_intento_id` + reclamo en el intento
+  (`pago_detalle_id = 0` mientras se crea la línea, `-1` mientras se anula). Sin transacciones en
+  SQLite a propósito (`tx.utils.ts`, M5). Un reclamo **reciente** se respeta (30 s; anulación 5 min):
+  puede ser otra petición en curso; uno viejo lo repara `repararVinculo` al leer.
+- **Sin respuesta bloquea la venta, incondicionalmente**: `updateVenta`→CONCLUIDA, cierre de mesa
+  y `cobrar-venta-credito` llaman `assertSinCobrosPosPendientesVenta` (sin flag opt-in); con un
+  cobro en curso o sin respuesta tampoco se carga otro pago en esa venta.
+- **Aprobado tardío no se pierde**: si llega después de declararlo sin cobro (o de una
+  recuperación), queda `APROBADO` sin línea y a revisar.
+- **Recuperación** al arrancar y cada minuto, sólo de lo que lleva **más de 8 minutos quieto**:
+  puede haber varias PC standalone sobre el mismo Postgres y un intento reciente estar vivo en
+  otra. Paso 2 enviado → `SIN_RESPUESTA`; paso 1 de dos pasos → `SIN_COBRO`; creado → `ERROR`.
+- **`facturaNro` por reloj** (13 dígitos Dinelco, 10 Bancard), monótono y único, con reintento
+  ante choque: una secuencia retrocede con un restore y un número repetido podría «recuperar» un
+  cobro viejo.
+- **Consultar**: Dinelco reenvía **sólo el paso 2** (reenviar un QR/billetera sería iniciar otro
+  cobro: duda 1 de Bepsa abierta). Bancard busca entre las últimas aprobadas **por monto**,
+  excluye las boletas de otros cobros, y lo encontrado **lo confirma un supervisor**
+  (`pos-cobro-consultar` con `confirmar`): dos clientes con el mismo monto no se cruzan.
+- **Declarar sin cobro** (`POS_RESOLVER_COBROS`) primero hace eco: con el POS ocupado o caído pide
+  `forzar` y observación.
+- **Huérfanos** (aprobado sin línea): aparecen al reabrir el cobro de la venta, en Bancos →
+  Cobros con POS y como aviso en el cierre de caja. **No bloquean el cierre** (un cobro Dinelco
+  sólo se anula llamando a Bepsa). Quitar una línea con POS o cancelar la venta los produce;
+  **quitarla es de supervisor** (si no, se cambia tarjeta por efectivo).
+- **Carga a mano en una máquina integrada**: sólo si la máquina lo permite **y** el POS falló en
+  los últimos 15 minutos (queda en el log). Una forma de pago con máquinas integradas exige
+  elegir la máquina, y un update no pasa una línea común a una máquina integrada.
+- **Canales abiertos**: `getFormasPago` y el escaneo no publican host, puerto ni datos del
+  comercio; los pendientes de una caja salen sin tokens; el eco de un borrador sólo dice sí/no.
+- **Host**: IPv4 privada o nombre que resuelva a una, validado al guardar y **al enviar**
+  (resolviendo el nombre). Loopback sólo con la app sin empaquetar o
+  `FRC_POS_PERMITIR_LOOPBACK=1` (simulador).
+- **Titular**: el nombre se recorta a la inicial en cualquier clave sensible y profundidad antes
+  de guardar la respuesta y el log.
+- **Medio de acreditación**: lo dice el catálogo (QR, billeteras y SPI → `QR`); en tarjetas, el
+  emisor que informa el POS; si no, el que eligió el cajero.
+
+### Sin verificar (contra el aparato)
+
+- **Dinelco**: todo el dialecto sale del manual 1.0.6 (con ejemplos de JSON inválido). El POS de
+  prueba (F20, terminal 60309772) está sólo en 4G; falta que Bepsa lo deje en la red local.
+  Abiertas: qué body reenviar para recuperar, si el rechazo es 200 o 4xx, cómo se liquidan canje
+  de puntos y billeteras.
+- **Bancard**: eco, paso 1, rechazo y «transacción en proceso» están verificados en laboratorio;
+  una aprobación real, la consulta con resultados, la anulación y el QR no (las tarjetas de prueba
+  no aprobaban).
+- **Adelanto de efectivo**: los drivers lo declaran, la caja no lo ofrece (es egreso de caja, no
+  cobro): falta la definición contable.
+
+Tests: `npm run test:pos-drivers` (sin base), `test:pos-integrado` (handlers + simulador; Postgres
+con `POS_PG=<base>`), `test:pos-integrado-migracion`. Manual:
+`docs/testing/TESTING-CHECKLIST-POS-INTEGRADO.md`.

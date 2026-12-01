@@ -124,3 +124,5 @@ De izquierda a derecha:
 > `ft-tablero` (*Tablero de tareas*, `RRHH_FT_VER_TODO`) y `ft-config` (*Configurar funciones y tareas*,
 > `RRHH_FT_CONFIGURAR`, `esConfig`). Pantallas en `src/app/pages/rrhh/funciones-tareas/`. En la PWA:
 > `/rrhh/mis-tareas` y `/rrhh/verificar-tareas`. Ver [domains/rrhh-funciones-tareas.md](../domains/rrhh-funciones-tareas.md).
+
+> **Agregado 2026-12 (fuente: `MENU_TREE` en `src/app/services/menu-tree.ts`, que manda sobre este árbol):** Financiero → Bancos → **Cobros con POS** (`cobros-pos`, `contactless` → `ListCobrosPosComponent`, [BANCOS_VER]; las acciones de supervisión piden `POS_RESOLVER_COBROS` / `POS_ANULAR_COBROS`). Este árbol no lista todavía el grupo Bancos completo.

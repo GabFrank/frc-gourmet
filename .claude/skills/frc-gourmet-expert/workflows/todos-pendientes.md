@@ -241,6 +241,12 @@ Detalles → [../domains/pedidos-online.md](../domains/pedidos-online.md) secci�
 
 ## Financiero
 
+- [ ] **POS integrado — verificar contra los aparatos.** Dinelco F20 (terminal 60309772) sigue sólo en 4G: pedir a Bepsa IP en la LAN, clave de Mantenimiento y cómo se activa el modo integración. Con el aparato: correr `frc-cicd/integracion-pos-api/lab/pos-lab.mjs` y ajustar el dialecto `feitian-dinelco.ts` a las capturas. Bancard: tarjetas de prueba que aprueben (aprobación, consulta, anulación y QR sin ver).
+- [ ] **POS integrado — adelanto de efectivo.** Los drivers lo declaran, la caja no lo ofrece: definir el asiento (egreso de efectivo de la caja + ingreso al banco por la máquina) antes de habilitarlo.
+- [ ] **POS integrado — liquidación de canje de puntos, billeteras y SPI.** Hoy se acreditan como `CREDITO` (puntos) y `QR` (billeteras, SPI): confirmar con el proveedor.
+- [ ] **POS integrado — comprobante con los datos de la tarjeta** (marca, ****1234, autorización, referencia) en el ticket de venta; hoy van en la observación de la línea de pago.
+- [ ] **POS integrado — almacén de secretos por máquina** (keytar) para el primer driver que pida credenciales (Bancard Caja POS 3.0 en la nube, por ejemplo). Sacado del primer PR por no tener uso.
+
 - [ ] **UI de TipoPrecio**: componentes eliminados. Sin forma de gestionar tipos de precio desde la UI.
 - [ ] **Verificar conversión de moneda y configuración monetaria**: `ConversionMoneda` y `ConfiguracionMonetaria` (en módulo productos por razones legacy) — flujo end-to-end.
 

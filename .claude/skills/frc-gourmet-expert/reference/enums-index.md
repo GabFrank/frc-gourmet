@@ -157,6 +157,8 @@ TipoCuentaBancaria = CORRIENTE | AHORRO
 MovimientoBancarioTipo = ENTRADA_MANUAL | SALIDA_MANUAL | AJUSTE_POSITIVO | AJUSTE_NEGATIVO
 
 AcreditacionPosEstado = PENDIENTE | ACREDITADO_AUTO | VERIFICADO | CON_DIFERENCIA
+PosIntentoEstado = CREADO | ENVIADO_PASO1 | ESPERANDO_PASO2 | ENVIADO_PASO2 | APROBADO | RECHAZADO | ERROR | SIN_COBRO | SIN_RESPUESTA | CANCELADO | DESCARTADO | ANULADO | ANULACION_SOLICITADA  (pos-intento-cobro.entity.ts; sin CHECK en la base)
+OperacionPos = código del catálogo `pos-operaciones.util.ts` (string, no enum: una empresa nueva agrega filas)
 
 // cheques-enums.ts
 ChequeEstado = EMITIDO | DIFERIDO | COBRADO | ANULADO

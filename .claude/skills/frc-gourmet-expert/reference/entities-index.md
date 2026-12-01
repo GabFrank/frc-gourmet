@@ -210,3 +210,4 @@ Lista completa en `getEntitiesList()` de `src/app/database/database.config.ts`. 
 - **rrhh/**: `FuncionarioRostro` (+ `Asistencia.metodoRegistro`/`similitudFacial`, `Empresa` geocerca). → [domains/rrhh-asistencia-facial.md](../domains/rrhh-asistencia-facial.md).
 - **productos/**: flags `Producto.disponibleOnline`/`pausadoOnline`, `Compra.simplificada`, `PrecioVenta.recetaPresentacion`, `Presentacion.imageUrl`, `Sabor.imageUrl`.
 - **financiero/**: `MovimientoCliente.anulado`.
+- **financiero/pos-integrado/**: `PosIntentoCobro` (`pos_intentos_cobro`), `PosIntentoCobroLog` (+ columnas de integración en `MaquinaPos`, `PagoDetalle.posIntentoId`). → [domains/financiero-bancos-pos.md](../domains/financiero-bancos-pos.md).
