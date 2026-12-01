@@ -1,0 +1,263 @@
+import { Component, Inject, OnDestroy, OnInit } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { firstValueFrom } from 'rxjs';
+import { RepositoryService } from '../../../database/repository.service';
+import { CATALOGO_OPERACIONES_POS, OperacionPosDef, ParametroOperacionDef } from '../../utils/pos-operaciones.util';
+
+export interface CobroPosDialogData {
+  maquina: { id: number; nombre: string; integracion: string; permitirManualSiFalla?: boolean };
+  /** Guaraníes enteros. */
+  monto: number;
+  ventaId: number;
+  pagoId?: number | null;
+  medioElegido?: string | null;
+  /** Retomar un cobro ya iniciado (sin respuesta, en curso). */
+  tokenExistente?: string | null;
+  /** Texto con el equivalente en la moneda de la venta, si no era guaraníes. */
+  equivalencia?: string | null;
+}
+
+export interface CobroPosDialogResult {
+  tipo: 'APROBADO' | 'MANUAL';
+  intento?: any;
+}
+
+type Fase = 'preparando' | 'sin-conexion' | 'elegir' | 'esperando' | 'aprobado' | 'fallido' | 'sin-respuesta';
+
+interface OperacionVista extends OperacionPosDef {
+  valores: Record<string, string>;
+}
+
+const TERMINALES_FALLIDOS = new Set(['RECHAZADO', 'ERROR', 'SIN_COBRO', 'CANCELADO', 'DESCARTADO', 'ANULADO', 'ANULACION_SOLICITADA']);
+
+/**
+ * Cobro con un POS integrado: elige la operación, manda el monto, espera al aparato y devuelve el
+ * intento aprobado. El cobro corre en el servidor: cerrar este diálogo no lo corta, y al reabrir el
+ * cobro de la venta se retoma desde «pendientes».
+ */
+@Component({
+  selector: 'app-cobro-pos-dialog',
+  standalone: true,
+  imports: [CommonModule, FormsModule, MatDialogModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatCheckboxModule, MatProgressSpinnerModule],
+  templateUrl: './cobro-pos-dialog.component.html',
+  styleUrls: ['./cobro-pos-dialog.component.scss'],
+})
+export class CobroPosDialogComponent implements OnInit, OnDestroy {
+  fase: Fase = 'preparando';
+  operaciones: OperacionVista[] = [];
+  operacionSel: OperacionVista | null = null;
+  parametrosSel: ParametroOperacionDef[] = [];
+  advertencias: string[] = [];
+  mensaje = '';
+  instruccion = '';
+  segundos = 0;
+  token: string | null = null;
+  intento: any = null;
+  ocupado = false;
+  /** Datos del aprobado ya formateados para el template. */
+  resumenAprobado = '';
+  // Declarar sin cobro
+  mostrandoDescarte = false;
+  observacionDescarte = '';
+  forzarDescarte = false;
+  permiteManual = false;
+
+  private timer: any = null;
+  private reloj: any = null;
+
+  constructor(
+    private repo: RepositoryService,
+    private ref: MatDialogRef<CobroPosDialogComponent, CobroPosDialogResult | null>,
+    @Inject(MAT_DIALOG_DATA) public data: CobroPosDialogData,
+  ) {
+    this.ref.disableClose = true;
+  }
+
+  async ngOnInit(): Promise<void> {
+    this.permiteManual = this.data.maquina.permitirManualSiFalla !== false;
+    try {
+      const r = await firstValueFrom(this.repo.posDriversList());
+      const driver = (r?.drivers ?? []).find((d: any) => d.id === this.data.maquina.integracion);
+      this.advertencias = driver?.advertencias ?? [];
+      const ops: string[] = driver?.operacionesCobro ?? [];
+      this.operaciones = CATALOGO_OPERACIONES_POS.filter((o) => ops.includes(o.codigo)).map((o) => ({ ...o, valores: {} }));
+    } catch {
+      this.operaciones = [];
+    }
+    if (this.data.tokenExistente) {
+      this.token = this.data.tokenExistente;
+      this.fase = 'esperando';
+      this.iniciarSeguimiento();
+      return;
+    }
+    await this.verificarConexion();
+  }
+
+  ngOnDestroy(): void {
+    this.detener();
+  }
+
+  async verificarConexion(): Promise<void> {
+    this.fase = 'preparando';
+    this.mensaje = '';
+    const r = await firstValueFrom(this.repo.posProbarConexion({ maquinaPosId: this.data.maquina.id })).catch((e) => ({ ok: false, mensaje: e?.message }));
+    if (r?.ok && r.conectado) {
+      this.fase = 'elegir';
+      if (this.operaciones.length === 1) this.elegir(this.operaciones[0]);
+    } else {
+      this.fase = 'sin-conexion';
+      this.mensaje = r?.mensaje || 'El POS no responde';
+    }
+  }
+
+  elegir(op: OperacionVista): void {
+    this.operacionSel = op;
+    this.parametrosSel = op.parametros;
+    this.mensaje = '';
+  }
+
+  async cobrar(): Promise<void> {
+    if (!this.operacionSel || this.ocupado) return;
+    this.ocupado = true;
+    this.mensaje = '';
+    try {
+      const r = await firstValueFrom(this.repo.posCobroIniciar({
+        maquinaPosId: this.data.maquina.id,
+        ventaId: this.data.ventaId,
+        pagoId: this.data.pagoId ?? null,
+        monto: this.data.monto,
+        operacion: this.operacionSel.codigo,
+        parametros: this.operacionSel.valores,
+        medioElegido: this.data.medioElegido ?? null,
+      }));
+      if (!r?.ok) {
+        this.mensaje = r?.mensaje || 'No se pudo iniciar el cobro';
+        return;
+      }
+      this.token = r.token;
+      this.instruccion = this.operacionSel.instruccion;
+      this.fase = 'esperando';
+      this.iniciarSeguimiento();
+    } catch (e: any) {
+      this.mensaje = e?.message || 'No se pudo iniciar el cobro';
+    } finally {
+      this.ocupado = false;
+    }
+  }
+
+  private iniciarSeguimiento(): void {
+    this.detener();
+    this.segundos = 0;
+    this.reloj = setInterval(() => { this.segundos++; }, 1000);
+    const tick = async () => {
+      if (!this.token) return;
+      try {
+        const r = await firstValueFrom(this.repo.posCobroEstado(this.token));
+        if (r?.ok) this.aplicar(r.intento);
+      } catch { /* red: reintenta en el próximo tick */ }
+      if (this.fase === 'esperando') this.timer = setTimeout(tick, 1000);
+    };
+    void tick();
+  }
+
+  private detener(): void {
+    if (this.timer) clearTimeout(this.timer);
+    if (this.reloj) clearInterval(this.reloj);
+    this.timer = null;
+    this.reloj = null;
+  }
+
+  private aplicar(i: any): void {
+    this.intento = i;
+    if (!this.instruccion) {
+      this.instruccion = CATALOGO_OPERACIONES_POS.find((o) => o.codigo === i.operacion)?.instruccion ?? 'Esperando al POS';
+    }
+    if (i.estado === 'APROBADO') {
+      this.detener();
+      this.fase = 'aprobado';
+      this.resumenAprobado = [
+        i.marca || i.nombreTarjeta, i.panEnmascarado, i.codigoAutorizacion ? `Aut. ${i.codigoAutorizacion}` : null,
+        i.cuotasInformadas > 1 ? `${i.cuotasInformadas} cuotas` : null,
+      ].filter(Boolean).join(' · ');
+      if (i.pagoDetalleId) {
+        // Ya estaba registrado (p. ej. se retomó un cobro ya vinculado).
+        this.ref.close({ tipo: 'APROBADO', intento: i });
+        return;
+      }
+      // Pausa breve para que el cajero vea la aprobación.
+      setTimeout(() => this.ref.close({ tipo: 'APROBADO', intento: i }), 900);
+    } else if (i.estado === 'SIN_RESPUESTA') {
+      this.detener();
+      this.fase = 'sin-respuesta';
+      this.mensaje = i.mensaje || 'El POS no respondió: puede haber cobrado';
+    } else if (TERMINALES_FALLIDOS.has(i.estado)) {
+      this.detener();
+      this.fase = 'fallido';
+      this.mensaje = i.mensaje || i.estado;
+    }
+  }
+
+  async cancelar(): Promise<void> {
+    if (!this.token) return;
+    const r = await firstValueFrom(this.repo.posCobroCancelar(this.token)).catch(() => null);
+    if (r?.ok && r.intento?.estado === 'CANCELADO') {
+      this.aplicar(r.intento);
+    } else {
+      this.mensaje = 'El POS ya recibió el pedido: cancelá en el aparato con la flecha atrás';
+    }
+  }
+
+  async consultar(): Promise<void> {
+    if (!this.token || this.ocupado) return;
+    this.ocupado = true;
+    this.mensaje = 'Consultando al POS…';
+    try {
+      const r = await firstValueFrom(this.repo.posCobroConsultar(this.token));
+      if (r?.ok) this.aplicar(r.intento);
+      else this.mensaje = r?.mensaje || 'No se pudo consultar';
+      if (r?.ok && r.intento?.estado === 'SIN_RESPUESTA') this.mensaje = r.intento.mensaje || 'El POS sigue sin confirmar';
+    } finally {
+      this.ocupado = false;
+    }
+  }
+
+  async declararSinCobro(): Promise<void> {
+    if (!this.token || this.ocupado) return;
+    this.ocupado = true;
+    try {
+      const r = await firstValueFrom(this.repo.posCobroDescartar({ token: this.token, observacion: this.observacionDescarte, forzar: this.forzarDescarte }));
+      if (r?.ok) {
+        this.mostrandoDescarte = false;
+        this.aplicar(r.intento);
+      } else {
+        this.mensaje = r?.codigo === 'FORBIDDEN' ? 'Necesitás el permiso «Resolver cobros con POS» (o pedíselo a un supervisor)' : (r?.mensaje || 'No se pudo declarar');
+      }
+    } finally {
+      this.ocupado = false;
+    }
+  }
+
+  reintentar(): void {
+    this.token = null;
+    this.intento = null;
+    this.instruccion = '';
+    void this.verificarConexion();
+  }
+
+  cargarManual(): void {
+    this.ref.close({ tipo: 'MANUAL' });
+  }
+
+  cerrar(): void {
+    this.detener();
+    this.ref.close(null);
+  }
+}

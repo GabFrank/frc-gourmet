@@ -162,10 +162,31 @@ export class CreateCajaDialogComponent implements OnInit, AfterViewInit {
       this.isViewMode = !this.data.ajuste;
       if (this.data.ajuste) this.dialogTitle = 'Ajustar conteo de caja';
       this.loadExistingCajaData(this.data.cajaId);
+      void this.cargarAvisoPos(this.data.cajaId);
     } else {
       // Regular flow for creating a new caja
     this.loadDispositivos();
     }
+  }
+
+  /**
+   * POS integrado: cobros de esta caja sin respuesta o aprobados sin registrar. Se avisa, no se
+   * bloquea el cierre (un cobro de Dinelco sólo se anula llamando al proveedor).
+   */
+  avisoPos = '';
+  private async cargarAvisoPos(cajaId: number): Promise<void> {
+    try {
+      const r = await firstValueFrom(this.repositoryService.posCobrosPendientesCaja(cajaId));
+      const xs: any[] = r?.ok ? r.intentos : [];
+      if (!xs.length) return;
+      const sinResp = xs.filter((x) => x.estado !== 'APROBADO').length;
+      const huerf = xs.length - sinResp;
+      const partes = [
+        sinResp ? `${sinResp} cobro(s) con POS sin respuesta` : '',
+        huerf ? `${huerf} cobro(s) aprobado(s) en el POS sin registrar en una venta` : '',
+      ].filter(Boolean);
+      this.avisoPos = `${partes.join(' y ')}. Resolvelos en Bancos → Cobros con POS: el arqueo no los incluye.`;
+    } catch { /* el aviso no bloquea */ }
   }
 
   ngAfterViewInit(): void {

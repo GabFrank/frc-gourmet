@@ -53,6 +53,19 @@ export class CreateEditMaquinaPosDialogComponent implements OnInit {
   proveedorCarga = 'BANCARD';
   guardandoRegla = false;
 
+  // ── POS integrado (la caja le manda el monto por la red) ──
+  drivers: DriverPosInfo[] = [];
+  dispositivos: any[] = [];
+  driverSel: DriverPosInfo | null = null;
+  camposBasicos: CampoConfig[] = [];
+  camposAvanzados: CampoConfig[] = [];
+  /** Valores de los campos del driver (timeouts, opciones). */
+  configValores: Record<string, any> = {};
+  mostrarAvanzado = false;
+  probando = false;
+  resultadoEco: { ok: boolean; texto: string } | null = null;
+  puertoSugerido = '';
+
   constructor(
     private fb: FormBuilder,
     private repositoryService: RepositoryService,
@@ -73,7 +86,16 @@ export class CreateEditMaquinaPosDialogComponent implements OnInit {
       minutosAcreditacion: [0, [Validators.required, Validators.min(0)]],
       autoAcreditar: [true],
       activo: [true],
+      integracion: [''],
+      host: [''],
+      puerto: [null],
+      codigoTerminal: [''],
+      codigoComercio: [''],
+      dispositivoId: [null],
+      codigoBarra: [''],
+      permitirManualSiFalla: [true],
     });
+    this.form.get('integracion')!.valueChanges.subscribe((v) => this.onIntegracionCambio(v));
 
     this.loadLookups();
   }
@@ -82,6 +104,10 @@ export class CreateEditMaquinaPosDialogComponent implements OnInit {
     try {
       const cuentas = await firstValueFrom(this.repositoryService.getCuentasBancarias());
       this.cuentas = (cuentas || []).filter((c: any) => c.activo !== false);
+      const rd = await firstValueFrom(this.repositoryService.posDriversList());
+      this.drivers = rd?.ok ? rd.drivers : [];
+      const ds = await firstValueFrom(this.repositoryService.getDispositivos());
+      this.dispositivos = (ds || []).filter((d: any) => d.activo !== false);
       if (this.isEditing && this.maquinaId) {
         const m = await firstValueFrom(this.repositoryService.getMaquinaPos(this.maquinaId));
         if (m) {
@@ -93,7 +119,17 @@ export class CreateEditMaquinaPosDialogComponent implements OnInit {
             minutosAcreditacion: Number(m.minutosAcreditacion),
             autoAcreditar: m.autoAcreditar !== false,
             activo: m.activo,
-          });
+            integracion: m.integracion || '',
+            host: m.host || '',
+            puerto: m.puerto ?? null,
+            codigoTerminal: m.codigoTerminal || '',
+            codigoComercio: m.codigoComercio || '',
+            dispositivoId: m.dispositivo?.id ?? null,
+            codigoBarra: m.codigoBarra || '',
+            permitirManualSiFalla: m.permitirManualSiFalla !== false,
+          }, { emitEvent: false });
+          try { this.configValores = m.configJson ? JSON.parse(m.configJson) : {}; } catch { this.configValores = {}; }
+          this.onIntegracionCambio(m.integracion || '', true);
           const prov = String(m.proveedor || '').toUpperCase();
           if (this.proveedoresObservados.includes(prov)) this.proveedorCarga = prov;
         }
@@ -115,6 +151,7 @@ export class CreateEditMaquinaPosDialogComponent implements OnInit {
         minutosAcreditacion: f.minutosAcreditacion,
         autoAcreditar: f.autoAcreditar,
         activo: f.activo,
+        ...this.datosIntegracion(),
       };
       if (this.isEditing && this.maquinaId) {
         await firstValueFrom(this.repositoryService.updateMaquinaPos(this.maquinaId, data));
@@ -124,15 +161,60 @@ export class CreateEditMaquinaPosDialogComponent implements OnInit {
         this.snackBar.open('Maquina POS creada', 'Cerrar', { duration: 3000 });
       }
       this.dialogRef?.close(true);
-    } catch (error) {
+    } catch (error: any) {
       console.error(error);
-      this.snackBar.open('Error al guardar', 'Cerrar', { duration: 3000 });
+      const m = String(error?.message || '').match(/MAQUINA_POS_[A-Z_]+:\s*(.+)$/);
+      this.snackBar.open(m ? m[1] : 'Error al guardar', 'Cerrar', { duration: 5000 });
     } finally {
       this.saving = false;
     }
   }
 
   onCancel(): void { this.dialogRef?.close(false); }
+
+  // ── POS integrado ──
+  onIntegracionCambio(id: string, inicial = false): void {
+    this.driverSel = this.drivers.find((d) => d.id === id) ?? null;
+    const campos = (this.driverSel?.campos ?? []).map((c) => ({ ...c, valor: this.configValores[c.clave] ?? '' }));
+    this.camposBasicos = campos.filter((c) => !c.avanzado);
+    this.camposAvanzados = campos.filter((c) => c.avanzado);
+    this.puertoSugerido = this.driverSel ? String(this.driverSel.puertoPorDefecto) : '';
+    if (!inicial) this.resultadoEco = null;
+  }
+
+  private datosIntegracion(): any {
+    const f = this.form.value;
+    const config: Record<string, any> = {};
+    for (const c of [...this.camposBasicos, ...this.camposAvanzados]) {
+      if (c.valor !== '' && c.valor !== null && c.valor !== undefined) config[c.clave] = c.valor;
+    }
+    return {
+      integracion: f.integracion || null,
+      host: (f.host || '').trim() || null,
+      puerto: f.puerto ? Number(f.puerto) : null,
+      codigoTerminal: f.codigoTerminal || null,
+      codigoComercio: f.codigoComercio || null,
+      dispositivo: f.dispositivoId ? { id: f.dispositivoId } : null,
+      codigoBarra: f.codigoBarra || null,
+      permitirManualSiFalla: !!f.permitirManualSiFalla,
+      config,
+    };
+  }
+
+  async probarConexion(): Promise<void> {
+    this.probando = true;
+    this.resultadoEco = null;
+    try {
+      const r = await firstValueFrom(this.repositoryService.posProbarConexion({ maquinaPosId: this.maquinaId ?? undefined, borrador: this.datosIntegracion() }));
+      this.resultadoEco = r?.ok && r.conectado
+        ? { ok: true, texto: `Conectado (${r.ms ?? '?'} ms)` }
+        : { ok: false, texto: r?.mensaje || 'El POS no respondió' };
+    } catch (e: any) {
+      this.resultadoEco = { ok: false, texto: e?.message || 'Error al probar' };
+    } finally {
+      this.probando = false;
+    }
+  }
 
   // ── Reglas por medio ──
   async cargarReglas(): Promise<void> {
@@ -222,6 +304,27 @@ export class CreateEditMaquinaPosDialogComponent implements OnInit {
       r?.creadas ? `${r.creadas} regla(s) cargadas. Las «sin verificar» quedan apagadas hasta confirmarlas con un extracto.` : 'No había reglas nuevas para cargar',
       'Cerrar', { duration: 5000 });
   }
+}
+
+interface DriverPosInfo {
+  id: string;
+  nombre: string;
+  empresa: string;
+  puertoPorDefecto: number;
+  campos: any[];
+  advertencias: string[];
+  operacionesCobro: string[];
+}
+
+interface CampoConfig {
+  clave: string;
+  etiqueta: string;
+  tipo: 'texto' | 'numero' | 'seleccion';
+  porDefecto?: any;
+  opciones?: { valor: string; etiqueta: string }[];
+  ayuda?: string;
+  avanzado?: boolean;
+  valor: any;
 }
 
 interface ReglaFila {

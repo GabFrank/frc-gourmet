@@ -46,3 +46,32 @@
   .ejemplo { font-weight: 600; }
   .obs { font-size: 12px; opacity: .7; }
 }
+
+.integracion {
+  margin-top: 12px;
+  border-top: 1px solid var(--border-color);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  h3 { margin: 0; }
+  .puerto { width: 120px; }
+  .advertencia {
+    font-size: 12px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: var(--surface-variant);
+    color: var(--warning-text);
+    border-left: 3px solid var(--warning-color);
+  }
+  .campos {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    column-gap: 12px;
+    mat-form-field { width: 100%; min-width: 0; }
+  }
+  .toggle-avanzado { align-self: flex-start; }
+  .eco { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+  .eco-ok { color: var(--success-text); font-weight: 600; }
+  .eco-error { color: var(--error-text); font-weight: 600; }
+}

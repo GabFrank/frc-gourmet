@@ -1,0 +1,122 @@
+<h2 mat-dialog-title>
+  <mat-icon>point_of_sale</mat-icon>
+  Cobrar en {{ data.maquina.nombre }}
+</h2>
+
+<mat-dialog-content class="contenido">
+  <div class="monto">
+    <span class="etiqueta">Monto</span>
+    <span class="valor">₲ {{ data.monto | number:'1.0-2' }}</span>
+    <span class="equivalencia" *ngIf="data.equivalencia">{{ data.equivalencia }}</span>
+  </div>
+
+  <div class="advertencia" *ngFor="let a of advertencias">{{ a }}</div>
+
+  <!-- Verificando conexión -->
+  <div class="estado" *ngIf="fase === 'preparando'">
+    <mat-spinner diameter="32"></mat-spinner>
+    <span>Conectando con el POS…</span>
+  </div>
+
+  <!-- Sin conexión -->
+  <div class="estado error" *ngIf="fase === 'sin-conexion'">
+    <mat-icon>wifi_off</mat-icon>
+    <div>
+      <strong>El POS no responde</strong>
+      <p>{{ mensaje }}</p>
+      <p class="ayuda">Verificá que esté encendido, en la red y con la app de cobro integrado abierta.</p>
+    </div>
+  </div>
+
+  <!-- Elegir operación -->
+  <ng-container *ngIf="fase === 'elegir'">
+    <div class="operaciones">
+      <button mat-stroked-button type="button" *ngFor="let op of operaciones"
+              [class.seleccionada]="operacionSel?.codigo === op.codigo" (click)="elegir(op)">
+        <mat-icon>{{ op.icono }}</mat-icon>
+        <span>{{ op.etiqueta }}</span>
+      </button>
+    </div>
+    <div class="parametros" *ngIf="operacionSel && parametrosSel.length">
+      <mat-form-field appearance="outline" *ngFor="let p of parametrosSel">
+        <mat-label>{{ p.etiqueta }}</mat-label>
+        <input matInput [type]="p.tipo === 'numero' ? 'number' : 'text'" [(ngModel)]="operacionSel.valores[p.clave]" (keydown.enter)="cobrar()">
+        <mat-hint *ngIf="p.ayuda">{{ p.ayuda }}</mat-hint>
+      </mat-form-field>
+    </div>
+    <p class="mensaje-error" *ngIf="mensaje">{{ mensaje }}</p>
+  </ng-container>
+
+  <!-- Esperando al POS -->
+  <div class="estado esperando" *ngIf="fase === 'esperando'">
+    <mat-spinner diameter="48"></mat-spinner>
+    <div>
+      <strong>{{ instruccion || 'Esperando al POS' }}</strong>
+      <p>{{ segundos }} s</p>
+      <p class="mensaje-error" *ngIf="mensaje">{{ mensaje }}</p>
+    </div>
+  </div>
+
+  <!-- Aprobado -->
+  <div class="estado ok" *ngIf="fase === 'aprobado'">
+    <mat-icon>check_circle</mat-icon>
+    <div>
+      <strong>APROBADO</strong>
+      <p>{{ resumenAprobado }}</p>
+      <p class="revisar" *ngIf="intento?.revisar">A revisar: {{ intento?.motivoRevision }}</p>
+    </div>
+  </div>
+
+  <!-- Rechazado / error -->
+  <div class="estado error" *ngIf="fase === 'fallido'">
+    <mat-icon>cancel</mat-icon>
+    <div>
+      <strong>No se cobró</strong>
+      <p>{{ mensaje }}</p>
+    </div>
+  </div>
+
+  <!-- Sin respuesta -->
+  <ng-container *ngIf="fase === 'sin-respuesta'">
+    <div class="estado alerta">
+      <mat-icon>help</mat-icon>
+      <div>
+        <strong>El POS no confirmó el resultado</strong>
+        <p>{{ mensaje }}</p>
+        <p class="ayuda">Puede haber cobrado: no cobres de otra forma hasta resolverlo. Mirá la pantalla del POS y consultá el resultado.</p>
+      </div>
+    </div>
+    <div class="descarte" *ngIf="mostrandoDescarte">
+      <mat-form-field appearance="outline" class="ancho">
+        <mat-label>¿Por qué no hubo cobro?</mat-label>
+        <input matInput [(ngModel)]="observacionDescarte" maxlength="200">
+      </mat-form-field>
+      <mat-checkbox [(ngModel)]="forzarDescarte">El POS no responde: lo verifiqué en el aparato</mat-checkbox>
+    </div>
+  </ng-container>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <ng-container *ngIf="fase === 'sin-conexion'">
+    <button mat-button type="button" (click)="cerrar()">Cerrar</button>
+    <button mat-stroked-button type="button" *ngIf="permiteManual" (click)="cargarManual()">Cargar a mano</button>
+    <button mat-raised-button color="primary" type="button" (click)="verificarConexion()">Reintentar</button>
+  </ng-container>
+  <ng-container *ngIf="fase === 'elegir'">
+    <button mat-button type="button" (click)="cerrar()">Cancelar</button>
+    <button mat-raised-button color="primary" type="button" [disabled]="!operacionSel || ocupado" (click)="cobrar()">Cobrar</button>
+  </ng-container>
+  <ng-container *ngIf="fase === 'esperando'">
+    <button mat-button type="button" (click)="cancelar()">Cancelar</button>
+  </ng-container>
+  <ng-container *ngIf="fase === 'fallido'">
+    <button mat-button type="button" (click)="cerrar()">Cerrar</button>
+    <button mat-raised-button color="primary" type="button" (click)="reintentar()">Reintentar</button>
+  </ng-container>
+  <ng-container *ngIf="fase === 'sin-respuesta'">
+    <button mat-button type="button" (click)="cerrar()">Dejar pendiente</button>
+    <button mat-stroked-button type="button" *ngIf="!mostrandoDescarte" (click)="mostrandoDescarte = true">Declarar sin cobro</button>
+    <button mat-stroked-button color="warn" type="button" *ngIf="mostrandoDescarte" [disabled]="ocupado" (click)="declararSinCobro()">Confirmar sin cobro</button>
+    <button mat-raised-button color="primary" type="button" [disabled]="ocupado" (click)="consultar()">Consultar resultado</button>
+  </ng-container>
+</mat-dialog-actions>

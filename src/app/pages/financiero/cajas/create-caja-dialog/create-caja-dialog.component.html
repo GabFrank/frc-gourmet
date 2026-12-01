@@ -260,6 +260,10 @@
       <mat-step [stepControl]="conteoCierreForm" [label]="'CONTEO CIERRE'" *ngIf="dialogMode === 'conteo'">
         <form [formGroup]="conteoCierreForm" style="height: 100%">
       <div class="step-content">
+          <div class="aviso-pos" *ngIf="avisoPos">
+            <mat-icon>contactless</mat-icon>
+            <span>{{ avisoPos }}</span>
+          </div>
           <div *ngIf="loading" class="loading-indicator">
               <mat-spinner diameter="20"></mat-spinner>
               <span>CARGANDO MONEDAS...</span>

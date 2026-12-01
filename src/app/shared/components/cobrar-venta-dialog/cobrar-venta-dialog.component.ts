@@ -26,6 +26,8 @@ import { PagoEstado } from '../../../database/entities/compras/estado.enum';
 import { PagoDetalle, TipoDetalle } from '../../../database/entities/compras/pago-detalle.entity';
 import { AjusteCobrarDialogComponent } from './ajuste-cobrar-dialog.component';
 import { EditDetalleDialogComponent } from './edit-detalle-dialog.component';
+import { CobroPosDialogComponent, CobroPosDialogResult } from '../cobro-pos-dialog/cobro-pos-dialog.component';
+import { ConfirmationDialogComponent } from '../confirmation-dialog/confirmation-dialog.component';
 import { CobrarCreditoDialogComponent, CobrarCreditoDialogData } from './cobrar-credito-dialog.component';
 import { CurrencyInputDirective } from '../../directives/currency-input.directive';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
@@ -91,6 +93,18 @@ interface DetalleRow {
   cobroParcialId?: number | null;
   /** Pre-computado para el template (regla 4: sin funciones ni getters). */
   puedeEliminarse?: boolean;
+  /** Cobro hecho con un POS integrado: el monto no se edita ni se duplica. */
+  posIntentoId?: number | null;
+}
+
+/** Cobro con POS de esta venta que necesita atención (en curso, sin respuesta o aprobado sin registrar). */
+interface PosPendienteRow {
+  token: string;
+  estado: string;
+  maquinaPosId: number;
+  monto: number;
+  texto: string;
+  esHuerfano: boolean;
 }
 
 interface ItemCobroRow {
@@ -161,6 +175,15 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
     { valor: 'QR', label: 'QR' },
   ];
   selectedCuentaBancariaId: number | null = null;
+  // ── POS integrado ──
+  /** La máquina elegida cobra por sistema: "Agregar" pasa a ser "Cobrar en POS". */
+  maquinaSelIntegrada = false;
+  maquinaSelNombre = '';
+  escaneandoPos = false;
+  codigoPosEscaneado = '';
+  posPendientes: PosPendienteRow[] = [];
+  private currentDeviceId: number | null = null;
+  private cargaManualPosPendiente = false;
   valorInput = 0;
   observacionInput = '';
 
@@ -266,11 +289,13 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
   ) {}
 
   async ngOnInit(): Promise<void> {
+    this.currentDeviceId = (window as any).api?.getDeviceId ? (window as any).api.getDeviceId() : null;
     this.aplicarGateTerminal();
     this.activeItems = this.data.items.filter(i => i.estado === EstadoVentaItem.ACTIVO);
     this.calculateTotals();
     await this.loadFormasPago();
     await this.loadExistingPago();
+    await this.cargarPosPendientes();
     // Líneas ya persistidas = rondas previas. Base del factor de esta ronda.
     this.preexistingDetalleIds = new Set(this.detalleRows.map(r => r.id));
     this.saldoDineroInicial = this.saldoPrincipal;
@@ -444,6 +469,7 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
               cuentaBancariaId: d.cuentaBancariaId ?? undefined,
               cobroParcialId: d.cobroParcialId ?? null,
               puedeEliminarse: d.cobroParcialId == null,
+              posIntentoId: d.posIntentoId ?? null,
             };
           });
         this.updateCurrencyDisplays();
@@ -622,12 +648,21 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
   onFormaPagoChange(): void {
     this.mostrarSelectorPos();
     const maquinas = this.maquinasPosDisponibles;
-    if (maquinas.length === 1) {
+    // POS integrado: la máquina predeterminada de esta caja (dispositivo) gana.
+    const deEstaCaja = this.currentDeviceId
+      ? maquinas.filter((m: any) => m.dispositivo?.id === this.currentDeviceId)
+        .sort((a: any, b: any) => String(a.nombre).localeCompare(String(b.nombre)))[0]
+      : null;
+    if (deEstaCaja) {
+      this.selectedMaquinaPosId = deEstaCaja.id;
+      this.aplicarMonedaDeMaquinaPos(deEstaCaja);
+    } else if (maquinas.length === 1) {
       this.selectedMaquinaPosId = maquinas[0].id;
       this.aplicarMonedaDeMaquinaPos(maquinas[0]);
     } else {
       this.selectedMaquinaPosId = null;
     }
+    this.actualizarMaquinaSel();
 
     const cuentas = this.cuentasBancariasDisponibles;
     if (cuentas.length === 1) {
@@ -645,7 +680,185 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
   onMaquinaPosSelected(mp: any): void {
     this.selectedMaquinaPosId = mp.id;
     this.aplicarMonedaDeMaquinaPos(mp);
+    this.actualizarMaquinaSel();
     this.mostrarSelectorPos();
+  }
+
+  // ── POS integrado ──────────────────────────────────────────────────────
+
+  private actualizarMaquinaSel(): void {
+    const m: any = this.maquinasPosDisponibles.find((x: any) => x.id === this.selectedMaquinaPosId);
+    this.maquinaSelIntegrada = !!m?.integracion;
+    this.maquinaSelNombre = m?.nombre ?? '';
+  }
+
+  toggleEscaneoPos(): void {
+    this.escaneandoPos = !this.escaneandoPos;
+    this.codigoPosEscaneado = '';
+    if (this.escaneandoPos) {
+      setTimeout(() => (document.querySelector('.escaneo-pos input') as HTMLInputElement | null)?.focus(), 50);
+    }
+  }
+
+  /** El lector manda el código y Enter: se resuelve recién ahí (sin filtrar al tipear). */
+  async onCodigoPosEscaneado(): Promise<void> {
+    const codigo = this.codigoPosEscaneado.trim();
+    if (!codigo) return;
+    const r = await firstValueFrom(this.repositoryService.getMaquinaPosPorCodigo(codigo)).catch(() => null);
+    this.codigoPosEscaneado = '';
+    if (!r?.ok) {
+      this.snackBar.open(r?.mensaje || 'No se encontró ese POS', 'CERRAR', { duration: 4000 });
+      return;
+    }
+    const id = r.maquina.id;
+    // Si la forma de pago actual no usa ese POS, se pasa a la primera que sí.
+    if (!this.maquinasPosDisponibles.some((m: any) => m.id === id)) {
+      const forma = this.formasPago.find((fp: any) => (fp.maquinasPos || []).some((m: any) => m.id === id));
+      if (!forma) {
+        this.snackBar.open(`El POS ${r.maquina.nombre} no está habilitado en ninguna forma de pago`, 'CERRAR', { duration: 5000 });
+        return;
+      }
+      this.selectedFormaPago = forma;
+      this.onFormaPagoChange();
+    }
+    const mp = this.maquinasPosDisponibles.find((m: any) => m.id === id);
+    if (mp) this.onMaquinaPosSelected(mp);
+    this.escaneandoPos = false;
+    this.snackBar.open(`POS ${r.maquina.nombre}`, undefined, { duration: 1500 });
+  }
+
+  /** Cobros con POS de esta venta que necesitan atención. */
+  private async cargarPosPendientes(): Promise<void> {
+    if (!this.data.venta?.id) return;
+    try {
+      const r = await firstValueFrom(this.repositoryService.posCobrosPendientesVenta(this.data.venta.id));
+      const nombres = new Map<number, string>();
+      for (const fp of this.formasPago as any[]) for (const m of fp.maquinasPos || []) nombres.set(m.id, m.nombre);
+      this.posPendientes = (r?.ok ? r.intentos : []).map((i: any) => {
+        const esHuerfano = i.estado === 'APROBADO';
+        const monto = Number(i.monto).toLocaleString('es-PY');
+        const pos = nombres.get(i.maquinaPosId) ?? 'POS';
+        let texto = `Cobro en curso en ${pos} por ₲ ${monto}`;
+        if (esHuerfano) texto = `Cobro aprobado en ${pos} por ₲ ${monto} sin registrar en la venta`;
+        else if (i.estado === 'SIN_RESPUESTA') texto = `Cobro en ${pos} por ₲ ${monto} sin respuesta: puede haber cobrado`;
+        return { token: i.token, estado: i.estado, maquinaPosId: i.maquinaPosId, monto: Number(i.monto), esHuerfano, texto };
+      });
+    } catch {
+      this.posPendientes = [];
+    }
+  }
+
+  private async asegurarPago(): Promise<void> {
+    if (this.pago) return;
+    this.pago = await firstValueFrom(this.repositoryService.createPago({
+      estado: PagoEstado.ABIERTO,
+      caja: this.data.caja,
+      activo: true,
+      ventaId: this.data.venta.id,
+      validarDispositivoCaja: true,
+    } as any));
+    await firstValueFrom(this.repositoryService.updateVenta(this.data.venta.id, { pago: this.pago! }));
+  }
+
+  /** Abre el cobro con el POS; con la aprobación crea la línea (que nace del intento en el backend). */
+  async cobrarEnPos(tokenExistente: string | null = null, maquinaPosId: number | null = null): Promise<void> {
+    if (!this.puedeAgregarPagos || this.addingLine) return;
+    const idMaquina = maquinaPosId ?? this.selectedMaquinaPosId;
+    let maquina: any = null;
+    let forma: any = null;
+    for (const fp of this.formasPago as any[]) {
+      const m = (fp.maquinasPos || []).find((x: any) => x.id === idMaquina);
+      if (!m) continue;
+      maquina = m;
+      if (!forma || fp.id === this.selectedFormaPago?.id) forma = fp;
+    }
+    if (!maquina || !forma) {
+      this.snackBar.open('Elegí la máquina POS', 'CERRAR', { duration: 3000 });
+      return;
+    }
+    const monto = Math.round(Number(this.valorInput) || 0);
+    if (!tokenExistente && monto <= 0) return;
+    this.addingLine = true;
+    let manual = false;
+    try {
+      await this.asegurarPago();
+      const ref = this.dialog.open(CobroPosDialogComponent, {
+        width: '560px',
+        data: {
+          maquina: { id: maquina.id, nombre: maquina.nombre, integracion: maquina.integracion, permitirManualSiFalla: maquina.permitirManualSiFalla },
+          monto, ventaId: this.data.venta.id, pagoId: this.pago?.id ?? null, medioElegido: this.selectedMedioPos,
+          tokenExistente,
+        },
+      });
+      const res: CobroPosDialogResult | null | undefined = await firstValueFrom(ref.afterClosed());
+      if (res?.tipo === 'APROBADO' && res.intento) {
+        await this.registrarLineaPos(res.intento.id, forma, maquina);
+      } else if (res?.tipo === 'MANUAL') {
+        manual = true;
+      }
+    } catch (error) {
+      this.mostrarErrorCobro(error, 'No se pudo cobrar con el POS');
+    } finally {
+      this.addingLine = false;
+      await this.cargarPosPendientes();
+    }
+    if (manual) {
+      // El POS no respondió y la máquina permite la carga a mano: la línea de siempre, marcada.
+      this.cargaManualPosPendiente = true;
+      try {
+        await this.addDetalle();
+      } finally {
+        this.cargaManualPosPendiente = false;
+      }
+    }
+  }
+
+  private async registrarLineaPos(posIntentoId: number, forma: any, maquina: any): Promise<void> {
+    await this.asegurarPago();
+    const linea: any = await firstValueFrom(this.repositoryService.createPagoDetalle({
+      posIntentoId, pago: this.pago!, formaPago: forma, validarDispositivoCaja: true,
+    } as any));
+    if (this.detalleRows.some((d) => d.id === linea.id)) return;
+    const moneda = linea.moneda || this.data.principalMoneda;
+    this.detalleRows = [...this.detalleRows, {
+      id: linea.id,
+      puedeEliminarse: true,
+      moneda,
+      formaPago: linea.formaPago || forma,
+      valor: Number(linea.valor),
+      tipo: TipoDetalle.PAGO,
+      tipoLabel: 'PAGO',
+      observacion: linea.observacion,
+      valorDisplay: this.formatValor(Number(linea.valor), moneda),
+      maquinaPosId: maquina.id,
+      maquinaPosNombre: maquina.nombre,
+      medioPos: linea.medioPos ?? undefined,
+      posIntentoId,
+    }];
+    this.observacionInput = '';
+    this.updateCurrencyDisplays();
+    this.autoFillValor();
+  }
+
+  async atenderPosPendiente(p: PosPendienteRow): Promise<void> {
+    if (!p.esHuerfano) {
+      await this.cobrarEnPos(p.token, p.maquinaPosId);
+      return;
+    }
+    // Aprobado sin línea: se registra en esta venta.
+    const forma: any = (this.formasPago as any[]).find((fp) => (fp.maquinasPos || []).some((m: any) => m.id === p.maquinaPosId));
+    if (!forma) {
+      this.snackBar.open('Ninguna forma de pago usa ese POS', 'CERRAR', { duration: 4000 });
+      return;
+    }
+    const maquina = forma.maquinasPos.find((m: any) => m.id === p.maquinaPosId);
+    try {
+      const r = await firstValueFrom(this.repositoryService.posCobroEstado(p.token));
+      if (r?.ok) await this.registrarLineaPos(r.intento.id, forma, maquina);
+    } catch (error) {
+      this.mostrarErrorCobro(error, 'No se pudo registrar el cobro');
+    }
+    await this.cargarPosPendientes();
   }
 
   /** Con máquina POS + medio el panel derecho no entra entero: lo baja para que se vean (#320). */
@@ -926,6 +1139,13 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
       }
     }
 
+    // POS integrado: la línea la crea el cobro aprobado, no el cajero.
+    this.actualizarMaquinaSel();
+    if (tipo === TipoDetalle.PAGO && this.maquinaSelIntegrada && !this.cargaManualPosPendiente) {
+      await this.cobrarEnPos();
+      return;
+    }
+
     this.addingLine = true;
     const descripcion = tipo === TipoDetalle.VUELTO ? 'VUELTO' : 'COBRO DE VENTA';
 
@@ -969,6 +1189,8 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
         cuentaBancariaId: tipo === TipoDetalle.PAGO ? (this.selectedCuentaBancariaId || null) : null,
         // El backend valida que esta terminal pueda registrar pagos en la caja.
         validarDispositivoCaja: true,
+        // POS integrado que no respondió: carga a mano (el backend exige que la máquina lo permita).
+        cargaManualPos: this.cargaManualPosPendiente || undefined,
       } as any));
 
       const maquinaSeleccionada = this.maquinasPosDisponibles.find(m => m.id === this.selectedMaquinaPosId);
@@ -1011,11 +1233,24 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
   async deleteDetalle(row: DetalleRow): Promise<void> {
     if (!this.puedeAgregarPagos) return;
     if (row.puedeEliminarse === false) return;
+    if (row.posIntentoId) {
+      const ok = await firstValueFrom(this.dialog.open(ConfirmationDialogComponent, {
+        width: '440px',
+        data: {
+          title: 'Quitar cobro con POS',
+          message: 'Se quita la línea, pero el cobro en el POS NO se anula: queda pendiente en «Cobros con POS» para anularlo o volver a registrarlo.',
+          confirmText: 'Quitar',
+          cancelText: 'Volver',
+        },
+      }).afterClosed());
+      if (!ok) return;
+    }
     try {
       await firstValueFrom(this.repositoryService.deletePagoDetalle(row.id));
       this.detalleRows = this.detalleRows.filter(d => d.id !== row.id);
       this.updateCurrencyDisplays();
       this.autoFillValor();
+      if (row.posIntentoId) await this.cargarPosPendientes();
     } catch (error) {
       console.error('Error al eliminar línea de pago:', error);
       this.mostrarErrorCobro(error, 'No se pudo eliminar la línea de pago');
@@ -1039,6 +1274,10 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
   async duplicarDetalle(row: DetalleRow): Promise<void> {
     if (!this.puedeAgregarPagos) return;
     if (!this.pago) return;
+    if (row.posIntentoId) {
+      this.snackBar.open('Un cobro con POS no se duplica: cobrá de nuevo en el POS', 'CERRAR', { duration: 4000 });
+      return;
+    }
     try {
       const detalle = await firstValueFrom(this.repositoryService.createPagoDetalle({
         valor: row.valor,
@@ -1070,6 +1309,10 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
 
   editValor(row: DetalleRow): void {
     if (!this.puedeAgregarPagos) return;
+    if (row.posIntentoId) {
+      this.snackBar.open('El monto de un cobro con POS no se edita', 'CERRAR', { duration: 4000 });
+      return;
+    }
     const dialogRef = this.dialog.open(EditDetalleDialogComponent, {
       width: '400px',
       data: { modo: 'valor', valorActual: row.valor, monedaSimbolo: row.moneda.simbolo },
@@ -1302,6 +1545,13 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
       texto = `No se pueden registrar pagos desde esta terminal: la caja se abrió en ${this.data.terminalDeLaCaja || 'otra terminal'}.`;
     } else if (msg.includes('FINALIZACION_NO_PERMITIDA_EN_ESTE_DISPOSITIVO')) {
       texto = `La venta solo se finaliza en ${this.data.terminalDeLaCaja || 'la terminal donde se abrió la caja'}.`;
+    } else {
+      // Errores del POS integrado: el mensaje va después del código (`POS_…: mensaje`).
+      const pos = msg.match(/POS_[A-Z_]+:\s*([^\n]+)/);
+      if (pos) {
+        texto = pos[1];
+        void this.cargarPosPendientes();
+      }
     }
     this.snackBar.open(texto, 'CERRAR', { duration: 6000 });
   }

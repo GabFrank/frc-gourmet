@@ -1,0 +1,82 @@
+h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.contenido {
+  min-width: 460px;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.monto {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  .etiqueta { color: var(--text-secondary); }
+  .valor { font-size: 28px; font-weight: 700; color: var(--text-primary); }
+  .equivalencia { color: var(--text-secondary); font-size: 13px; }
+}
+
+.advertencia {
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--surface-variant);
+  color: var(--warning-text);
+  border-left: 3px solid var(--warning-color);
+}
+
+.operaciones {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  button {
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    &.seleccionada {
+      border-color: var(--info-color);
+      background: var(--surface-variant);
+      color: var(--info-text);
+    }
+  }
+}
+
+.parametros {
+  display: flex;
+  gap: 12px;
+  mat-form-field { flex: 1; }
+}
+
+.estado {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--surface-variant);
+  mat-icon { font-size: 40px; width: 40px; height: 40px; }
+  strong { font-size: 18px; }
+  p { margin: 4px 0 0; }
+  .ayuda { color: var(--text-secondary); font-size: 13px; }
+  &.ok { border-left: 4px solid var(--success-color); mat-icon, strong { color: var(--success-text); } }
+  &.error { border-left: 4px solid var(--error-color); mat-icon, strong { color: var(--error-text); } }
+  &.alerta { border-left: 4px solid var(--warning-color); mat-icon, strong { color: var(--warning-text); } }
+  &.esperando { border-left: 4px solid var(--info-color); }
+}
+
+.revisar { color: var(--warning-text); font-size: 13px; }
+.mensaje-error { color: var(--error-text); margin: 0; }
+
+.descarte {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  .ancho { width: 100%; }
+}

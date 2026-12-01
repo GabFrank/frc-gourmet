@@ -903,3 +903,15 @@
   font-weight: 600;
   line-height: 1.35;
 }
+
+.aviso-pos {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border-radius: 6px;
+  background: var(--surface-variant);
+  border-left: 4px solid var(--warning-color);
+  color: var(--warning-text);
+}

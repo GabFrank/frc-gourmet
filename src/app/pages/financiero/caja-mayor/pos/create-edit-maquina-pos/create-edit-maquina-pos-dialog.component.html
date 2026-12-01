@@ -36,6 +36,86 @@
       Sumar al banco solo al vencer el plazo
     </mat-slide-toggle>
     <p class="hint">Apagado: lo vencido queda «sin conciliar» hasta conciliarlo con el crédito real del banco.</p>
+
+    <section class="integracion">
+      <h3>Cobro integrado</h3>
+      <p class="hint">Con integración, la caja le manda el monto al POS por la red y el cobro aprobado se registra solo.</p>
+      <div class="row">
+        <mat-form-field appearance="outline" class="flex">
+          <mat-label>Integración</mat-label>
+          <mat-select formControlName="integracion">
+            <mat-option value="">Sin integración (carga manual)</mat-option>
+            <mat-option *ngFor="let d of drivers" [value]="d.id">{{ d.nombre }} — {{ d.empresa }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field appearance="outline" class="flex">
+          <mat-label>Código de barras de la etiqueta</mat-label>
+          <input matInput formControlName="codigoBarra" maxlength="60">
+          <mat-hint>El cajero lo escanea para elegir este POS</mat-hint>
+        </mat-form-field>
+      </div>
+
+      <ng-container *ngIf="driverSel">
+        <div class="advertencia" *ngFor="let a of driverSel.advertencias">{{ a }}</div>
+        <div class="row">
+          <mat-form-field appearance="outline" class="flex">
+            <mat-label>Dirección IP del POS</mat-label>
+            <input matInput formControlName="host" placeholder="192.168.0.50">
+            <mat-hint>IP fija en la red local, sin http:// ni puerto</mat-hint>
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="puerto">
+            <mat-label>Puerto</mat-label>
+            <input matInput type="number" formControlName="puerto" [placeholder]="puertoSugerido">
+          </mat-form-field>
+        </div>
+        <div class="row">
+          <mat-form-field appearance="outline" class="flex">
+            <mat-label>Código de terminal</mat-label>
+            <input matInput formControlName="codigoTerminal">
+            <mat-hint>Para controlar la respuesta (opcional)</mat-hint>
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="flex">
+            <mat-label>Código de comercio</mat-label>
+            <input matInput formControlName="codigoComercio">
+            <mat-hint>Para controlar la respuesta (opcional)</mat-hint>
+          </mat-form-field>
+        </div>
+        <mat-form-field appearance="outline" class="full-width">
+          <mat-label>Caja donde se preselecciona</mat-label>
+          <mat-select formControlName="dispositivoId">
+            <mat-option [value]="null">Ninguna (el cajero la elige o la escanea)</mat-option>
+            <mat-option *ngFor="let d of dispositivos" [value]="d.id">{{ d.nombre }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <mat-slide-toggle formControlName="permitirManualSiFalla">Si el POS no responde, permitir cargar el cobro a mano</mat-slide-toggle>
+
+        <div class="campos" *ngIf="camposBasicos.length">
+          <mat-form-field appearance="outline" *ngFor="let c of camposBasicos">
+            <mat-label>{{ c.etiqueta }}</mat-label>
+            <input matInput [type]="c.tipo === 'numero' ? 'number' : 'text'" [(ngModel)]="c.valor" [ngModelOptions]="{ standalone: true }" [placeholder]="c.porDefecto ?? ''">
+            <mat-hint *ngIf="c.ayuda">{{ c.ayuda }}</mat-hint>
+          </mat-form-field>
+        </div>
+        <button mat-button type="button" class="toggle-avanzado" (click)="mostrarAvanzado = !mostrarAvanzado" *ngIf="camposAvanzados.length">
+          {{ mostrarAvanzado ? 'Ocultar' : 'Mostrar' }} tiempos de espera
+        </button>
+        <div class="campos" *ngIf="mostrarAvanzado">
+          <mat-form-field appearance="outline" *ngFor="let c of camposAvanzados">
+            <mat-label>{{ c.etiqueta }}</mat-label>
+            <input matInput type="number" [(ngModel)]="c.valor" [ngModelOptions]="{ standalone: true }" [placeholder]="c.porDefecto ?? ''">
+            <mat-hint *ngIf="c.ayuda">{{ c.ayuda }}</mat-hint>
+          </mat-form-field>
+        </div>
+        <div class="eco">
+          <button mat-stroked-button type="button" (click)="probarConexion()" [disabled]="probando">
+            <mat-spinner *ngIf="probando" diameter="16"></mat-spinner>
+            <span *ngIf="!probando">Probar conexión</span>
+          </button>
+          <span class="eco-ok" *ngIf="resultadoEco?.ok">{{ resultadoEco?.texto }}</span>
+          <span class="eco-error" *ngIf="resultadoEco && !resultadoEco.ok">{{ resultadoEco.texto }}</span>
+        </div>
+      </ng-container>
+    </section>
   </form>
 
   <section class="reglas" *ngIf="isEditing">

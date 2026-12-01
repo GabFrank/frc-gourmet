@@ -622,7 +622,7 @@ export async function probarConexion(ds: DataSource, m: MaquinaPos, intentoLog =
 /** Vista para el renderer: sin respuesta cruda ni cuerpos. */
 export function vistaPublica(i: PosIntentoCobro) {
   return {
-    token: i.token, id: i.id, estado: i.estado, operacion: i.operacion, monto: i.monto, mensaje: i.mensaje,
+    token: i.token, id: i.id, estado: i.estado, operacion: i.operacion, monto: i.monto, mensaje: i.mensaje, integracion: i.integracion,
     maquinaPosId: i.maquinaPosId, ventaId: i.ventaId, cajaId: i.cajaId, pagoDetalleId: i.pagoDetalleId,
     codigoAutorizacion: i.codigoAutorizacion, numeroReferencia: i.numeroReferencia, panEnmascarado: i.panEnmascarado,
     marca: i.marca, nombreTarjeta: i.nombreTarjeta, medio: i.medio, cuotasInformadas: i.cuotasInformadas,

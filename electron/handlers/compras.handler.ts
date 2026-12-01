@@ -1318,6 +1318,8 @@ export function registerComprasHandlers(dataSource: DataSource, getCurrentUser: 
         'maquinasPos',
         'maquinasPos.cuentaBancaria',
         'maquinasPos.cuentaBancaria.moneda',
+        // POS integrado: la caja donde la máquina se preselecciona.
+        'maquinasPos.dispositivo',
         'cuentasBancarias',
         'cuentasBancarias.moneda',
       ],

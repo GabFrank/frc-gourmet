@@ -1,0 +1,24 @@
+<h2 mat-dialog-title>Cobro con POS</h2>
+<mat-dialog-content>
+  <mat-spinner *ngIf="cargando" diameter="32"></mat-spinner>
+  <p class="error" *ngIf="error">{{ error }}</p>
+  <div class="datos" *ngIf="!cargando && !error">
+    <div class="dato" *ngFor="let d of datos">
+      <span class="etiqueta">{{ d.etiqueta }}</span>
+      <span class="valor">{{ d.valor }}</span>
+    </div>
+  </div>
+  <h3 *ngIf="log.length">Intercambios con el POS</h3>
+  <div class="log" *ngFor="let l of log">
+    <div class="cab">
+      <strong>{{ l.etapa }}</strong>
+      <span>{{ l.createdAt | date:'dd/MM HH:mm:ss' }}</span>
+      <span>{{ l.metodo }} {{ l.url }}</span>
+      <span>{{ l.status ?? '—' }} · {{ l.fase }} · {{ l.ms }} ms</span>
+      <span class="error" *ngIf="l.error">{{ l.error }}</span>
+    </div>
+    <pre *ngIf="l.request">→ {{ l.request }}</pre>
+    <pre *ngIf="l.respuesta">← {{ l.respuesta }}</pre>
+  </div>
+</mat-dialog-content>
+<mat-dialog-actions align="end"><button mat-button mat-dialog-close>Cerrar</button></mat-dialog-actions>

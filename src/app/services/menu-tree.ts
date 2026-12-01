@@ -84,6 +84,7 @@ import { ListGastoCategoriasComponent } from 'src/app/pages/financiero/caja-mayo
 import { ListGastosComponent } from 'src/app/pages/financiero/caja-mayor/gastos/list-gastos/list-gastos.component';
 import { ListMaquinasPosComponent } from 'src/app/pages/financiero/caja-mayor/pos/list-maquinas-pos/list-maquinas-pos.component';
 import { ListAcreditacionesPosComponent } from 'src/app/pages/financiero/caja-mayor/pos/acreditaciones/list-acreditaciones-pos.component';
+import { ListCobrosPosComponent } from 'src/app/pages/financiero/caja-mayor/pos/cobros-pos/list-cobros-pos.component';
 import { ListOperacionesFinancierasComponent } from 'src/app/pages/financiero/caja-mayor/operaciones-financieras/list-operaciones-financieras/list-operaciones-financieras.component';
 import { ListOperacionFinancieraCategoriasComponent } from 'src/app/pages/financiero/caja-mayor/operaciones-financieras/categorias/list-operacion-financiera-categorias.component';
 import { ListProveedoresComponent } from 'src/app/pages/compras/proveedores/list-proveedores.component';
@@ -319,6 +320,9 @@ export const MENU_TREE: MenuNode[] = [
           { id: 'acreditaciones-pos', label: 'Acreditaciones POS', icon: 'credit_score', permiso: 'BANCOS_VER',
             keywords: ['acreditaciones', 'pos', 'tarjeta', 'liquidacion'],
             action: { component: ListAcreditacionesPosComponent, title: 'Acreditaciones POS', tabId: 'acreditaciones-pos-tab', data: {} } },
+          { id: 'cobros-pos', label: 'Cobros con POS', icon: 'contactless', permiso: 'BANCOS_VER',
+            keywords: ['cobros', 'pos', 'tarjeta', 'integrado', 'dinelco', 'bancard', 'sin respuesta', 'anular'],
+            action: { component: ListCobrosPosComponent, title: 'Cobros con POS', tabId: 'cobros-pos-tab', data: {} } },
         ],
       },
       {

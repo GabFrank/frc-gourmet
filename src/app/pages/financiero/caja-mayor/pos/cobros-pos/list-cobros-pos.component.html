@@ -1,0 +1,100 @@
+<div class="page-container">
+  <div class="page-header">
+    <h2>Cobros con POS</h2>
+    <span class="subtitulo">Cobros mandados a un POS integrado: sin respuesta, sin registrar, a revisar y anulaciones</span>
+  </div>
+
+  <div class="filtros-bar">
+    <mat-form-field appearance="outline" class="f-field">
+      <mat-label>Desde</mat-label>
+      <input matInput [matDatepicker]="pkDesde" [(ngModel)]="fDesde">
+      <mat-datepicker-toggle matSuffix [for]="pkDesde"></mat-datepicker-toggle>
+      <mat-datepicker #pkDesde></mat-datepicker>
+    </mat-form-field>
+    <mat-form-field appearance="outline" class="f-field">
+      <mat-label>Hasta</mat-label>
+      <input matInput [matDatepicker]="pkHasta" [(ngModel)]="fHasta">
+      <mat-datepicker-toggle matSuffix [for]="pkHasta"></mat-datepicker-toggle>
+      <mat-datepicker #pkHasta></mat-datepicker>
+    </mat-form-field>
+    <mat-form-field appearance="outline" class="f-field">
+      <mat-label>Máquina</mat-label>
+      <mat-select [(ngModel)]="fMaquinaId">
+        <mat-option [value]="null">Todas</mat-option>
+        <mat-option *ngFor="let m of maquinas" [value]="m.id">{{ m.nombre }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" class="f-field">
+      <mat-label>Estado</mat-label>
+      <mat-select [(ngModel)]="fEstado">
+        <mat-option [value]="null">Todos</mat-option>
+        <mat-option *ngFor="let e of estados" [value]="e">{{ etiquetaEstado[e] }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-checkbox [(ngModel)]="fSoloHuerfanos">Pendientes de resolver</mat-checkbox>
+    <mat-checkbox [(ngModel)]="fSoloRevisar">A revisar</mat-checkbox>
+    <div class="f-actions">
+      <button mat-flat-button color="primary" (click)="aplicarFiltros()"><mat-icon>search</mat-icon> Filtrar</button>
+      <button mat-stroked-button (click)="limpiarFiltros()"><mat-icon>clear</mat-icon> Limpiar</button>
+    </div>
+  </div>
+
+  <div *ngIf="loading" class="spinner-container"><mat-spinner diameter="40"></mat-spinner></div>
+
+  <mat-card *ngIf="!loading" class="tabla-card">
+    <div class="tabla-scroll">
+      <table mat-table [dataSource]="filas" class="full-width">
+        <ng-container matColumnDef="fecha">
+          <th mat-header-cell *matHeaderCellDef>Fecha</th>
+          <td mat-cell *matCellDef="let f">{{ f.createdAt | date:'dd/MM/yyyy HH:mm' }}</td>
+        </ng-container>
+        <ng-container matColumnDef="maquina">
+          <th mat-header-cell *matHeaderCellDef>Máquina</th>
+          <td mat-cell *matCellDef="let f">{{ f.maquinaNombre }}</td>
+        </ng-container>
+        <ng-container matColumnDef="operacion">
+          <th mat-header-cell *matHeaderCellDef>Operación</th>
+          <td mat-cell *matCellDef="let f">{{ f.operacionLabel }}</td>
+        </ng-container>
+        <ng-container matColumnDef="monto">
+          <th mat-header-cell *matHeaderCellDef class="num">Monto ₲</th>
+          <td mat-cell *matCellDef="let f" class="num">{{ f.monto | number:'1.0-2' }}</td>
+        </ng-container>
+        <ng-container matColumnDef="estado">
+          <th mat-header-cell *matHeaderCellDef>Estado</th>
+          <td mat-cell *matCellDef="let f">
+            <span class="chip" [ngClass]="f.estadoClase" [matTooltip]="f.mensaje || ''">{{ f.estadoLabel }}</span>
+            <mat-icon class="revisar" *ngIf="f.revisar" [matTooltip]="f.motivoRevision || 'A revisar'">flag</mat-icon>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="tarjeta">
+          <th mat-header-cell *matHeaderCellDef>Tarjeta</th>
+          <td mat-cell *matCellDef="let f">{{ f.tarjeta }} <span class="aut">{{ f.autorizacion }}</span></td>
+        </ng-container>
+        <ng-container matColumnDef="venta">
+          <th mat-header-cell *matHeaderCellDef>Venta</th>
+          <td mat-cell *matCellDef="let f">{{ f.ventaId || '—' }}</td>
+        </ng-container>
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef></th>
+          <td mat-cell *matCellDef="let f">
+            <button mat-icon-button [matMenuTriggerFor]="menu"><mat-icon>more_vert</mat-icon></button>
+            <mat-menu #menu="matMenu">
+              <button mat-menu-item (click)="verDetalle(f)"><mat-icon>visibility</mat-icon><span>Ver detalle</span></button>
+              <button mat-menu-item *ngIf="f.puedeConsultar" (click)="consultar(f)"><mat-icon>sync</mat-icon><span>Consultar resultado</span></button>
+              <button mat-menu-item *ngIf="f.puedeDescartar" (click)="descartar(f)"><mat-icon>block</mat-icon><span>Declarar sin cobro</span></button>
+              <button mat-menu-item *ngIf="f.puedeVincular" (click)="vincular(f)"><mat-icon>link</mat-icon><span>Registrar en una venta</span></button>
+              <button mat-menu-item *ngIf="f.puedeAnularApi" (click)="anular(f, false)"><mat-icon>undo</mat-icon><span>Anular en el POS</span></button>
+              <button mat-menu-item *ngIf="f.puedeAnulacionManual" (click)="anular(f, true)"><mat-icon>support_agent</mat-icon><span>Registrar anulación pedida</span></button>
+            </mat-menu>
+          </td>
+        </ng-container>
+        <tr mat-header-row *matHeaderRowDef="columnas; sticky: true"></tr>
+        <tr mat-row *matRowDef="let row; columns: columnas"></tr>
+      </table>
+      <div *ngIf="filas.length === 0" class="empty-state">No hay cobros con POS</div>
+    </div>
+    <mat-paginator [length]="total" [pageSize]="pageSize" [pageIndex]="pageIndex" [pageSizeOptions]="[25, 50, 100]"
+                   (page)="onPage($event)" showFirstLastButtons></mat-paginator>
+  </mat-card>
+</div>

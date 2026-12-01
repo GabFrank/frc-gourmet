@@ -131,6 +131,17 @@
           </div>
         </div>
 
+        <!-- POS integrado: cobros de esta venta que necesitan atención -->
+        <div class="pos-pendientes" *ngIf="posPendientes.length">
+          <div class="pos-pendiente" *ngFor="let p of posPendientes" [class.huerfano]="p.esHuerfano">
+            <mat-icon>{{ p.esHuerfano ? 'receipt_long' : 'help' }}</mat-icon>
+            <span class="texto">{{ p.texto }}</span>
+            <button mat-stroked-button type="button" (click)="atenderPosPendiente(p)" [disabled]="!puedeAgregarPagos">
+              {{ p.esHuerfano ? 'Registrar en esta venta' : 'Ver cobro' }}
+            </button>
+          </div>
+        </div>
+
         <!-- Pagos (líneas de pago) -->
         <div class="pagos-scroll" *ngIf="leftTab === 'pagos' || itemsCobro.length === 0">
         <table mat-table [dataSource]="detalleRows" class="detalles-table" *ngIf="detalleRows.length > 0">
@@ -244,7 +255,17 @@
 
         <!-- Selector de Maquina POS (visible solo si la formaPago tiene maquinas vinculadas) -->
         <div class="selection-group" *ngIf="muestraSelectorMaquinaPos">
-          <span class="selection-label">Maquina POS</span>
+          <span class="selection-label">
+            Maquina POS
+            <button mat-icon-button type="button" class="escanear-pos" (click)="toggleEscaneoPos()"
+                    matTooltip="Escanear la etiqueta del POS con el lector">
+              <mat-icon>qr_code_scanner</mat-icon>
+            </button>
+          </span>
+          <mat-form-field appearance="outline" class="escaneo-pos" *ngIf="escaneandoPos">
+            <mat-label>Escaneá la etiqueta del POS</mat-label>
+            <input matInput [(ngModel)]="codigoPosEscaneado" (keydown.enter)="onCodigoPosEscaneado(); $event.stopPropagation()">
+          </mat-form-field>
           <div class="selection-buttons fp-buttons">
             <button
               *ngFor="let mp of maquinasPosDisponibles"
@@ -254,6 +275,7 @@
               (click)="onMaquinaPosSelected(mp)"
             >
               <span class="btn-label">{{ mp.nombre }}</span>
+              <mat-icon class="pos-integrado-icon" *ngIf="mp.integracion" matTooltip="Cobra por sistema">wifi_tethering</mat-icon>
             </button>
           </div>
         </div>
@@ -340,8 +362,8 @@
           [disabled]="!puedeAgregarPagos || !selectedMoneda || !selectedFormaPago || valorInput <= 0 || addingLine
             || (currentLineType === 'PAGO' && requiereSeleccionMaquinaPos && !selectedMaquinaPosId)
             || (currentLineType === 'PAGO' && requiereSeleccionCuentaBancaria && !selectedCuentaBancariaId)"
-          [matTooltip]="tooltipAgregarPago || 'Agregar (Enter)'">
-          <mat-icon>check</mat-icon>
+          [matTooltip]="maquinaSelIntegrada && currentLineType === 'PAGO' ? 'Cobrar en ' + maquinaSelNombre + ' (Enter)' : (tooltipAgregarPago || 'Agregar (Enter)')">
+          <mat-icon>{{ maquinaSelIntegrada && currentLineType === 'PAGO' ? 'point_of_sale' : 'check' }}</mat-icon>
         </button>
       </div>
     </div>
