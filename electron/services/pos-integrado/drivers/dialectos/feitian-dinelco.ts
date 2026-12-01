@@ -11,7 +11,8 @@ import { esMensajeOcupado, marcaPorEmisor, medioPorEmisor } from './comun';
 const fn = (f: string) => Number(f); // facturaNro: int(15) en el manual; 13 dígitos entran en un number.
 
 const tarjeta = (ruta: string, cuerpo: RutaOperacionDialecto['cuerpo']): RutaOperacionDialecto =>
-  ({ metodo: 'POST', ruta, dosPasos: true, cuerpo, timeoutClave: 'timeoutTarjetaMs', timeoutPorDefectoMs: 75000, digitosMonto: 12 });
+  // paso1PuedeCobrar: el F20 aprueba al contestar el paso 1 (lab 2026-12-01, intentos #10, #13 y #14).
+  ({ metodo: 'POST', ruta, dosPasos: true, paso1PuedeCobrar: true, cuerpo, timeoutClave: 'timeoutTarjetaMs', timeoutPorDefectoMs: 75000, digitosMonto: 12 });
 const qr = (ruta: string, clave = 'timeoutQrMs', ms = 210000, extra?: (p: any) => any): RutaOperacionDialecto =>
   ({ metodo: 'POST', ruta, dosPasos: false, timeoutClave: clave, timeoutPorDefectoMs: ms, digitosMonto: 12,
     cuerpo: (s) => ({ facturaNro: fn(s.facturaNro), monto: s.monto, ...(extra ? extra(s.parametros || {}) : {}) }) });
@@ -73,15 +74,22 @@ export const DIALECTO_FEITIAN_DINELCO: DialectoRestDosPasos = {
     // Sólo se reenvía el paso 2 (la confirmación de un pedido que el POS ya leyó: si no existe, el
     // POS lo rechaza). Reenviar una operación de un paso (QR, billetera…) que el POS no registró
     // sería INICIAR UN COBRO NUEVO: eso no se hace hasta que Bepsa confirme cómo responde (duda 1).
-    if (!i.cuerpoPaso2) {
+    const rutaOp = DIALECTO_FEITIAN_DINELCO.rutas[i.operacion];
+    // Un intento interrumpido entre el paso 1 y el 2 tiene bin/nsu pero no el cuerpo guardado: se arma igual.
+    const cuerpo = i.cuerpoPaso2
+      ? h.parsear(i.cuerpoPaso2)
+      : (rutaOp?.dosPasos && i.bin && i.nsu ? DIALECTO_FEITIAN_DINELCO.paso2.cuerpo(i) : null);
+    if (!cuerpo) {
       return { tipo: 'NO_ENCONTRADO', mensaje: 'Esta operación no se puede consultar sin riesgo de cobrar de nuevo: verificá en la pantalla o el reporte del POS', intercambios: [] };
     }
-    const ruta = '/pos/descuento';
-    const cuerpo = h.parsear(i.cuerpoPaso2);
-    if (!cuerpo) return { tipo: 'NO_ENCONTRADO', mensaje: 'No hay un pedido enviado para reenviar', intercambios: [] };
-    const { http, intercambio, cuerpoEnviado } = await h.pedir(d, ctx, 'CONSULTA', 'POST', ruta, cuerpo, 75000);
+    const { http, intercambio, cuerpoEnviado } = await h.pedir(d, ctx, 'CONSULTA', 'POST', '/pos/descuento', cuerpo, 75000);
     const r = h.interpretarCobro(http, intercambio, i.monto, cuerpoEnviado);
     if (r.tipo === 'OCUPADO') return { ...r, tipo: 'SIN_RESPUESTA', mensaje: 'El POS sigue ocupado' };
+    // El F20 ya aprobó en el paso 1: un «rechazo» al reenviar el paso 2 (p. ej. «ya procesada») no
+    // prueba que no haya cobro. No cierra el intento.
+    if (r.tipo === 'RECHAZADO' && rutaOp?.paso1PuedeCobrar) {
+      return { ...r, tipo: 'SIN_RESPUESTA', mensaje: `El POS respondió «${r.mensaje}»: no confirma ni descarta el cobro. Mirá el reporte del POS` };
+    }
     return r;
   },
 };

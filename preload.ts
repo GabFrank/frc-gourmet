@@ -3304,8 +3304,11 @@ contextBridge.exposeInMainWorld('api', {
   posCobroConsultar: async (token: string, opts?: { confirmar?: boolean }): Promise<any> => {
     return await ipcRenderer.invoke('pos-cobro-consultar', token, opts);
   },
-  posCobroDescartar: async (args: { token: string; observacion: string; forzar?: boolean }): Promise<any> => {
+  posCobroDescartar: async (args: { token: string; observacion: string; forzar?: boolean; verificadoEnPos?: boolean }): Promise<any> => {
     return await ipcRenderer.invoke('pos-cobro-descartar', args);
+  },
+  posCobroRegistrarComprobante: async (args: { token: string; codigoAutorizacion: string; numeroReferencia: string; ultimos4: string; montoTicket: number; observacion: string; forzar?: boolean }): Promise<any> => {
+    return await ipcRenderer.invoke('pos-cobro-registrar-comprobante', args);
   },
   posCobrosPendientesVenta: async (ventaId: number): Promise<any> => {
     return await ipcRenderer.invoke('pos-cobros-pendientes-venta', ventaId);

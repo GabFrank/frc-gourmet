@@ -313,16 +313,19 @@ async function main() {
     const d = await iniciar(maq.id, v5.venta.id, 4000);
     await esperar(d.token);
     falla(await invokeHandler('pos-cobro-descartar', { token: d.token, observacion: 'no' }), 'POS_OBSERVACION_REQUERIDA', 'observación obligatoria');
+    // F20: el paso 1 puede haber cobrado, el eco no alcanza: hay que haberlo buscado en el reporte del POS.
+    falla(await invokeHandler('pos-cobro-descartar', { token: d.token, observacion: 'el cliente no pagó' }), 'POS_VERIFICAR_EN_POS', 'sin verificar en el reporte del POS no se descarta');
+    ok((await invokeHandler('pos-cobros-pendientes-venta', v5.venta.id)).intentos?.[0]?.verificarEnPos === true, 'la vista avisa a la UI que pide verificar en el POS');
     sim.proximos.eco.push('ocupado');
-    falla(await invokeHandler('pos-cobro-descartar', { token: d.token, observacion: 'el cliente no pagó' }), 'POS_NO_CONFIRMA_LIBRE', 'con el POS ocupado no se descarta sin forzar');
-    const des = await invokeHandler('pos-cobro-descartar', { token: d.token, observacion: 'el cliente no pagó' });
+    falla(await invokeHandler('pos-cobro-descartar', { token: d.token, observacion: 'el cliente no pagó', verificadoEnPos: true }), 'POS_NO_CONFIRMA_LIBRE', 'con el POS ocupado no se descarta sin forzar');
+    const des = await invokeHandler('pos-cobro-descartar', { token: d.token, observacion: 'el cliente no pagó', verificadoEnPos: true });
     ok(des?.ok && des.intento.estado === 'DESCARTADO' && (await intento(d.token)).lockMaquinaPosId == null, 'POS libre: descartado y lock liberado', des);
     ok((await intento(d.token)).resueltoPorId === supervisor.id && (await intento(d.token)).observacionResolucion === 'EL CLIENTE NO PAGÓ', 'queda quién y por qué');
     sim.proximos.paso2.push('colgar');
     const d2 = await iniciar(maq.id, v5.venta.id, 4100);
     await esperar(d2.token);
     sim.proximos.eco.push('colgar');
-    const forz = await invokeHandler('pos-cobro-descartar', { token: d2.token, observacion: 'verificado en el aparato', forzar: true });
+    const forz = await invokeHandler('pos-cobro-descartar', { token: d2.token, observacion: 'verificado en el aparato', forzar: true, verificadoEnPos: true });
     ok(forz?.ok && forz.intento.estado === 'DESCARTADO', 'forzar descarta aunque el POS no responda');
 
     console.log('Aprobado tardío después de descartar');
@@ -337,13 +340,57 @@ async function main() {
     const tarde = await intento(t.token);
     ok(tarde.estado === 'APROBADO' && tarde.revisar && /DESPUÉS DE DECLARARLO/.test(tarde.motivoRevision ?? '') && tarde.pagoDetalleId == null, 'el aprobado tardío no se pierde: huérfano a revisar', tarde);
 
+    // ════════════════ registrar con el comprobante ════════════════
+    console.log('Registrar con el comprobante (el POS cobró y no lo confirmó)');
+    const vK = await nuevaVenta();
+    sim.proximos.paso2.push('sinRed');
+    const k = await iniciar(maq.id, vK.venta.id, 25000);
+    ok((await esperar(k.token)).estado === 'SIN_RESPUESTA', 'F20: 500 en el paso 2 → SIN_RESPUESTA');
+    const comp = (extra: Record<string, any> = {}) => ({ token: k.token, codigoAutorizacion: '689792', numeroReferencia: '385000463019', ultimos4: '1931', montoTicket: 25000, observacion: 'ticket impreso aprobado', ...extra });
+    falla(await como(cajero, () => invokeHandler('pos-cobro-registrar-comprobante', comp())), 'FORBIDDEN', 'el cajero no registra con el comprobante');
+    falla(await invokeHandler('pos-cobro-registrar-comprobante', comp({ montoTicket: 24000 })), 'POS_COMPROBANTE_MONTO', 'el monto del ticket tiene que ser el del cobro');
+    falla(await invokeHandler('pos-cobro-registrar-comprobante', comp({ ultimos4: '' })), 'POS_COMPROBANTE_INVALIDO', 'últimos 4 obligatorios');
+    falla(await invokeHandler('pos-cobro-registrar-comprobante', comp({ codigoAutorizacion: '12' })), 'POS_COMPROBANTE_INVALIDO', 'autorización inválida');
+    falla(await invokeHandler('pos-cobro-registrar-comprobante', comp({ observacion: 'x' })), 'POS_OBSERVACION_REQUERIDA', 'motivo obligatorio');
+    const regK = await invokeHandler('pos-cobro-registrar-comprobante', comp({ codigoAutorizacion: ' 689792 ', numeroReferencia: '385000463019' }));
+    const iK = await intento(k.token);
+    ok(regK?.ok && iK.estado === 'APROBADO' && iK.pagoDetalleId == null && iK.lockMaquinaPosId == null, 'queda aprobado sin línea y libera el POS', iK);
+    ok(iK.revisar && /DESDE EL COMPROBANTE/.test(iK.motivoRevision ?? '') && iK.resolucion === 'COMPROBANTE' && iK.resueltoPorId === supervisor.id
+      && iK.codigoAutorizacion === '689792' && iK.panEnmascarado === '****1931' && iK.montoAprobado === 25000, 'a revisar, con quién lo cargó y los datos del ticket', iK);
+    falla(await invokeHandler('pos-cobro-registrar-comprobante', comp()), 'POS_ESTADO_INVALIDO', 'un aprobado no se vuelve a registrar');
+    falla(await invokeHandler('pos-cobro-anular', { token: k.token, observacion: 'prueba de anulación' }), 'POS_SIN_ANULACION', 'cargado desde el comprobante: no se anula por API');
+    const lineaK = await invokeHandler('createPagoDetalle', { posIntentoId: iK.id, pago: { id: vK.pago.id }, formaPago: { id: tarjeta.id } });
+    ok(!!lineaK?.id && (await lineasDe(iK.id)) === 1, 'después se registra en la venta como cualquier aprobado');
+
+    // Mismo ticket en otro cobro (el F20 imprimió la boleta de la venta anterior): se frena salvo forzar.
+    const vK2 = await nuevaVenta();
+    sim.proximos.paso2.push('sinRed');
+    const k2 = await iniciar(maq.id, vK2.venta.id, 25000);
+    await esperar(k2.token);
+    falla(await invokeHandler('pos-cobro-registrar-comprobante', comp({ token: k2.token, numeroReferencia: '0385000463019 ', codigoAutorizacion: '111111' })), 'POS_REFERENCIA_USADA', 'boleta ya usada (con ceros y espacios) → se frena');
+    falla(await invokeHandler('pos-cobro-registrar-comprobante', comp({ token: k2.token, numeroReferencia: '999', codigoAutorizacion: '689792' })), 'POS_REFERENCIA_USADA', 'autorización ya usada → se frena');
+    const forzK2 = await invokeHandler('pos-cobro-registrar-comprobante', comp({ token: k2.token, forzar: true }));
+    const iK2 = await intento(k2.token);
+    ok(forzK2?.ok && iK2.estado === 'APROBADO' && /YA ESTÁN EN OTRO COBRO/.test(iK2.motivoRevision ?? ''), 'forzando se registra, con el motivo a revisar', iK2.motivoRevision);
+
+    // Venta que ya tiene otro aprobado + corrige un «sin cobro» declarado por error (DESCARTADO).
+    sim.proximos.paso2.push('sinRed');
+    const k3 = await iniciar(maq.id, vK.venta.id, 30000);
+    await esperar(k3.token);
+    await invokeHandler('pos-cobro-descartar', { token: k3.token, observacion: 'declarado por error', forzar: true, verificadoEnPos: true });
+    ok((await intento(k3.token)).estado === 'DESCARTADO', 'declarado sin cobro');
+    const c3 = { token: k3.token, codigoAutorizacion: '777001', numeroReferencia: '700001', ultimos4: '1931', montoTicket: 30000, observacion: 'el POS lo muestra aprobado' };
+    falla(await invokeHandler('pos-cobro-registrar-comprobante', c3), 'POS_VENTA_YA_COBRADA', 'la venta ya tiene otro aprobado → se frena');
+    const reg3 = await invokeHandler('pos-cobro-registrar-comprobante', { ...c3, forzar: true });
+    ok(reg3?.ok && (await intento(k3.token)).estado === 'APROBADO', 'un DESCARTADO por error se corrige con el comprobante (forzando por la venta)');
+
     // ════════════════ recuperación ════════════════
     console.log('Recuperación al arranque');
     const viejo = new Date(Date.now() - 60 * 60 * 1000);
-    const fila = async (estado: string, operacion = 'TARJETA_CONTADO', antiguo = true) => {
+    const fila = async (estado: string, operacion = 'TARJETA_CONTADO', antiguo = true, integracion = 'FEITIAN_DINELCO_V1') => {
       const r = await R(PosIntentoCobro).insert({
-        token: `rec-${estado}-${operacion}-${antiguo}`.slice(0, 36), facturaNro: String(9000000000000 + Math.floor(Math.random() * 1e9)),
-        maquinaPosId: 9000 + Math.floor(Math.random() * 1000), lockMaquinaPosId: null, integracion: 'FEITIAN_DINELCO_V1', operacion, estado, monto: 1000, revisar: false,
+        token: `${integracion.slice(0, 2)}-${estado}-${operacion}-${antiguo}`.slice(0, 36), facturaNro: String(9000000000000 + Math.floor(Math.random() * 1e9)),
+        maquinaPosId: 9000 + Math.floor(Math.random() * 1000), lockMaquinaPosId: null, integracion, operacion, estado, monto: 1000, revisar: false,
       } as any);
       const id = r.identifiers[0].id;
       if (antiguo) await ds.query(`UPDATE "pos_intentos_cobro" SET "updated_at" = ${pgDb ? '$1' : '?'} WHERE "id" = ${pgDb ? '$2' : '?'}`, [pgDb ? viejo : viejo.toISOString().replace('T', ' ').slice(0, 19), id]);
@@ -352,12 +399,14 @@ async function main() {
     const ids2 = {
       p2: await fila('ENVIADO_PASO2'), p1: await fila('ENVIADO_PASO1'), qr: await fila('ENVIADO_PASO1', 'QR'),
       esp: await fila('ESPERANDO_PASO2'), cre: await fila('CREADO'), reciente: await fila('ENVIADO_PASO2', 'TARJETA_CONTADO', false),
+      bp1: await fila('ENVIADO_PASO1', 'TARJETA_CONTADO', true, 'BANCARD_CAJAPOS_A2_V1'), besp: await fila('ESPERANDO_PASO2', 'TARJETA_CONTADO', true, 'BANCARD_CAJAPOS_A2_V1'),
     };
     const n = await recuperarAlArranque(ds);
     const est2 = async (id: number) => ((await R(PosIntentoCobro).findOne({ where: { id } })) as any).estado;
-    ok(n === 5, 'recupera los cinco viejos', n);
+    ok(n === 7, 'recupera los siete viejos', n);
     ok(await est2(ids2.p2) === 'SIN_RESPUESTA', 'paso 2 enviado → SIN_RESPUESTA');
-    ok(await est2(ids2.p1) === 'SIN_COBRO' && await est2(ids2.esp) === 'SIN_COBRO', 'paso 1 de tarjeta o esperando el 2 → SIN_COBRO (no autorizó)');
+    ok(await est2(ids2.p1) === 'SIN_RESPUESTA' && await est2(ids2.esp) === 'SIN_RESPUESTA', 'F20: paso 1 de tarjeta o esperando el 2 → SIN_RESPUESTA (el paso 1 pudo cobrar)');
+    ok(await est2(ids2.bp1) === 'SIN_COBRO' && await est2(ids2.besp) === 'SIN_COBRO', 'POS que autoriza en el paso 2 (Bancard): paso 1 o esperando el 2 → SIN_COBRO');
     ok(await est2(ids2.qr) === 'SIN_RESPUESTA', 'QR enviado (un paso) → SIN_RESPUESTA');
     ok(await est2(ids2.cre) === 'ERROR', 'creado sin enviar → ERROR');
     ok(await est2(ids2.reciente) === 'ENVIADO_PASO2', 'uno reciente puede estar vivo en otro nodo: no se toca');
@@ -415,7 +464,7 @@ async function main() {
     const cE = await invokeHandler('pos-cobro-consultar', rE.token);
     const refD = (await intento(rD.token)).numeroReferencia;
     ok(cE?.ok && cE.candidato && !cE.candidato.includes(`REF ${refD}`), 'la consulta no ofrece una boleta que ya es de otro cobro', { cE, refD });
-    await invokeHandler('pos-cobro-descartar', { token: rE.token, observacion: 'prueba de consulta', forzar: true });
+    await invokeHandler('pos-cobro-descartar', { token: rE.token, observacion: 'prueba de consulta', forzar: true, verificadoEnPos: true });
 
     console.log('Vincular un huérfano a otra venta');
     const v7 = await nuevaVenta();
@@ -430,7 +479,7 @@ async function main() {
       ['pos-cobro-estado', [r1.token]], ['pos-cobro-cancelar', [r1.token]], ['pos-cobro-consultar', [r1.token]],
       ['pos-cobros-pendientes-venta', [v1.venta.id]], ['pos-cobros-pendientes-caja', [caja.id]], ['pos-cobro-detalle', [r1.token]],
       ['pos-probar-conexion', [{ maquinaPosId: maq.id }]], ['pos-cobro-iniciar', [{ maquinaPosId: maq.id, ventaId: v1.venta.id, monto: 1, operacion: 'TARJETA_CONTADO' }]],
-      ['pos-cobro-vincular', [{ token: r1.token, pagoId: v1.pago.id, formaPagoId: tarjeta.id }]], ['pos-cobro-descartar', [{ token: r1.token, observacion: 'xxxxxx' }]],
+      ['pos-cobro-vincular', [{ token: r1.token, pagoId: v1.pago.id, formaPagoId: tarjeta.id }]], ['pos-cobro-descartar', [{ token: r1.token, observacion: 'xxxxxx' }]], ['pos-cobro-registrar-comprobante', [{ token: r1.token, codigoAutorizacion: '123456', numeroReferencia: '1', ultimos4: '1234', montoTicket: 1, observacion: 'xxxxxx' }]],
       ['pos-cobro-anular', [{ token: r1.token, observacion: 'xxxxxx' }]], ['pos-cobros-list', [{}]], ['pos-drivers-list', []], ['get-maquina-pos-por-codigo', ['POS0001']],
     ];
     for (const [canal, args] of sinPermiso) falla(await como(nadie, () => invokeHandler(canal, ...args)), 'FORBIDDEN', `${canal} exige permiso`);
@@ -442,7 +491,7 @@ async function main() {
     console.log('Estados inválidos');
     falla(await invokeHandler('pos-cobro-consultar', r1.token), 'POS_ESTADO_INVALIDO', 'no se consulta un aprobado');
     const vR = await nuevaVenta();
-    sim.proximos.paso2.push('rechazar');
+    sim.proximos.paso1.push('rechazar400'); // rechazo explícito antes de leer la tarjeta
     const rR = await iniciar(maq.id, vR.venta.id, 1234);
     const iR = await esperar(rR.token);
     ok(iR.estado === 'RECHAZADO' && iR.lockMaquinaPosId == null, 'rechazado libera el POS');
@@ -503,7 +552,7 @@ async function main() {
     const iX = await esperar((await iniciar(maq2.id === maq.id ? maq.id : maqSinManual.id, vX.venta.id, 1000)).token);
     setCobroPosDeps({ ctx: { ...ctxDriverReal, dormir: (ms: number) => new Promise<void>((r) => setTimeout(r, Math.min(ms, 30))) } });
     ok(iX.estado === 'SIN_RESPUESTA', 'una excepción en medio del cobro: SIN_RESPUESTA (conservador), no queda «en curso»', iX.estado);
-    await invokeHandler('pos-cobro-descartar', { token: iX.token, observacion: 'falla interna de prueba', forzar: true });
+    await invokeHandler('pos-cobro-descartar', { token: iX.token, observacion: 'falla interna de prueba', forzar: true, verificadoEnPos: true });
     const vY = await nuevaVenta();
     sim.demoraMs = 600;
     const rY = await iniciar(maq.id, vY.venta.id, 1000);
@@ -523,7 +572,7 @@ async function main() {
     await esperar(rAmb.token);
     const cAmb = await invokeHandler('pos-cobro-consultar', rAmb.token);
     ok(cAmb?.ok && cAmb.intento.estado === 'SIN_RESPUESTA' && !cAmb.candidato && /ventas aprobadas por ese monto/i.test(cAmb.intento.mensaje ?? ''), 'varias coincidencias: no elige ninguna', cAmb?.intento?.mensaje);
-    await invokeHandler('pos-cobro-descartar', { token: rAmb.token, observacion: 'prueba ambigua', forzar: true });
+    await invokeHandler('pos-cobro-descartar', { token: rAmb.token, observacion: 'prueba ambigua', forzar: true, verificadoEnPos: true });
 
     console.log('Lo que sale por canales abiertos');
     const formas: any[] = await como(nadie, () => invokeHandler('getFormasPago'));

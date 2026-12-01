@@ -17,6 +17,12 @@ export interface RutaOperacionDialecto {
   ruta: string;
   /** true = paso 1 devuelve `{bin, nsu}` y hace falta el paso 2 para autorizar. */
   dosPasos: boolean;
+  /**
+   * true = el aparato puede autorizar ya en el paso 1 (el F20 de Dinelco aprueba en el mismo segundo en
+   * que contesta el paso 1; el paso 2 sólo entrega el resultado, lab 2026-12-01). Entonces nada después de
+   * mandar el paso 1 se da por «no cobró» sin que el POS lo diga explícitamente.
+   */
+  paso1PuedeCobrar?: boolean;
   cuerpo: (s: SolicitudPos) => Record<string, any>;
   /** Clave de `config` con el timeout de respuesta (ms) y su valor por defecto. */
   timeoutClave: string;
@@ -210,6 +216,10 @@ export function crearDriverRestDosPasos(dia: DialectoRestDosPasos): DriverPos {
       return !!dia.rutas[op]?.dosPasos;
     },
 
+    paso1PuedeCobrar(op) {
+      return !!dia.rutas[op]?.paso1PuedeCobrar;
+    },
+
     topeMonto(op) {
       const r = dia.rutas[op];
       return r ? Math.pow(10, r.digitosMonto) - 1 : 0;
@@ -237,15 +247,22 @@ export function crearDriverRestDosPasos(dia: DialectoRestDosPasos): DriverPos {
       const { http, intercambio, cuerpoEnviado } = await pedir(d, ctx, 'PASO1', r.metodo, r.ruta, r.cuerpo(s), timeout(d, r));
       if (!r.dosPasos) return interpretarCobro(http, intercambio, s.monto, cuerpoEnviado);
 
-      // Paso 1 de un dos-pasos: el POS sólo LEE la tarjeta; la autorización es en el paso 2.
-      // Por eso un paso 1 perdido no es un cobro posible (SIN_COBRO), no un SIN_RESPUESTA.
+      // Paso 1 de un dos-pasos. Si el POS sólo LEE la tarjeta (autoriza en el paso 2), un paso 1 perdido
+      // no es un cobro posible (SIN_COBRO). Si puede autorizar ya acá (`paso1PuedeCobrar`), todo lo que no
+      // sea un rechazo explícito queda SIN_RESPUESTA: lo resuelve alguien mirando el aparato.
       const base = { intercambios: [intercambio], cuerpoEnviado: cuerpoEnviado ?? undefined };
+      const dudoso = (mensaje: string): ResultadoPos => ({ ...base, tipo: 'SIN_RESPUESTA', mensaje });
       if (http.fase === 'conexion') return { ...base, tipo: 'ERROR_ANTES_DE_ENVIAR', mensaje: 'No se pudo conectar con el POS' };
       if (http.fase === 'enviado') {
+        if (r.paso1PuedeCobrar) return dudoso('El POS no devolvió el resultado: puede haber cobrado. Mirá el POS');
         return { ...base, tipo: 'SIN_COBRO', mensaje: 'El POS no devolvió la lectura de la tarjeta. No se cobró: si quedó esperando, cancelá en el POS' };
       }
       const json = parsear(http.cuerpo);
       const status = http.status ?? 0;
+      // ≥ 500: el F20 contesta «RECHAZADA, VUELVA A INTENTAR» con 500 también después de aprobar.
+      if (r.paso1PuedeCobrar && status >= 500) {
+        return dudoso(`${mensajeError(json) || `El POS respondió ${status}`}: puede haber cobrado. Mirá el POS`);
+      }
       if (status >= 400) {
         const m = mensajeError(json) || `El POS respondió ${status}`;
         if (dia.esOcupado(m)) return { ...base, tipo: 'OCUPADO', mensaje: 'El POS está ocupado con otra transacción' };
@@ -255,6 +272,7 @@ export function crearDriverRestDosPasos(dia: DialectoRestDosPasos): DriverPos {
       const nsu = aTexto(leer(json, nombres.nsu ?? ['nsu']));
       if (bin && nsu) return { ...base, tipo: 'REQUIERE_PASO2', bin, nsu };
       const display = aTexto(leer(json, nombres.mensajeDisplay));
+      if (r.paso1PuedeCobrar) return dudoso(`El POS respondió sin la lectura de la tarjeta${display ? ` («${display.toUpperCase()}»)` : ''}: puede haber cobrado. Mirá el POS`);
       return { ...base, tipo: 'SIN_COBRO', mensaje: display?.toUpperCase() || 'El POS no devolvió la lectura de la tarjeta. No se cobró' };
     },
 
@@ -276,6 +294,10 @@ export function crearDriverRestDosPasos(dia: DialectoRestDosPasos): DriverPos {
         if (r.tipo === 'OCUPADO') {
           // Agotado el reintento, no sabemos si quedó procesando el nuestro: conservador.
           return { ...r, tipo: 'SIN_RESPUESTA', mensaje: 'El POS siguió ocupado: verificá en el aparato si cobró', intercambios };
+        }
+        // Si el paso 1 ya pudo cobrar, un «rechazo» en el paso 2 no prueba que no haya cobro.
+        if (r.tipo === 'RECHAZADO' && ruta?.paso1PuedeCobrar) {
+          return { ...r, tipo: 'SIN_RESPUESTA', mensaje: `El POS dijo «${r.mensaje}» después de leer la tarjeta: puede haber cobrado. Mirá el POS`, intercambios };
         }
         return { ...r, intercambios };
       }

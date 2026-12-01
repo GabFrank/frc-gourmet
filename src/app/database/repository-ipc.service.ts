@@ -785,7 +785,8 @@ interface ElectronAPI {
   posCobroEstado: (token: string) => Promise<any>;
   posCobroCancelar: (token: string) => Promise<any>;
   posCobroConsultar: (token: string, opts?: { confirmar?: boolean }) => Promise<any>;
-  posCobroDescartar: (args: { token: string; observacion: string; forzar?: boolean }) => Promise<any>;
+  posCobroDescartar: (args: { token: string; observacion: string; forzar?: boolean; verificadoEnPos?: boolean }) => Promise<any>;
+  posCobroRegistrarComprobante: (args: { token: string; codigoAutorizacion: string; numeroReferencia: string; ultimos4: string; montoTicket: number; observacion: string; forzar?: boolean }) => Promise<any>;
   posCobrosPendientesVenta: (ventaId: number) => Promise<any>;
   posCobrosPendientesCaja: (cajaId: number) => Promise<any>;
   posCobroVincular: (args: { token: string; pagoId: number; formaPagoId: number; otraVenta?: boolean }) => Promise<any>;
@@ -3515,8 +3516,12 @@ export class RepositoryIpcService extends RepositoryService {
   posCobroConsultar(token: string, opts?: { confirmar?: boolean }): Observable<any> {
     return from(this.api.posCobroConsultar(token, opts));
   }
-  posCobroDescartar(args: { token: string; observacion: string; forzar?: boolean }): Observable<any> {
+  posCobroDescartar(args: { token: string; observacion: string; forzar?: boolean; verificadoEnPos?: boolean }): Observable<any> {
     return from(this.api.posCobroDescartar(args));
+  }
+
+  posCobroRegistrarComprobante(args: { token: string; codigoAutorizacion: string; numeroReferencia: string; ultimos4: string; montoTicket: number; observacion: string; forzar?: boolean }): Observable<any> {
+    return from(this.api.posCobroRegistrarComprobante(args));
   }
   posCobrosPendientesVenta(ventaId: number): Observable<any> {
     return from(this.api.posCobrosPendientesVenta(ventaId));

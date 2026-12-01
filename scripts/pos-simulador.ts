@@ -18,7 +18,7 @@ export type Dialecto = 'feitian' | 'bancard';
 export type Comportamiento =
   | 'aprobar' | 'rechazar' | 'rechazar200' | 'ocupado' | 'colgar' | 'cortar' | 'jsonRoto'
   | 'sinCampos' | 'sinNada' | 'montoDistinto' | 'cuotaMayuscula' | 'error500' | 'noEncontrado'
-  | 'noAprobada' | 'noAprobadaConCodigo' | 'procesandoConCodigo' | 'procesandoSinCodigo' | 'sinRed';
+  | 'noAprobada' | 'noAprobadaConCodigo' | 'procesandoConCodigo' | 'procesandoSinCodigo' | 'sinRed' | 'rechazar400';
 
 export interface LlamadaSim { metodo: string; ruta: string; cuerpo: any; t: number }
 
@@ -115,6 +115,7 @@ export function crearSimuladorPos(opts: { dialecto: Dialecto; puerto?: number; m
         const c = tomar(sim.proximos.paso1);
         if (comun(c)) return;
         // El F20 real: tarjeta no pasada a tiempo, sin papel o sin red → 500 con este mensaje (lab 2026-12-01).
+        if (c === 'rechazar400') return error400('TARJETA NO LEIDA');
         if (c === 'rechazar') return sim.dialecto === 'feitian'
           ? enviar(500, { statusCode: 500, error: 'error', message: 'RECHAZADA, VUELVA A INTENTAR' })
           : error400('TARJETA NO LEIDA');

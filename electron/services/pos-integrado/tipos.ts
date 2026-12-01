@@ -174,6 +174,12 @@ export interface DriverPos {
   topeMonto(op: OperacionPos): number;
   /** true = la operación se autoriza en un segundo paso (perder el primero no es un cobro). */
   esDosPasos?(op: OperacionPos): boolean;
+  /**
+   * true = en una operación de dos pasos el aparato puede haber cobrado ya en el primero. Entonces un
+   * paso 1 perdido o un intento interrumpido antes del paso 2 es SIN_RESPUESTA, no SIN_COBRO.
+   * Sin implementar = false (el primer paso sólo lee la tarjeta).
+   */
+  paso1PuedeCobrar?(op: OperacionPos): boolean;
   /** Cuántos dígitos usa el `facturaNro` de este POS. */
   facturaNroDigitos: number;
   /** Mensajes que el driver quiere que la UI muestre (p. ej. "sin verificar con el aparato"). */

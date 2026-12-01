@@ -829,7 +829,8 @@ export abstract class RepositoryService {
   abstract posCobroEstado(token: string): Observable<any>;
   abstract posCobroCancelar(token: string): Observable<any>;
   abstract posCobroConsultar(token: string, opts?: { confirmar?: boolean }): Observable<any>;
-  abstract posCobroDescartar(args: { token: string; observacion: string; forzar?: boolean }): Observable<any>;
+  abstract posCobroDescartar(args: { token: string; observacion: string; forzar?: boolean; verificadoEnPos?: boolean }): Observable<any>;
+  abstract posCobroRegistrarComprobante(args: { token: string; codigoAutorizacion: string; numeroReferencia: string; ultimos4: string; montoTicket: number; observacion: string; forzar?: boolean }): Observable<any>;
   abstract posCobrosPendientesVenta(ventaId: number): Observable<any>;
   abstract posCobrosPendientesCaja(cajaId: number): Observable<any>;
   abstract posCobroVincular(args: { token: string; pagoId: number; formaPagoId: number; otraVenta?: boolean }): Observable<any>;

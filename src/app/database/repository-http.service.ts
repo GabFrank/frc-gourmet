@@ -1797,9 +1797,13 @@ export class RepositoryHttpService extends RepositoryService {
   posCobroConsultar(token: string, opts?: { confirmar?: boolean }): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.posCobroConsultar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
-  posCobroDescartar(args: { token: string; observacion: string; forzar?: boolean }): Observable<any> {
+  posCobroDescartar(args: { token: string; observacion: string; forzar?: boolean; verificadoEnPos?: boolean }): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.posCobroDescartar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
+  posCobroRegistrarComprobante(args: { token: string; codigoAutorizacion: string; numeroReferencia: string; ultimos4: string; montoTicket: number; observacion: string; forzar?: boolean }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.posCobroRegistrarComprobante() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+
   posCobrosPendientesVenta(ventaId: number): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.posCobrosPendientesVenta() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }

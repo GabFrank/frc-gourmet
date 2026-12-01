@@ -18,7 +18,7 @@ import { assertCajaAbiertaSiVino, cajaDeVenta } from '../utils/caja-abierta.util
 import { listarDrivers } from '../services/pos-integrado/drivers';
 import { normalizarMaquinaPosInput } from '../services/pos-integrado/maquina-pos-input';
 import {
-  anularCobro, cancelarCobro, consultarCobro, crearLineaDeIntento, descartarCobro, ErrorCobroPos,
+  anularCobro, cancelarCobro, consultarCobro, crearLineaDeIntento, descartarCobro, registrarConComprobante, ComprobanteInput, ErrorCobroPos,
   iniciarCobro, intentoPorToken, pendientesDe, probarConexion, repararVinculo, vistaPublica,
 } from '../services/pos-integrado/cobro-pos.service';
 
@@ -124,10 +124,19 @@ export function registerPosIntegradoHandlers(dataSource: DataSource, getCurrentU
     } catch (e) { return fallo(e); }
   });
 
-  ipcMain.handle('pos-cobro-descartar', async (_e, args: { token: string; observacion: string; forzar?: boolean }) => {
+  ipcMain.handle('pos-cobro-descartar', async (_e, args: { token: string; observacion: string; forzar?: boolean; verificadoEnPos?: boolean }) => {
     try {
       await ensurePermission(dataSource, getCurrentUser, 'POS_RESOLVER_COBROS');
-      return { ok: true, intento: vistaPublica(await descartarCobro(dataSource, args?.token, uid(), args?.observacion, !!args?.forzar)) };
+      return { ok: true, intento: vistaPublica(await descartarCobro(dataSource, args?.token, uid(), args?.observacion, !!args?.forzar, !!args?.verificadoEnPos)) };
+    } catch (e) { return fallo(e); }
+  });
+
+  /** El POS cobró pero no lo confirmó: un supervisor lo registra con los datos del ticket impreso. */
+  ipcMain.handle('pos-cobro-registrar-comprobante', async (_e, args: { token: string } & ComprobanteInput) => {
+    try {
+      await ensurePermission(dataSource, getCurrentUser, 'POS_RESOLVER_COBROS');
+      const { token, ...datos } = args ?? ({} as any);
+      return { ok: true, intento: vistaPublica(await registrarConComprobante(dataSource, token, uid(), datos)) };
     } catch (e) { return fallo(e); }
   });
 

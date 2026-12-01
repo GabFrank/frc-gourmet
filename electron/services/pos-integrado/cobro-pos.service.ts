@@ -418,11 +418,17 @@ export async function consultarCobro(ds: DataSource, token: string, confirmar = 
   return { intento: await repoI(ds).findOneOrFail({ where: { id: i.id } }), candidato };
 }
 
-export async function descartarCobro(ds: DataSource, token: string, usuarioId: number | null, observacion: string, forzar: boolean): Promise<PosIntentoCobro> {
+export async function descartarCobro(ds: DataSource, token: string, usuarioId: number | null, observacion: string, forzar: boolean, verificadoEnPos = false): Promise<PosIntentoCobro> {
   const obs = String(observacion ?? '').trim();
   if (obs.length < 5) throw new ErrorCobroPos('POS_OBSERVACION_REQUERIDA', 'Explicá por qué no hubo cobro');
   const i = await intentoPorToken(ds, token);
   if (i.estado !== PosIntentoEstado.SIN_RESPUESTA) throw new ErrorCobroPos('POS_ESTADO_INVALIDO', 'Sólo se declara sin cobro un cobro sin respuesta');
+  // Si el aparato puede haber cobrado ya en el paso 1, que conteste el eco no prueba nada: la venta
+  // pudo quedar aprobada en el POS. Hace falta haberla buscado en su reporte.
+  const drv = driverPorId(i.integracion);
+  if ((drv ? !!drv.paso1PuedeCobrar?.(i.operacion) : true) && !verificadoEnPos) {
+    throw new ErrorCobroPos('POS_VERIFICAR_EN_POS', 'Buscá la venta en el reporte del POS (Consultar transacción) antes de declararla sin cobro');
+  }
   if (!forzar) {
     // Liberar el lock con el aparato todavía procesando dejaría colar un segundo cobro.
     const m = await ds.getRepository(MaquinaPos).findOne({ where: { id: i.maquinaPosId } });
@@ -479,10 +485,12 @@ export async function recuperarAlArranque(ds: DataSource, edadMinimaMs = EDAD_MI
     if (Number.isFinite(movido) && ahora.getTime() - movido < edadMinimaMs) continue;
     const driver = driverPorId(i.integracion);
     const dosPasos = driver?.esDosPasos?.(i.operacion) ?? true;
+    // Sin driver no se sabe: conservador (puede haber cobrado en el paso 1).
+    const paso1Cobra = driver ? !!driver.paso1PuedeCobrar?.(i.operacion) : true;
     let cambios: Partial<PosIntentoCobro>;
     if (i.estado === PosIntentoEstado.CREADO) {
       cambios = { estado: PosIntentoEstado.ERROR, lockMaquinaPosId: null, finalizadoEn: ahora, mensaje: 'INTERRUMPIDO ANTES DE LLAMAR AL POS' };
-    } else if (i.estado === PosIntentoEstado.ENVIADO_PASO2 || (i.estado === PosIntentoEstado.ENVIADO_PASO1 && !dosPasos)) {
+    } else if (i.estado === PosIntentoEstado.ENVIADO_PASO2 || !dosPasos || paso1Cobra) {
       cambios = { estado: PosIntentoEstado.SIN_RESPUESTA, mensaje: 'LA APLICACIÓN SE CERRÓ ESPERANDO AL POS: CONSULTÁ EL RESULTADO' };
     } else {
       // Paso 1 de un dos-pasos o esperando el paso 2: el POS no autorizó (eso pasa en el paso 2).
@@ -647,6 +655,94 @@ export async function pendientesDe(ds: DataSource, filtro: { ventaId?: number; c
   return out.filter((x) => x.estado !== PosIntentoEstado.APROBADO || !x.pagoDetalleId);
 }
 
+// ------------------------------------------------------------------ registrar con el comprobante
+
+export const RESOLUCION_COMPROBANTE = 'COMPROBANTE';
+
+export interface ComprobanteInput {
+  codigoAutorizacion: string;
+  numeroReferencia: string;
+  /** Últimos 4 dígitos de la tarjeta impresos en el ticket. */
+  ultimos4: string;
+  /** Monto impreso en el ticket: tiene que ser el del cobro. */
+  montoTicket: number;
+  observacion: string;
+  /** Registrar igual aunque la referencia ya esté en otro cobro o la venta ya tenga otro aprobado. */
+  forzar?: boolean;
+}
+
+/** Estados desde los que un supervisor puede decir «el POS cobró, acá está el ticket». */
+const ORIGEN_COMPROBANTE = [PosIntentoEstado.SIN_RESPUESTA, PosIntentoEstado.DESCARTADO, PosIntentoEstado.SIN_COBRO, PosIntentoEstado.RECHAZADO];
+
+async function referenciaEnOtroCobro(ds: DataSource, i: PosIntentoCobro, ref: string, aut: string): Promise<PosIntentoCobro | null> {
+  const otros = await repoI(ds).find({
+    where: { maquinaPosId: i.maquinaPosId, estado: In([PosIntentoEstado.APROBADO, PosIntentoEstado.ANULADO, PosIntentoEstado.ANULACION_SOLICITADA]) },
+  });
+  return otros.find((o) => o.id !== i.id && (norm(o.numeroReferencia) === norm(ref) || (!!aut && norm(o.codigoAutorizacion) === norm(aut)))) ?? null;
+}
+
+/**
+ * El POS cobró pero no lo confirmó al sistema (p. ej. el F20 contestó 500 al paso 2): un supervisor lo
+ * registra con los datos del ticket impreso. Queda APROBADO sin línea y A REVISAR; la venta lo registra
+ * como cualquier aprobado.
+ */
+export async function registrarConComprobante(ds: DataSource, token: string, usuarioId: number | null, input: ComprobanteInput): Promise<PosIntentoCobro> {
+  const aut = String(input?.codigoAutorizacion ?? '').trim().toUpperCase();
+  const ref = String(input?.numeroReferencia ?? '').trim().toUpperCase();
+  const u4 = String(input?.ultimos4 ?? '').trim();
+  const obs = String(input?.observacion ?? '').trim();
+  if (!/^[A-Z0-9]{4,12}$/.test(aut)) throw new ErrorCobroPos('POS_COMPROBANTE_INVALIDO', 'El código de autorización tiene que tener entre 4 y 12 letras o números');
+  if (!/^[A-Z0-9]{1,30}$/.test(ref)) throw new ErrorCobroPos('POS_COMPROBANTE_INVALIDO', 'Cargá la boleta o referencia del ticket (sólo letras y números)');
+  if (!/^\d{4}$/.test(u4)) throw new ErrorCobroPos('POS_COMPROBANTE_INVALIDO', 'Cargá los últimos 4 dígitos de la tarjeta del ticket');
+  if (obs.length < 5) throw new ErrorCobroPos('POS_OBSERVACION_REQUERIDA', 'Explicá por qué se registra desde el comprobante');
+  const i = await intentoPorToken(ds, token);
+  if (!ORIGEN_COMPROBANTE.includes(i.estado as PosIntentoEstado)) {
+    throw new ErrorCobroPos('POS_ESTADO_INVALIDO', 'Sólo se registra con el comprobante un cobro sin respuesta, rechazado o declarado sin cobro');
+  }
+  if (i.pagoDetalleId) throw new ErrorCobroPos('POS_ESTADO_INVALIDO', 'Este cobro ya está registrado en una venta');
+  if (Math.round(Number(input?.montoTicket)) !== i.monto) {
+    throw new ErrorCobroPos('POS_COMPROBANTE_MONTO', `El monto del ticket no coincide con el del cobro (₲ ${i.monto})`);
+  }
+  const avisos: string[] = [];
+  const otro = await referenciaEnOtroCobro(ds, i, ref, aut);
+  if (otro) {
+    const msj = `LA BOLETA ${ref} O LA AUTORIZACIÓN ${aut} YA ESTÁN EN OTRO COBRO${otro.ventaId ? ` (VENTA ${otro.ventaId})` : ''}`;
+    if (!input?.forzar) throw new ErrorCobroPos('POS_REFERENCIA_USADA', `${msj}. Si el POS muestra dos ventas, registralo forzando`);
+    avisos.push(msj);
+  }
+  if (i.ventaId) {
+    const aprobadosVenta = await repoI(ds).count({ where: { ventaId: i.ventaId, estado: PosIntentoEstado.APROBADO } });
+    if (aprobadosVenta > 0) {
+      const msj = `LA VENTA ${i.ventaId} YA TIENE OTRO COBRO CON POS APROBADO`;
+      if (!input?.forzar) throw new ErrorCobroPos('POS_VENTA_YA_COBRADA', `${msj}. Si el cliente pagó dos veces, registralo forzando`);
+      avisos.push(msj);
+    }
+  }
+  const motivo = ['APROBACIÓN CARGADA A MANO DESDE EL COMPROBANTE', ...avisos, i.motivoRevision].filter(Boolean).join(' · ').slice(0, 500);
+  const ok = await repoI(ds).update({ id: i.id, estado: i.estado as PosIntentoEstado, pagoDetalleId: IsNull() as any }, {
+    estado: PosIntentoEstado.APROBADO, lockMaquinaPosId: null, finalizadoEn: i.finalizadoEn ?? new Date(),
+    codigoAutorizacion: aut, numeroReferencia: ref, panEnmascarado: `****${u4}`, montoAprobado: i.monto,
+    medio: operacionPos(i.operacion)?.medioAcreditacion ?? i.medioElegido ?? 'CREDITO',
+    mensaje: 'REGISTRADO CON EL COMPROBANTE',
+    revisar: true, motivoRevision: motivo,
+    resueltoPorId: usuarioId, resolucion: RESOLUCION_COMPROBANTE, observacionResolucion: obs.toUpperCase().slice(0, 255),
+  });
+  if (!ok.affected) throw new ErrorCobroPos('POS_ESTADO_INVALIDO', 'El cobro cambió de estado mientras tanto');
+  // Dos registros simultáneos con la misma boleta: el chequeo de arriba no es atómico. Se repite y el
+  // que llegó segundo se revierte (salvo que se haya forzado).
+  if (!input?.forzar && (await referenciaEnOtroCobro(ds, i, ref, aut))) {
+    // Si la reversión falla (p. ej. otro cobro tomó el POS), queda aprobado A REVISAR: no se pierde nada.
+    await repoI(ds).update({ id: i.id, estado: PosIntentoEstado.APROBADO, resolucion: RESOLUCION_COMPROBANTE, pagoDetalleId: IsNull() as any }, {
+      estado: i.estado as PosIntentoEstado, lockMaquinaPosId: i.lockMaquinaPosId ?? null, finalizadoEn: i.finalizadoEn ?? null,
+      codigoAutorizacion: i.codigoAutorizacion ?? null, numeroReferencia: i.numeroReferencia ?? null, panEnmascarado: i.panEnmascarado ?? null,
+      montoAprobado: i.montoAprobado ?? null, medio: i.medio ?? null, mensaje: i.mensaje ?? null, revisar: i.revisar, motivoRevision: i.motivoRevision ?? null,
+      resueltoPorId: i.resueltoPorId ?? null, resolucion: i.resolucion ?? null, observacionResolucion: i.observacionResolucion ?? null,
+    }).catch(() => undefined);
+    throw new ErrorCobroPos('POS_REFERENCIA_USADA', 'Otro cobro se registró con la misma boleta al mismo tiempo');
+  }
+  return repoI(ds).findOneOrFail({ where: { id: i.id } });
+}
+
 // ------------------------------------------------------------------ anulación
 
 export async function anularCobro(ds: DataSource, token: string, usuarioId: number | null, observacion: string, manual: boolean): Promise<PosIntentoCobro> {
@@ -664,6 +760,10 @@ export async function anularCobro(ds: DataSource, token: string, usuarioId: numb
       resolucion(PosIntentoEstado.ANULACION_SOLICITADA, 'ANULACION_SOLICITADA'));
     if (!ok.affected) throw new ErrorCobroPos('POS_ESTADO_INVALIDO', 'El cobro cambió mientras tanto (¿se registró en una venta?)');
     return repoI(ds).findOneOrFail({ where: { id: i.id } });
+  }
+  if (i.resolucion === RESOLUCION_COMPROBANTE) {
+    // Cargado a mano desde el ticket: el sistema no tiene los datos de la transacción para anularla por API.
+    throw new ErrorCobroPos('POS_SIN_ANULACION', 'Este cobro se cargó desde el comprobante: anulalo en el POS y registrá la anulación solicitada');
   }
   const m = await ds.getRepository(MaquinaPos).findOne({ where: { id: i.maquinaPosId } });
   const driver = driverPorId(i.integracion);
@@ -720,6 +820,8 @@ export function vistaPublica(i: PosIntentoCobro) {
     resolucion: i.resolucion, observacionResolucion: i.observacionResolucion,
     createdAt: i.createdAt, finalizadoEn: i.finalizadoEn,
     terminal: esTerminal(i.estado),
+    // Para la UI: declarar sin cobro exige haberlo buscado en el reporte del POS.
+    verificarEnPos: (() => { const d = driverPorId(i.integracion); return d ? !!d.paso1PuedeCobrar?.(i.operacion) : true; })(),
   };
 }
 

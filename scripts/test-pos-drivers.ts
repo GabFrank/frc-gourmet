@@ -3,14 +3,23 @@
  * Uso: npm run test:pos-drivers
  */
 import { crearSimuladorPos, SimuladorPos } from './pos-simulador';
-import { driverFeitianDinelco } from '../electron/services/pos-integrado/drivers/dialectos/feitian-dinelco';
+import { driverFeitianDinelco, DIALECTO_FEITIAN_DINELCO } from '../electron/services/pos-integrado/drivers/dialectos/feitian-dinelco';
 import { driverBancardCajaPosA2 } from '../electron/services/pos-integrado/drivers/dialectos/bancard-cajapos-a2';
 import { ctxDriverReal } from '../electron/services/pos-integrado/http';
 import { listarDrivers, driverPorId } from '../electron/services/pos-integrado/drivers';
 import { motivoHostInvalido, resolverHostPos } from '../electron/services/pos-integrado/validar-host';
 import { DestinoPos, DriverPos, IntentoVista } from '../electron/services/pos-integrado/tipos';
 import { normalizarParametros } from '../src/app/shared/utils/pos-operaciones.util';
-import { aEntero } from '../electron/services/pos-integrado/drivers/rest-dos-pasos.driver';
+import { aEntero, crearDriverRestDosPasos } from '../electron/services/pos-integrado/drivers/rest-dos-pasos.driver';
+
+/**
+ * El mismo dialecto Feitian pero con un POS que sólo LEE en el paso 1 (autoriza en el 2): prueba la
+ * interpretación genérica del driver REST, que es la que usará un POS nuevo sin `paso1PuedeCobrar`.
+ */
+const driverGenerico = crearDriverRestDosPasos({
+  ...DIALECTO_FEITIAN_DINELCO, id: 'GENERICO_TEST',
+  rutas: Object.fromEntries(Object.entries(DIALECTO_FEITIAN_DINELCO.rutas).map(([k, v]) => [k, { ...v, paso1PuedeCobrar: false }])),
+});
 import { recortarTitular } from '../electron/services/pos-integrado/cobro-pos.service';
 
 let pass = 0, fail = 0;
@@ -100,35 +109,58 @@ async function main() {
     ({ r2 } = await cobroTarjeta(driverFeitianDinelco, sf, 300000, 'TARJETA_CUOTAS', { cuotas: 4 }));
     ok(r2?.aprobacion?.cuotas === 4, '`Cuota` con mayúscula también se lee', r2?.aprobacion);
 
-    console.log('Feitian · paso 1 que falla (nunca cobra)');
-    for (const [c, esperado] of [['rechazar', 'RECHAZADO'], ['ocupado', 'OCUPADO'], ['colgar', 'SIN_COBRO'], ['cortar', 'SIN_COBRO'], ['sinNada', 'SIN_COBRO']] as const) {
+    console.log('Genérico (paso 1 sólo lee) · paso 1 que falla (nunca cobra)');
+    for (const [c, esperado] of [['rechazar', 'RECHAZADO'], ['rechazar400', 'RECHAZADO'], ['ocupado', 'OCUPADO'], ['colgar', 'SIN_COBRO'], ['cortar', 'SIN_COBRO'], ['sinNada', 'SIN_COBRO']] as const) {
+      sf.proximos.paso1.push(c);
+      ({ r1 } = await cobroTarjeta(driverGenerico, sf));
+      ok(r1.tipo === esperado, `paso 1 ${c} → ${esperado}`, r1.tipo);
+    }
+
+    console.log('Genérico · paso 2');
+    for (const [c, esperado] of [
+      ['rechazar', 'RECHAZADO'], ['rechazar200', 'RECHAZADO'], ['colgar', 'SIN_RESPUESTA'], ['cortar', 'SIN_RESPUESTA'],
+      ['jsonRoto', 'SIN_RESPUESTA'], ['error500', 'SIN_RESPUESTA'], ['sinNada', 'SIN_RESPUESTA'], ['sinRed', 'SIN_RESPUESTA'],
+    ] as const) {
+      sf.proximos.paso2.push(c);
+      ({ r2 } = await cobroTarjeta(driverGenerico, sf));
+      ok(r2?.tipo === esperado, `paso 2 ${c} → ${esperado}`, r2?.tipo);
+    }
+
+    // F20 real (lab 2026-12-01): aprueba al contestar el paso 1. Nada después de mandarlo se da por «no cobró»
+    // salvo un rechazo explícito 4xx.
+    console.log('Feitian (F20: el paso 1 puede cobrar) · paso 1');
+    ok(driverFeitianDinelco.paso1PuedeCobrar?.('TARJETA_CONTADO') === true && driverFeitianDinelco.paso1PuedeCobrar?.('QR') === false,
+      'paso1PuedeCobrar por operación: tarjeta sí, QR (un paso) no');
+    for (const [c, esperado] of [
+      ['rechazar', 'SIN_RESPUESTA'], ['rechazar400', 'RECHAZADO'], ['ocupado', 'OCUPADO'], ['colgar', 'SIN_RESPUESTA'], ['cortar', 'SIN_RESPUESTA'], ['sinNada', 'SIN_RESPUESTA'],
+    ] as const) {
       sf.proximos.paso1.push(c);
       ({ r1 } = await cobroTarjeta(driverFeitianDinelco, sf));
       ok(r1.tipo === esperado, `paso 1 ${c} → ${esperado}`, r1.tipo);
     }
     sf.proximos.paso1.push('rechazar');
     ({ r1 } = await cobroTarjeta(driverFeitianDinelco, sf));
-    ok(r1.mensaje === 'RECHAZADA, VUELVA A INTENTAR', 'paso 1: el 500 del F20 real se lee como rechazo con su mensaje', r1.mensaje);
+    ok(/RECHAZADA, VUELVA A INTENTAR/.test(r1.mensaje ?? '') && /puede haber cobrado/.test(r1.mensaje ?? ''), 'paso 1 con 500: conserva el mensaje del POS y avisa que pudo cobrar', r1.mensaje);
 
-    console.log('Feitian · paso 2');
+    console.log('Feitian (F20) · paso 2: nunca rechazo, el paso 1 ya pudo cobrar');
     for (const [c, esperado] of [
-      ['rechazar', 'RECHAZADO'], ['rechazar200', 'RECHAZADO'], ['colgar', 'SIN_RESPUESTA'], ['cortar', 'SIN_RESPUESTA'],
-      ['jsonRoto', 'SIN_RESPUESTA'], ['error500', 'SIN_RESPUESTA'], ['sinNada', 'SIN_RESPUESTA'],
-      // F20 sin datos móviles: 500 «RECHAZADA…» en el paso 2. Ambiguo después de pasar la tarjeta → no se da por no cobrado.
-      ['sinRed', 'SIN_RESPUESTA'],
+      ['rechazar', 'SIN_RESPUESTA'], ['rechazar200', 'SIN_RESPUESTA'], ['noAprobada', 'SIN_RESPUESTA'], ['sinRed', 'SIN_RESPUESTA'], ['colgar', 'SIN_RESPUESTA'],
     ] as const) {
-      sf.proximos.paso2.push(c);
+      sf.proximos.paso2.push(c as any);
       ({ r2 } = await cobroTarjeta(driverFeitianDinelco, sf));
       ok(r2?.tipo === esperado, `paso 2 ${c} → ${esperado}`, r2?.tipo);
     }
     sf.proximos.paso2.push('rechazar200');
     ({ r2 } = await cobroTarjeta(driverFeitianDinelco, sf));
+    ok(/FONDOS INSUFICIENTES/.test(r2?.mensaje ?? ''), '  …mostrando lo que dijo el POS', r2?.mensaje);
+    sf.proximos.paso2.push('rechazar200');
+    ({ r2 } = await cobroTarjeta(driverGenerico, sf));
     ok(r2?.mensaje === 'FONDOS INSUFICIENTES', 'rechazo 200 muestra mensajeDisplay', r2?.mensaje);
     sf.proximos.paso2.push('sinCampos');
-    ({ r2 } = await cobroTarjeta(driverFeitianDinelco, sf));
+    ({ r2 } = await cobroTarjeta(driverGenerico, sf));
     ok(r2?.tipo === 'APROBADO' && (r2.revisar ?? []).some((m: string) => /AUTORIZACI/.test(m)), 'APROBADA sin código de autorización → aprobado + revisar', r2);
     sf.proximos.paso2.push('montoDistinto');
-    ({ r2 } = await cobroTarjeta(driverFeitianDinelco, sf));
+    ({ r2 } = await cobroTarjeta(driverGenerico, sf));
     ok(r2?.tipo === 'APROBADO' && (r2.revisar ?? []).some((m: string) => /MONTO/.test(m)), 'monto aprobado distinto → revisar', r2?.revisar);
     for (const [c, esperado, nombre] of [
       ['noAprobada', 'RECHAZADO', '«TRANSACCION NO APROBADA» sin código → rechazo (no aprobado por contener APROBAD)'],
@@ -137,15 +169,15 @@ async function main() {
       ['procesandoSinCodigo', 'SIN_RESPUESTA', 'mensaje que no confirma y sin código → SIN_RESPUESTA (nunca rechazo: liberaría el POS)'],
     ] as const) {
       sf.proximos.paso2.push(c as any);
-      ({ r2 } = await cobroTarjeta(driverFeitianDinelco, sf));
+      ({ r2 } = await cobroTarjeta(driverGenerico, sf));
       ok(r2?.tipo === esperado, nombre, r2?.tipo);
       if (c === 'procesandoConCodigo') ok((r2?.revisar ?? []).some((m: string) => /NO CONFIRMA/.test(m)), '  …con el motivo de revisión', r2?.revisar);
     }
     sf.proximos.paso2.push('ocupado', 'ocupado');
-    ({ r2 } = await cobroTarjeta(driverFeitianDinelco, sf));
+    ({ r2 } = await cobroTarjeta(driverGenerico, sf));
     ok(r2?.tipo === 'APROBADO' && r2.intercambios.length === 3, 'ocupado transitorio en el paso 2 → reintenta y aprueba', { t: r2?.tipo, n: r2?.intercambios?.length });
     sf.proximos.paso2.push(...Array(40).fill('ocupado'));
-    ({ r2 } = await cobroTarjeta(driverFeitianDinelco, sf));
+    ({ r2 } = await cobroTarjeta(driverGenerico, sf));
     ok(r2?.tipo === 'SIN_RESPUESTA', 'ocupado persistente en el paso 2 → SIN_RESPUESTA (conservador)', r2?.tipo);
     sf.proximos.paso2.length = 0;
 
@@ -156,6 +188,17 @@ async function main() {
     const cons = await driverFeitianDinelco.consultar!(destino(sf), rec.vista, ctx);
     ok(cons.tipo === 'APROBADO' && cons.aprobacion?.monto === 77000, 'consultar reenvía el paso 2 y recupera el aprobado', cons.tipo);
     ok(sf.llamadas.filter((l) => l.ruta === '/pos/descuento').slice(-1)[0]?.cuerpo?.nsu === rec.vista.nsu, 'reenvía el body idéntico');
+    // Intento interrumpido entre el paso 1 y el 2: tiene bin/nsu pero no el cuerpo guardado.
+    sf.proximos.paso2.push('colgar');
+    const rec2 = await cobroTarjeta(driverFeitianDinelco, sf, 88000);
+    const cons2 = await driverFeitianDinelco.consultar!(destino(sf), { ...rec2.vista, cuerpoPaso2: null }, ctx);
+    ok(cons2.tipo === 'APROBADO' && cons2.aprobacion?.monto === 88000, 'consultar sin cuerpo guardado lo arma con bin/nsu/monto', cons2.tipo);
+    // El F20 ya pudo cobrar en el paso 1: un rechazo al reenviar no cierra el intento.
+    sf.proximos.paso2.push('error500');
+    const rec3 = await cobroTarjeta(driverFeitianDinelco, sf, 99000);
+    sf.proximos.paso2.push('rechazar');
+    const cons3 = await driverFeitianDinelco.consultar!(destino(sf), rec3.vista, ctx);
+    ok(cons3.tipo === 'SIN_RESPUESTA', 'consultar: un rechazo del F20 al reenviar el paso 2 queda SIN_RESPUESTA (no cierra un cobro posible)', cons3.tipo);
 
     console.log('Feitian · operaciones de un paso');
     const qr = await driverFeitianDinelco.iniciar(destino(sf), { operacion: 'QR_DEBITO_SIP', facturaNro: String(++fact), monto: 50000 }, ctx);
