@@ -92,6 +92,9 @@
         <input matInput [(ngModel)]="observacionDescarte" (ngModelChange)="onObservacionDescarte()" maxlength="200">
         <mat-hint>Mirá la pantalla del POS antes: si cobró, el cliente ya pagó</mat-hint>
       </mat-form-field>
+      <mat-checkbox *ngIf="requiereVerificarEnPos" [(ngModel)]="verificadoEnPos" (ngModelChange)="onObservacionDescarte()">
+        Busqué la venta en el reporte del POS (Consultar transacción) y no figura
+      </mat-checkbox>
       <mat-checkbox *ngIf="ofrecerForzar" [(ngModel)]="forzarDescarte">El POS no responde: verifiqué en el aparato que no cobró</mat-checkbox>
     </div>
     <div class="candidato" *ngIf="candidato">
@@ -135,6 +138,8 @@
   </ng-container>
   <ng-container *ngIf="fase === 'sin-respuesta'">
     <button mat-button type="button" (click)="cerrar()">Dejar pendiente</button>
+    <button mat-stroked-button type="button" *appHasPermission="'POS_RESOLVER_COBROS'" [disabled]="ocupado" (click)="registrarConComprobante()"
+            matTooltip="El POS imprimió el ticket aprobado: registralo con sus datos">Registrar con el comprobante</button>
     <button mat-stroked-button type="button" *ngIf="!mostrandoDescarte" (click)="mostrandoDescarte = true">Declarar sin cobro</button>
     <button mat-stroked-button color="warn" type="button" *ngIf="mostrandoDescarte" [disabled]="ocupado || !descarteValido" (click)="declararSinCobro()">Confirmar sin cobro</button>
     <button mat-stroked-button type="button" *ngIf="candidato" [disabled]="ocupado" (click)="confirmarCandidato()">Es este cobro</button>

@@ -1,7 +1,7 @@
 import { Component, Inject, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -12,6 +12,8 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { firstValueFrom } from 'rxjs';
 import { RepositoryService } from '../../../database/repository.service';
 import { CATALOGO_OPERACIONES_POS, OperacionPosDef, ParametroOperacionDef } from '../../utils/pos-operaciones.util';
+import { HasPermissionDirective } from '../../directives/has-permission.directive';
+import { RegistrarComprobantePosDialogComponent } from '../registrar-comprobante-pos-dialog/registrar-comprobante-pos-dialog.component';
 
 export interface CobroPosDialogData {
   maquina: { id: number; nombre: string; integracion: string; permitirManualSiFalla?: boolean };
@@ -49,7 +51,7 @@ const TERMINALES_FALLIDOS = new Set(['RECHAZADO', 'ERROR', 'SIN_COBRO', 'CANCELA
 @Component({
   selector: 'app-cobro-pos-dialog',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatDialogModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatCheckboxModule, MatProgressSpinnerModule, MatTooltipModule],
+  imports: [CommonModule, FormsModule, MatDialogModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatCheckboxModule, MatProgressSpinnerModule, MatTooltipModule, HasPermissionDirective],
   templateUrl: './cobro-pos-dialog.component.html',
   styleUrls: ['./cobro-pos-dialog.component.scss'],
 })
@@ -74,6 +76,9 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
   /** El POS no confirmó estar libre: recién ahí se ofrece declarar igual. */
   ofrecerForzar = false;
   descarteValido = false;
+  /** El POS pudo cobrar ya al leer la tarjeta: declarar sin cobro exige haberlo buscado en su reporte. */
+  requiereVerificarEnPos = false;
+  verificadoEnPos = false;
   permiteManual = false;
   /** Cobro que la consulta encontró sin certeza: lo confirma un supervisor. */
   candidato: string | null = null;
@@ -86,6 +91,7 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
     private repo: RepositoryService,
     private ref: MatDialogRef<CobroPosDialogComponent, CobroPosDialogResult | null>,
     @Inject(MAT_DIALOG_DATA) public data: CobroPosDialogData,
+    private dialog: MatDialog,
   ) {
     this.ref.disableClose = true;
   }
@@ -201,6 +207,7 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
 
   private aplicar(i: any): void {
     this.intento = i;
+    this.requiereVerificarEnPos = !!i?.verificarEnPos;
     if (!this.instruccion) {
       this.instruccion = CATALOGO_OPERACIONES_POS.find((o) => o.codigo === i.operacion)?.instruccion ?? 'Esperando al POS';
     }
@@ -252,7 +259,7 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
   }
 
   onObservacionDescarte(): void {
-    this.descarteValido = this.observacionDescarte.trim().length >= 5;
+    this.descarteValido = this.observacionDescarte.trim().length >= 5 && (!this.requiereVerificarEnPos || this.verificadoEnPos);
   }
 
   async consultar(): Promise<void> {
@@ -287,7 +294,7 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
     if (!this.token || this.ocupado) return;
     this.ocupado = true;
     try {
-      const r = await firstValueFrom(this.repo.posCobroDescartar({ token: this.token, observacion: this.observacionDescarte, forzar: this.ofrecerForzar && this.forzarDescarte }));
+      const r = await firstValueFrom(this.repo.posCobroDescartar({ token: this.token, observacion: this.observacionDescarte, forzar: this.ofrecerForzar && this.forzarDescarte, verificadoEnPos: this.verificadoEnPos }));
       if (r?.ok) {
         this.mostrandoDescarte = false;
         this.aplicar(r.intento);
@@ -302,6 +309,16 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** El POS cobró pero no lo confirmó: un supervisor lo registra con los datos del ticket. */
+  async registrarConComprobante(): Promise<void> {
+    if (!this.token || this.ocupado) return;
+    const intento = await firstValueFrom(this.dialog.open(RegistrarComprobantePosDialogComponent, {
+      width: '520px',
+      data: { token: this.token, monto: Number(this.intento?.monto ?? this.data.monto), maquinaNombre: this.data.maquina.nombre },
+    }).afterClosed());
+    if (intento) this.aplicar(intento);
+  }
+
   reintentar(): void {
     this.token = null;
     this.intento = null;
@@ -312,6 +329,7 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
     this.descarteValido = false;
     this.forzarDescarte = false;
     this.ofrecerForzar = false;
+    this.verificadoEnPos = false;
     void this.verificarConexion();
   }
 

@@ -23,6 +23,7 @@ import { ConfirmationDialogComponent } from 'src/app/shared/components/confirmat
 import { CATALOGO_OPERACIONES_POS } from 'src/app/shared/utils/pos-operaciones.util';
 import { DetalleCobroPosDialogComponent } from './detalle-cobro-pos-dialog.component';
 import { HasPermissionDirective } from 'src/app/shared/directives/has-permission.directive';
+import { RegistrarComprobantePosDialogComponent } from 'src/app/shared/components/registrar-comprobante-pos-dialog/registrar-comprobante-pos-dialog.component';
 
 interface FilaCobroPos {
   token: string;
@@ -41,6 +42,9 @@ interface FilaCobroPos {
   mensaje: string | null;
   puedeConsultar: boolean;
   puedeDescartar: boolean;
+  /** El POS pudo cobrar al leer la tarjeta: declararlo sin cobro exige buscarlo en su reporte. */
+  verificarEnPos: boolean;
+  puedeRegistrarComprobante: boolean;
   puedeAnularApi: boolean;
   puedeAnulacionManual: boolean;
   puedeVincular: boolean;
@@ -139,6 +143,8 @@ export class ListCobrosPosComponent implements OnInit {
       mensaje: i.mensaje,
       puedeConsultar: i.estado === 'SIN_RESPUESTA',
       puedeDescartar: i.estado === 'SIN_RESPUESTA',
+      verificarEnPos: !!i.verificarEnPos,
+      puedeRegistrarComprobante: ['SIN_RESPUESTA', 'DESCARTADO', 'SIN_COBRO', 'RECHAZADO'].includes(i.estado) && !i.pagoDetalleId,
       puedeAnularApi: huerfano && this.conAnulacion.has(i.integracion),
       puedeAnulacionManual: huerfano,
       puedeVincular: huerfano,
@@ -179,16 +185,37 @@ export class ListCobrosPosComponent implements OnInit {
       'Confirmá en el POS que NO cobró. Si cobró y lo declarás sin cobro, el cliente pagó y la venta no lo registra.',
       'Por qué no hubo cobro', 'Declarar');
     if (!obs) return;
-    let r = await firstValueFrom(this.repo.posCobroDescartar({ token: f.token, observacion: obs }));
+    let verificadoEnPos = false;
+    if (f.verificarEnPos) {
+      verificadoEnPos = !!(await firstValueFrom(this.dialog.open(ConfirmationDialogComponent, {
+        width: '460px',
+        data: {
+          title: '¿Lo buscaste en el POS?',
+          message: 'Este POS puede cobrar apenas lee la tarjeta. Buscá la venta en su reporte (Consultar transacción): si figura aprobada, NO la declares sin cobro; registrala con el comprobante.',
+          confirmText: 'No figura, declarar', cancelText: 'Volver',
+        },
+      }).afterClosed()));
+      if (!verificadoEnPos) return;
+    }
+    let r = await firstValueFrom(this.repo.posCobroDescartar({ token: f.token, observacion: obs, verificadoEnPos }));
     if (!r?.ok && r?.codigo === 'POS_NO_CONFIRMA_LIBRE') {
       const forzar = await firstValueFrom(this.dialog.open(ConfirmationDialogComponent, {
         width: '460px',
         data: { title: 'El POS no confirma', message: `${r.mensaje}\n\n¿Lo verificaste en el aparato y no cobró?`, confirmText: 'Sí, declarar', cancelText: 'Volver' },
       }).afterClosed());
       if (!forzar) return;
-      r = await firstValueFrom(this.repo.posCobroDescartar({ token: f.token, observacion: obs, forzar: true }));
+      r = await firstValueFrom(this.repo.posCobroDescartar({ token: f.token, observacion: obs, forzar: true, verificadoEnPos }));
     }
     this.snack.open(r?.ok ? 'Declarado sin cobro' : (r?.mensaje || 'No se pudo declarar'), 'CERRAR', { duration: 5000 });
+    await this.cargar();
+  }
+
+  async registrarComprobante(f: FilaCobroPos): Promise<void> {
+    const intento = await firstValueFrom(this.dialog.open(RegistrarComprobantePosDialogComponent, {
+      width: '520px', data: { token: f.token, monto: f.monto, maquinaNombre: f.maquinaNombre },
+    }).afterClosed());
+    if (!intento) return;
+    this.snack.open('Registrado como aprobado (a revisar). Registralo en su venta', 'CERRAR', { duration: 6000 });
     await this.cargar();
   }
 

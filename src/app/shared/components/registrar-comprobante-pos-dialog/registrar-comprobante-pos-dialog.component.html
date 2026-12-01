@@ -1,0 +1,51 @@
+<h2 mat-dialog-title>
+  <mat-icon>receipt_long</mat-icon>
+  Registrar con el comprobante
+</h2>
+
+<mat-dialog-content>
+  <p class="intro">
+    El POS <strong>{{ data.maquinaNombre }}</strong> cobró pero no se lo confirmó al sistema.
+    Copiá los datos del ticket impreso. Cobro de <strong>₲ {{ data.monto | number:'1.0-2' }}</strong>.
+  </p>
+
+  <div class="fila">
+    <mat-form-field appearance="outline">
+      <mat-label>Autorización (Aut)</mat-label>
+      <input matInput [(ngModel)]="codigoAutorizacion" (ngModelChange)="onCambio()" maxlength="12" autocomplete="off" cdkFocusInitial>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Boleta / referencia</mat-label>
+      <input matInput [(ngModel)]="numeroReferencia" (ngModelChange)="onCambio()" maxlength="30" autocomplete="off">
+    </mat-form-field>
+  </div>
+  <div class="fila">
+    <mat-form-field appearance="outline">
+      <mat-label>Últimos 4 de la tarjeta</mat-label>
+      <input matInput [(ngModel)]="ultimos4" (ngModelChange)="onCambio()" maxlength="4" inputmode="numeric" autocomplete="off">
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>Monto del ticket (₲)</mat-label>
+      <input matInput type="number" [(ngModel)]="montoTicket" (ngModelChange)="onCambio()" min="1">
+      <mat-hint>Tiene que coincidir con el cobro</mat-hint>
+    </mat-form-field>
+  </div>
+  <mat-form-field appearance="outline" class="ancho">
+    <mat-label>Por qué se registra a mano</mat-label>
+    <input matInput [(ngModel)]="observacion" (ngModelChange)="onCambio()" maxlength="200">
+    <mat-hint>Ej.: el POS imprimió aprobado y el sistema dijo «no confirmó»</mat-hint>
+  </mat-form-field>
+
+  <div class="error" *ngIf="error">
+    <mat-icon>error_outline</mat-icon>
+    <span>{{ error }}</span>
+  </div>
+  <mat-checkbox *ngIf="ofrecerForzar" [(ngModel)]="forzar" (ngModelChange)="onCambio()">
+    Revisé el reporte del POS: es otro cobro y registrarlo es correcto
+  </mat-checkbox>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancelar()">Cancelar</button>
+  <button mat-raised-button color="primary" type="button" [disabled]="!valido || ocupado" (click)="registrar()">Registrar</button>
+</mat-dialog-actions>

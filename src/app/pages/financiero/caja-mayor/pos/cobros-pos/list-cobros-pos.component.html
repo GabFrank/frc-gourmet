@@ -85,6 +85,7 @@
                 <button mat-menu-item *ngIf="f.puedeConsultar" (click)="consultar(f)"><mat-icon>sync</mat-icon><span>Consultar resultado</span></button>
               </ng-container>
               <ng-container *appHasPermission="'POS_RESOLVER_COBROS'">
+                <button mat-menu-item *ngIf="f.puedeRegistrarComprobante" (click)="registrarComprobante(f)"><mat-icon>receipt_long</mat-icon><span>Registrar con el comprobante</span></button>
                 <button mat-menu-item *ngIf="f.puedeDescartar" (click)="descartar(f)"><mat-icon>block</mat-icon><span>Declarar sin cobro</span></button>
                 <button mat-menu-item *ngIf="f.puedeVincular" (click)="vincular(f)"><mat-icon>link</mat-icon><span>Registrar en una venta</span></button>
               </ng-container>
