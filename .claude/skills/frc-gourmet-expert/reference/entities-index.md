@@ -210,3 +210,12 @@ Lista completa en `getEntitiesList()` de `src/app/database/database.config.ts`. 
 - **rrhh/**: `FuncionarioRostro` (+ `Asistencia.metodoRegistro`/`similitudFacial`, `Empresa` geocerca). → [domains/rrhh-asistencia-facial.md](../domains/rrhh-asistencia-facial.md).
 - **productos/**: flags `Producto.disponibleOnline`/`pausadoOnline`, `Compra.simplificada`, `PrecioVenta.recetaPresentacion`, `Presentacion.imageUrl`, `Sabor.imageUrl`.
 - **financiero/**: `MovimientoCliente.anulado`.
+
+## Entidades nuevas 2026-10/11 (por dominio)
+
+- **financiero/**: `MaquinaPosRegla`, `ConciliacionPos` (#320, PR #321) + columnas POS (medio, retenciones, `auto_acreditar`, `pagos_detalles.medio_pos`); `MovimientoCliente.liquidacionItemId` (liquidación de consumos CPC). → [domains/financiero-bancos-pos.md](../domains/financiero-bancos-pos.md).
+- **compras/**: `CompraItemClase` (#362) + `clase_id` en producto/subfamilia/compras_detalles, snapshot de costo en `CompraDetalle` (#363). → [domains/compras-cpp.md](../domains/compras-cpp.md).
+- **sistema/**: `TicketDiseno`, `TicketDisenoHistorial` (#374), además de `Empresa` y `MenuConfig`. → [domains/tickets-impresos.md](../domains/tickets-impresos.md).
+- **auth/** tiene 4: `LoginSession`, `RefreshToken`, `DeviceAuthCode`, `PasswordResetToken`. **musica/** (11) y **notificaciones/** (5) no tienen sección arriba: ver [domains/musica-ambiental.md](../domains/musica-ambiental.md).
+- Conteo por carpeta (2026-12-01): rrhh 63 (incluye disciplina 19 y funciones-tareas 9), financiero 43, productos 33, ventas 26, compras 13, musica 11, personas 9, pedidos-online 7, facturacion 6, notificaciones 5, auth 4, sistema 4, ia 2, personalizacion 2, shared 1, raíz 2 (`base`, `printer`). Los encabezados de las secciones de arriba conservan el conteo de su fecha.
+

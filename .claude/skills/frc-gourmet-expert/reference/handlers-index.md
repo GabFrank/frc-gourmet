@@ -1,6 +1,6 @@
 # Índice de handlers IPC
 
-**55 archivos `*.handler.ts`** en `electron/handlers/` (~28.000 líneas totales). Cada uno expone una función `registerXxxHandlers(dataSource, getCurrentUser?)` que se invoca desde la **fuente única** `registerAllAppHandlers()` en `electron/utils/register-all-handlers.ts` (llamada por `main.ts` tras inicializar la BD, y también por los tests E2E). **No hay una segunda lista en `main.ts`** — agregar un handler nuevo = agregarlo sólo en `register-all-handlers.ts`. Al arranque, `installHandlerRegistry()` monkey-patchea `ipcMain.handle` para que cada canal quede también accesible vía `POST /api/rpc` (modo server). Ver [architecture/electron-bootstrap.md](../architecture/electron-bootstrap.md).
+**84 archivos `*.handler.ts`** en `electron/handlers/` (~1050 canales `ipcMain.handle`; conteo 2026-12-01). Cada uno expone una función `registerXxxHandlers(dataSource, getCurrentUser?)` que se invoca desde la **fuente única** `registerAllAppHandlers()` en `electron/utils/register-all-handlers.ts` (llamada por `main.ts` tras inicializar la BD, y también por los tests E2E). **No hay una segunda lista en `main.ts`** — agregar un handler nuevo = agregarlo sólo en `register-all-handlers.ts`. Al arranque, `installHandlerRegistry()` monkey-patchea `ipcMain.handle` para que cada canal quede también accesible vía `POST /api/rpc` (modo server). Ver [architecture/electron-bootstrap.md](../architecture/electron-bootstrap.md).
 
 ## Tabla principal (orden alfabético)
 
@@ -16,11 +16,12 @@
 | **caja-mayor.handler.ts** | 2530 | CajaMayor*, Gasto*, RetiroCaja*, EntradaVaria*, OperacionFinanciera*. Incluye `anular-caja-mayor-movimiento` y `recalcular-saldos`. |
 | **caja-mayor-utils.ts** | 51 | (no es handler) `actualizarSaldoCajaMayor()`, `esIngreso()` — helpers del módulo financiero |
 | **comisiones.handler.ts** | 723 | ReglaComision*, FuncionarioReglaComision, LiquidacionComision* + motor de evaluación |
-| **compras.handler.ts** | 1202 | Proveedor, ProveedorProducto, Compra, CompraDetalle, FormasPago. `finalizar-compra` (transacción: stock + CPP + costo promedio) |
+| **compras.handler.ts** | 1638 | Proveedor, ProveedorProducto, Compra, CompraDetalle, FormasPago. `finalizar-compra` (transacción: stock + CPP + costo promedio); `anular-compra` revierte el costo (EXACTO/RECALCULADO/SIN_CAMBIO, #363) |
+| **compra-clases.handler.ts** | 213 | CompraItemClase y alias de producto (#362): `get-compra-item-clases` (sin permiso), `create-/update-compra-item-clase`, `get-alias-productos-proveedor`, `upsert-alias-producto`, `get-reporte-compras-por-clase` |
 | **configuracion-rrhh.handler.ts** | 165 | ConfiguracionRrhh + helpers getConfigNumber/Boolean/String/Date + `seedConfiguracionRrhh` |
 | **convenios.handler.ts** | 527 | Convenios + cobro consolidado de clientes |
 | **cotizacion-mercado.handler.ts** | 21 | Scraping on-demand de cotizaciones de mercado |
-| **cuentas-por-cobrar.handler.ts** | 788 | CuentaPorCobrar*, `cobrar-cpc-cuota`, cobro en lote |
+| **cuentas-por-cobrar.handler.ts** | 1332 | CuentaPorCobrar*, `cobrar-cpc-cuota`, cobro en lote. Nov 2026: `cancelar-cpc-lote` (#367, `CPC_CANCELAR`, simular + esperado) y `fusionar-clientes` (#368, `CPC_GESTIONAR`, simular + esperado); `cancelar-cuenta-por-cobrar` cancela cuotas (#346) |
 | **cuentas-por-pagar.handler.ts** | 819 | CompraCategoria, CuentaPorPagar*, `aplicar-pago-cpp`, pago en lote |
 | **dashboard-caja-mayor.handler.ts** | 186 | KPIs Caja Mayor |
 | **dashboard-compras.handler.ts** | 135 | KPIs Compras |
@@ -37,7 +38,8 @@
 | **disciplina-reportes.handler.ts** | 150 | DR (fase 4): tablero y reporte por persona, solo lectura y solo agregados (multas = Penalizacion `[DR]` de faltas aprobadas; premios = resultados APROBADOS) |
 | **disciplina-puntos.handler.ts** | 171 | DR: errores con puntos (DrError), puntaje diario por criterios (DrPuntajeCriterio), mis puntos / mis premios |
 | **disciplina-votacion.handler.ts** | 294 | DR: períodos y votación anónima (participación + agregados cifrados AES-GCM en una transacción; clave `userData/dr-votos.key`), cierre con reescritura mezclada, resultados con mínimo de votantes |
-| **documentos-tickets.handler.ts** | 962 | Tickets térmicos (comanda multi-sector, venta, recibos, vales) |
+| **documentos-tickets.handler.ts** | 2901 | Tickets térmicos (comanda multi-sector, venta, recibos, vales). Los 13 builders exponen contexto + secciones y pasan por `aplicarDiseno` (#374) |
+| **ticket-disenos.handler.ts** | 249 | Diseñador de tickets (#374, `TICKETS_DISENAR`): `ticket-disenos-catalogo/-list/-get/-save/-activar/-desactivar/-delete/-historial/-preview/-imprimir-prueba` |
 | **empresa.handler.ts** | 96 | Empresa singleton (datos + branding + fiscal) |
 | **equipos-comision.handler.ts** | 338 | EquipoComision* |
 | **factura-import.handler.ts** | 610 | DocumentoCompraImportado, OcrAlias* + IaConfig. OCR + IA (GPT vision), confirmar = transacción Compra |
@@ -51,7 +53,7 @@
 | **images.handler.ts** | 31 | Solo imágenes de perfil (legacy compat). Lo nuevo usa files.handler |
 | **kds.handler.ts** | 216 | KDS: comandas en pantalla de cocina (estado por sector); ver kds-sse-routes en server/ |
 | **liquidacion-final.handler.ts** | 263 | LiquidacionFinal* + antigüedad / indemnización / vacaciones no gozadas |
-| **liquidacion-sueldo.handler.ts** | 1242 | LiquidacionSueldo*, Bono, Aguinaldo + `seedLiquidacionConceptos`, `anular-liquidacion-sueldo`. Desde PR #313: `aprobar-liquidacion-sueldo` rechaza si hay `dr_liquidacion_pendiente` PENDIENTE (regenerar el borrador lo resuelve), `get-bonos` exige permiso, Bonos `[DR]` protegidos |
+| **liquidacion-sueldo.handler.ts** | 1582 | LiquidacionSueldo*, Bono, Aguinaldo + `seedLiquidacionConceptos`, `anular-liquidacion-sueldo`. Desde PR #313: `aprobar-liquidacion-sueldo` rechaza si hay `dr_liquidacion_pendiente` PENDIENTE (regenerar el borrador lo resuelve), `get-bonos` exige permiso, Bonos `[DR]` protegidos. Nov 2026: `get-cpc-cuotas-abiertas-funcionario`, `agregar-item-liquidacion` con `cpcCuotaIds`, `cobrar-cpc-por-liquidacion` (`RRHH_LIQUIDACION_PAGAR`) |
 | **movimientos-cliente.handler.ts** | 217 | MovimientoCliente (tracking saldo cliente) |
 | **notificaciones-rrhh.handler.ts** | 354 | NotificacionRrhh + `generarNotificacionesRrhh` (startup + cada 24h) |
 | **onboarding.handler.ts** | 161 | Tareas guiadas de onboarding en Home |
@@ -219,3 +221,19 @@ Permisos abreviados: `RRHH_FT_<X>`.
   payload; `updateVenta` exige `VENTAS_CANCELAR_CON_FICHAS` para cancelar una venta con
   fichas; `updatePdvConfig`/`createPdvConfig` normalizan los campos `fichas*`;
   `createProducto`/`updateProducto` aceptan `fichaModo`.
+
+## Handlers que faltaban en este índice (conteo 2026-12-01)
+
+| Handler | LOC | Canales / responsabilidad |
+|---|---:|---|
+| **busqueda-global.handler.ts** | 127 | `buscar-global` (ver [domains/buscador-global.md](../domains/buscador-global.md)) |
+| **cuentas-bancarias-destino.handler.ts** | 192 | Cuentas bancarias destino de proveedores (CRUD, 5 canales) |
+| **menu-config.handler.ts** | 82 | `get-menu-config`, `save-menu-config` |
+| **mesa-qr.handler.ts** | 116 | `generar-qr-mesa`, `get-qr-mesas`, `set-autoservicio-mesa` |
+| **musica.handler.ts** | 1063 | Música ambiental (63 canales `musica-*`; ver [domains/musica-ambiental.md](../domains/musica-ambiental.md)) |
+| **notificaciones-config.handler.ts** | 272 | Configuración, eventos y receptores de notificaciones (16 canales `*-notif-*`) |
+| **pago-consolidado.handler.ts** | 730 | `get-obligaciones-pendientes`, `registrar-pago-consolidado`, `get-pago-consolidado-detalle`, `anular-pago-consolidado` |
+| **password-recovery.handler.ts** | 214 | `get-reset-channels`, `request-password-reset`, `reset-password-with-code`, `cleanup-reset-tokens` |
+| **pedidos-online-config.handler.ts** | 131 | `get-tienda-online-config(-public)`, `update-tienda-online-config` |
+| **pedidos-online.handler.ts** | 276 | `get-menu-online` (el resto de pedidos online va por los `pedidos-online-*.handler.ts` y `/pub/rpc`) |
+| **compra-clases.handler.ts**, **ticket-disenos.handler.ts** | — | ver la tabla principal |
