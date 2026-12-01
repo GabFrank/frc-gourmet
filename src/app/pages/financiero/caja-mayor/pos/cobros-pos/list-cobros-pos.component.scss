@@ -50,11 +50,21 @@
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 10px;
+  white-space: nowrap;
   background: var(--surface-variant);
-  &.verde { color: var(--success-text); border: 1px solid var(--success-color); }
-  &.amarillo { color: var(--warning-text); border: 1px solid var(--warning-color); }
-  // Sin registrar: plata cobrada fuera de toda venta. Borde doble para no confundirlo con "sin respuesta".
-  &.naranja { color: var(--warning-text); border: 3px double var(--warning-color); font-weight: 700; }
-  &.rojo { color: var(--error-text); border: 1px solid var(--error-color); }
-  &.celeste { color: var(--info-text); border: 1px solid var(--info-color); }
+  color: var(--text-primary);
+  // Fondo lleno con el color de estado: los --*-text del tema son blancos, pensados para ir encima.
+  &.verde { background: var(--success-color); color: var(--success-text); }
+  &.amarillo { background: var(--warning-color); color: var(--warning-text); }
+  // Sin registrar: plata cobrada fuera de toda venta. Más cerca del rojo y con borde, para no
+  // confundirlo con "sin respuesta" (amarillo).
+  &.naranja {
+    background: color-mix(in srgb, var(--warning-color) 60%, var(--error-color));
+    color: var(--warning-text);
+    outline: 2px solid color-mix(in srgb, var(--warning-color) 60%, var(--error-color));
+    outline-offset: 1px;
+    font-weight: 700;
+  }
+  &.rojo { background: var(--error-color); color: var(--error-text); }
+  &.celeste { background: var(--info-color); color: var(--info-text); }
 }

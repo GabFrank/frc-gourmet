@@ -204,6 +204,10 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
     if (!this.instruccion) {
       this.instruccion = CATALOGO_OPERACIONES_POS.find((o) => o.codigo === i.operacion)?.instruccion ?? 'Esperando al POS';
     }
+    // Paso 2: la tarjeta ya se leyó; pedirle al cliente que la pase confundiría al cajero.
+    if (i.estado === 'ESPERANDO_PASO2' || i.estado === 'ENVIADO_PASO2') {
+      this.instruccion = 'Tarjeta leída: esperando la autorización';
+    }
     if (i.estado === 'APROBADO') {
       this.detener();
       this.fase = 'aprobado';
@@ -225,7 +229,10 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
     } else if (TERMINALES_FALLIDOS.has(i.estado)) {
       this.detener();
       this.fase = 'fallido';
-      this.mensaje = i.mensaje || i.estado;
+      // Declarado sin cobro: el mensaje guardado es el del POS («puede haber cobrado»), que ya no aplica.
+      this.mensaje = i.estado === 'DESCARTADO'
+        ? ['Declarado sin cobro', i.observacionResolucion].filter(Boolean).join(': ')
+        : (i.mensaje || i.estado);
     }
   }
 

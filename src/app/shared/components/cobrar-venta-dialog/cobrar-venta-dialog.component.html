@@ -188,10 +188,11 @@
                 <button mat-menu-item (click)="editObservacion(row)" [disabled]="!puedeAgregarPagos">
                   <mat-icon>comment</mat-icon> Observación
                 </button>
-                <button mat-menu-item (click)="duplicarDetalle(row)" [disabled]="!puedeAgregarPagos">
+                <!-- Una línea cobrada con POS no se duplica ni cambia de monto: el POS cobró ese monto. -->
+                <button *ngIf="!row.posIntentoId" mat-menu-item (click)="duplicarDetalle(row)" [disabled]="!puedeAgregarPagos">
                   <mat-icon>content_copy</mat-icon> Duplicar
                 </button>
-                <button mat-menu-item (click)="editValor(row)" [disabled]="!puedeAgregarPagos">
+                <button *ngIf="!row.posIntentoId" mat-menu-item (click)="editValor(row)" [disabled]="!puedeAgregarPagos">
                   <mat-icon>edit</mat-icon> Editar valor
                 </button>
                 <mat-divider></mat-divider>

@@ -101,7 +101,10 @@ export function crearSimuladorPos(opts: { dialecto: Dialecto; puerto?: number; m
         const c = tomar(sim.proximos.eco);
         if (c === 'ocupado') return error400('Ya existe una transaccion en proceso');
         if (comun(c)) return;
-        return enviar(200, sim.dialecto === 'feitian' ? { eco: cuerpo?.eco ?? 1, status: 'OK', mensaje: 'ECO OK' } : { eco: 1 });
+        // El F20 real contesta el eco con HTTP 400 y status OK en el cuerpo (lab 2026-12-01).
+        return sim.dialecto === 'feitian'
+          ? enviar(400, { eco: cuerpo?.eco ?? 1, status: 'OK', mensaje: 'POS conectado correctamente' })
+          : enviar(200, { eco: 1 });
       }
 
       // ── paso 1 de tarjeta
@@ -220,8 +223,19 @@ if (require.main === module) {
   crearSimuladorPos({ dialecto, puerto, modo, demoraMs }).then((s) => {
     console.log(`[pos-simulador] ${dialecto} en http://127.0.0.1:${s.puerto} · modo=${modo} · demora=${demoraMs} ms`);
     console.log('  Cambiá el modo escribiendo uno de: aprobar rechazar rechazar200 ocupado colgar cortar jsonRoto + Enter');
+    console.log('  Sólo para el próximo pedido de un paso: <paso>:<modo>, ej. paso2:colgar (pasos: eco paso1 paso2 unPaso consulta anulacion)');
     process.stdin.setEncoding('utf8');
-    process.stdin.on('data', (d) => { const m = String(d).trim() as Comportamiento; if (m) { s.modo = m; console.log(`  modo=${m}`); } });
+    process.stdin.on('data', (d) => {
+      for (const linea of String(d).split('\n').map((x) => x.trim()).filter(Boolean)) {
+        const [a, b] = linea.split(':');
+        if (b) {
+          const cola = (s.proximos as Record<string, Comportamiento[]>)[a];
+          if (!cola) { console.log(`  paso desconocido: ${a}`); continue; }
+          cola.push(b as Comportamiento);
+          console.log(`  próximo ${a}=${b}`);
+        } else { s.modo = a as Comportamiento; console.log(`  modo=${a}`); }
+      }
+    });
     setInterval(() => {
       const l = s.llamadas.splice(0);
       for (const x of l) console.log(`  ${new Date(x.t).toLocaleTimeString()} ${x.metodo} ${x.ruta} ${JSON.stringify(x.cuerpo)}`);

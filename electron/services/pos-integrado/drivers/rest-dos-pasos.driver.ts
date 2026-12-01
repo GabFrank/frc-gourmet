@@ -220,6 +220,10 @@ export function crearDriverRestDosPasos(dia: DialectoRestDosPasos): DriverPos {
       const base = { intercambios: [intercambio] };
       if (http.fase !== 'respuesta') return { ...base, tipo: 'ERROR_ANTES_DE_ENVIAR', mensaje: 'El POS no responde' };
       const json = parsear(http.cuerpo);
+      // El F20 (Dinelco, app 1.3.2893) contesta el eco con HTTP 400 y {"status":"OK","mensaje":"POS conectado
+      // correctamente"} (lab 2026-12-01). Manda el cuerpo, no el código.
+      const estado = (aTexto(leer(json, ['status'])) ?? '').toUpperCase();
+      if (estado === 'OK') return { ...base, tipo: 'APROBADO', mensaje: aTexto(leer(json, ['mensaje'])) || 'OK' };
       if ((http.status ?? 0) >= 400) {
         const m = mensajeError(json) || `El POS respondió ${http.status}`;
         return { ...base, tipo: dia.esOcupado(m) ? 'OCUPADO' : 'RECHAZADO', mensaje: m };
