@@ -17,7 +17,8 @@ import { AddressInfo } from 'net';
 export type Dialecto = 'feitian' | 'bancard';
 export type Comportamiento =
   | 'aprobar' | 'rechazar' | 'rechazar200' | 'ocupado' | 'colgar' | 'cortar' | 'jsonRoto'
-  | 'sinCampos' | 'sinNada' | 'montoDistinto' | 'cuotaMayuscula' | 'error500' | 'noEncontrado';
+  | 'sinCampos' | 'sinNada' | 'montoDistinto' | 'cuotaMayuscula' | 'error500' | 'noEncontrado'
+  | 'noAprobada' | 'noAprobadaConCodigo' | 'procesandoConCodigo' | 'procesandoSinCodigo';
 
 export interface LlamadaSim { metodo: string; ruta: string; cuerpo: any; t: number }
 
@@ -140,6 +141,10 @@ export function crearSimuladorPos(opts: { dialecto: Dialecto; puerto?: number; m
         pendientes.delete(String(cuerpo?.nsu));
         if (c === 'rechazar') return error400('TRANSACCION INVALIDA');
         if (c === 'rechazar200') return enviar(200, { mensajeDisplay: 'FONDOS INSUFICIENTES', monto: p.monto });
+        if (c === 'noAprobada') return enviar(200, { mensajeDisplay: 'TRANSACCION NO APROBADA', monto: p.monto });
+        if (c === 'noAprobadaConCodigo') return enviar(200, { mensajeDisplay: 'NO APROBADA', codigoAutorizacion: '111111', monto: p.monto });
+        if (c === 'procesandoConCodigo') return enviar(200, { mensajeDisplay: 'RETIRE LA TARJETA', codigoAutorizacion: '222222', nroReferencia: '1', monto: p.monto });
+        if (c === 'procesandoSinCodigo') return enviar(200, { mensajeDisplay: 'PROCESANDO', monto: p.monto });
         if (c === 'sinNada') return enviar(200, {});
         const extra: any = { cuotas: p.extra.cuotas };
         if (c === 'sinCampos') return enviar(200, { mensajeDisplay: 'APROBADA' });

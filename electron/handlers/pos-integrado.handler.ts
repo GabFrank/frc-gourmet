@@ -48,7 +48,8 @@ export function registerPosIntegradoHandlers(dataSource: DataSource, getCurrentU
       if (!c) return { ok: false, codigo: 'POS_CODIGO_VACIO', mensaje: 'Código vacío' };
       const m = await dataSource.getRepository(MaquinaPos).findOne({ where: { codigoBarra: c, activo: true }, relations: ['cuentaBancaria', 'cuentaBancaria.moneda'] });
       if (!m) return { ok: false, codigo: 'POS_NO_ENCONTRADO', mensaje: `Ninguna máquina POS activa tiene el código ${c}` };
-      return { ok: true, maquina: m };
+      // Lo que la caja necesita: sin la red del POS ni los datos del comercio.
+      return { ok: true, maquina: { id: m.id, nombre: m.nombre, integracion: m.integracion ?? null, permitirManualSiFalla: m.permitirManualSiFalla, cuentaBancaria: m.cuentaBancaria } };
     } catch (e) { return fallo(e); }
   });
 
@@ -70,7 +71,10 @@ export function registerPosIntegradoHandlers(dataSource: DataSource, getCurrentU
         if (!m) return { ok: false, codigo: 'POS_NO_ENCONTRADO', mensaje: 'Máquina POS inexistente' };
       }
       const r = await probarConexion(dataSource, m, !args?.borrador);
-      return { ok: true, conectado: r.tipo === 'APROBADO', estado: r.tipo, mensaje: r.mensaje, ms: r.intercambios[0]?.ms ?? null };
+      const conectado = r.tipo === 'APROBADO';
+      // Para un borrador sólo sí/no: el texto de un host cualquiera no se devuelve (no es un escáner de la LAN).
+      const mensaje = args?.borrador && !conectado ? 'El POS no respondió en esa dirección y puerto' : r.mensaje;
+      return { ok: true, conectado, estado: r.tipo, mensaje, ms: r.intercambios[0]?.ms ?? null };
     } catch (e) { return fallo(e); }
   });
 
@@ -111,10 +115,12 @@ export function registerPosIntegradoHandlers(dataSource: DataSource, getCurrentU
     } catch (e) { return fallo(e); }
   });
 
-  ipcMain.handle('pos-cobro-consultar', async (_e, token: string) => {
+  /** `confirmar` (supervisor): adjuntar un cobro que la consulta encontró sin certeza (p. ej. por monto). */
+  ipcMain.handle('pos-cobro-consultar', async (_e, token: string, opts?: { confirmar?: boolean }) => {
     try {
-      await ensurePermission(dataSource, getCurrentUser, 'VENTAS_COBRAR');
-      return { ok: true, intento: vistaPublica(await consultarCobro(dataSource, token)) };
+      await ensurePermission(dataSource, getCurrentUser, opts?.confirmar ? 'POS_RESOLVER_COBROS' : 'VENTAS_COBRAR');
+      const r = await consultarCobro(dataSource, token, !!opts?.confirmar);
+      return { ok: true, intento: vistaPublica(r.intento), candidato: r.candidato };
     } catch (e) { return fallo(e); }
   });
 
@@ -136,7 +142,10 @@ export function registerPosIntegradoHandlers(dataSource: DataSource, getCurrentU
   ipcMain.handle('pos-cobros-pendientes-caja', async (_e, cajaId: number) => {
     try {
       await ensurePermission(dataSource, getCurrentUser, 'VENTAS_COBRAR');
-      return { ok: true, intentos: (await pendientesDe(dataSource, { cajaId: Number(cajaId) })).map(vistaPublica) };
+      // Para el aviso del cierre alcanza con el estado: sin tokens (no se reclaman cobros de otra caja por acá).
+      const xs = (await pendientesDe(dataSource, { cajaId: Number(cajaId) })).map(vistaPublica)
+        .map(({ token: _t, ...resto }) => resto);
+      return { ok: true, intentos: xs };
     } catch (e) { return fallo(e); }
   });
 

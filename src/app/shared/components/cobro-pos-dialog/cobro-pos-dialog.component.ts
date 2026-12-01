@@ -8,6 +8,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { firstValueFrom } from 'rxjs';
 import { RepositoryService } from '../../../database/repository.service';
 import { CATALOGO_OPERACIONES_POS, OperacionPosDef, ParametroOperacionDef } from '../../utils/pos-operaciones.util';
@@ -23,6 +24,8 @@ export interface CobroPosDialogData {
   tokenExistente?: string | null;
   /** Texto con el equivalente en la moneda de la venta, si no era guaraníes. */
   equivalencia?: string | null;
+  /** Si el monto se convirtió desde otra moneda: lo que se registra en el intento. */
+  conversion?: { montoOrigen: number; monedaOrigenId: number; cotizacion: number } | null;
 }
 
 export interface CobroPosDialogResult {
@@ -30,7 +33,7 @@ export interface CobroPosDialogResult {
   intento?: any;
 }
 
-type Fase = 'preparando' | 'sin-conexion' | 'elegir' | 'esperando' | 'aprobado' | 'fallido' | 'sin-respuesta';
+type Fase = 'preparando' | 'sin-conexion' | 'elegir' | 'esperando' | 'aprobado' | 'fallido' | 'sin-respuesta' | 'sin-seguimiento';
 
 interface OperacionVista extends OperacionPosDef {
   valores: Record<string, string>;
@@ -46,7 +49,7 @@ const TERMINALES_FALLIDOS = new Set(['RECHAZADO', 'ERROR', 'SIN_COBRO', 'CANCELA
 @Component({
   selector: 'app-cobro-pos-dialog',
   standalone: true,
-  imports: [CommonModule, FormsModule, MatDialogModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatCheckboxModule, MatProgressSpinnerModule],
+  imports: [CommonModule, FormsModule, MatDialogModule, MatButtonModule, MatIconModule, MatFormFieldModule, MatInputModule, MatCheckboxModule, MatProgressSpinnerModule, MatTooltipModule],
   templateUrl: './cobro-pos-dialog.component.html',
   styleUrls: ['./cobro-pos-dialog.component.scss'],
 })
@@ -68,7 +71,13 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
   mostrandoDescarte = false;
   observacionDescarte = '';
   forzarDescarte = false;
+  /** El POS no confirmó estar libre: recién ahí se ofrece declarar igual. */
+  ofrecerForzar = false;
+  descarteValido = false;
   permiteManual = false;
+  /** Cobro que la consulta encontró sin certeza: lo confirma un supervisor. */
+  candidato: string | null = null;
+  private fallosSeguidos = 0;
 
   private timer: any = null;
   private reloj: any = null;
@@ -91,6 +100,9 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
       this.operaciones = CATALOGO_OPERACIONES_POS.filter((o) => ops.includes(o.codigo)).map((o) => ({ ...o, valores: {} }));
     } catch {
       this.operaciones = [];
+    }
+    if (!this.operaciones.length && !this.data.tokenExistente) {
+      this.mensaje = 'No se pudo leer qué operaciones ofrece este POS: revisá la configuración de la máquina';
     }
     if (this.data.tokenExistente) {
       this.token = this.data.tokenExistente;
@@ -137,6 +149,9 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
         operacion: this.operacionSel.codigo,
         parametros: this.operacionSel.valores,
         medioElegido: this.data.medioElegido ?? null,
+        montoOrigen: this.data.conversion?.montoOrigen ?? null,
+        monedaOrigenId: this.data.conversion?.monedaOrigenId ?? null,
+        cotizacion: this.data.conversion?.cotizacion ?? null,
       }));
       if (!r?.ok) {
         this.mensaje = r?.mensaje || 'No se pudo iniciar el cobro';
@@ -157,12 +172,21 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
     this.detener();
     this.segundos = 0;
     this.reloj = setInterval(() => { this.segundos++; }, 1000);
+    this.fallosSeguidos = 0;
     const tick = async () => {
       if (!this.token) return;
       try {
         const r = await firstValueFrom(this.repo.posCobroEstado(this.token));
-        if (r?.ok) this.aplicar(r.intento);
-      } catch { /* red: reintenta en el próximo tick */ }
+        if (r?.ok) { this.fallosSeguidos = 0; this.aplicar(r.intento); }
+        else this.fallosSeguidos++;
+      } catch { this.fallosSeguidos++; /* red: reintenta */ }
+      if (this.fallosSeguidos >= 10 && this.fase === 'esperando') {
+        // Sin noticias del servidor: el cobro sigue allá; no se pierde, se retoma desde la venta.
+        this.detener();
+        this.fase = 'sin-seguimiento';
+        this.mensaje = 'Se perdió la conexión con el servidor. El cobro sigue en curso: retomalo desde la venta.';
+        return;
+      }
       if (this.fase === 'esperando') this.timer = setTimeout(tick, 1000);
     };
     void tick();
@@ -206,13 +230,22 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
   }
 
   async cancelar(): Promise<void> {
-    if (!this.token) return;
-    const r = await firstValueFrom(this.repo.posCobroCancelar(this.token)).catch(() => null);
-    if (r?.ok && r.intento?.estado === 'CANCELADO') {
-      this.aplicar(r.intento);
-    } else {
-      this.mensaje = 'El POS ya recibió el pedido: cancelá en el aparato con la flecha atrás';
+    if (!this.token || this.ocupado) return;
+    this.ocupado = true;
+    try {
+      const r = await firstValueFrom(this.repo.posCobroCancelar(this.token)).catch(() => null);
+      if (r?.ok && r.intento?.estado === 'CANCELADO') {
+        this.aplicar(r.intento);
+      } else {
+        this.mensaje = 'El POS ya recibió el pedido: cancelá la operación en el aparato; el resultado se actualiza solo';
+      }
+    } finally {
+      this.ocupado = false;
     }
+  }
+
+  onObservacionDescarte(): void {
+    this.descarteValido = this.observacionDescarte.trim().length >= 5;
   }
 
   async consultar(): Promise<void> {
@@ -223,7 +256,21 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
       const r = await firstValueFrom(this.repo.posCobroConsultar(this.token));
       if (r?.ok) this.aplicar(r.intento);
       else this.mensaje = r?.mensaje || 'No se pudo consultar';
+      this.candidato = r?.ok ? r.candidato ?? null : null;
       if (r?.ok && r.intento?.estado === 'SIN_RESPUESTA') this.mensaje = r.intento.mensaje || 'El POS sigue sin confirmar';
+    } finally {
+      this.ocupado = false;
+    }
+  }
+
+  /** Un supervisor confirma que el cobro que encontró la consulta es éste. */
+  async confirmarCandidato(): Promise<void> {
+    if (!this.token || this.ocupado) return;
+    this.ocupado = true;
+    try {
+      const r = await firstValueFrom(this.repo.posCobroConsultar(this.token, { confirmar: true }));
+      if (r?.ok) { this.candidato = null; this.aplicar(r.intento); }
+      else this.mensaje = r?.codigo === 'FORBIDDEN' ? 'Lo tiene que confirmar un supervisor (permiso «Resolver cobros con POS»)' : (r?.mensaje || 'No se pudo confirmar');
     } finally {
       this.ocupado = false;
     }
@@ -233,10 +280,13 @@ export class CobroPosDialogComponent implements OnInit, OnDestroy {
     if (!this.token || this.ocupado) return;
     this.ocupado = true;
     try {
-      const r = await firstValueFrom(this.repo.posCobroDescartar({ token: this.token, observacion: this.observacionDescarte, forzar: this.forzarDescarte }));
+      const r = await firstValueFrom(this.repo.posCobroDescartar({ token: this.token, observacion: this.observacionDescarte, forzar: this.ofrecerForzar && this.forzarDescarte }));
       if (r?.ok) {
         this.mostrandoDescarte = false;
         this.aplicar(r.intento);
+      } else if (r?.codigo === 'POS_NO_CONFIRMA_LIBRE') {
+        this.ofrecerForzar = true;
+        this.mensaje = r.mensaje;
       } else {
         this.mensaje = r?.codigo === 'FORBIDDEN' ? 'Necesitás el permiso «Resolver cobros con POS» (o pedíselo a un supervisor)' : (r?.mensaje || 'No se pudo declarar');
       }

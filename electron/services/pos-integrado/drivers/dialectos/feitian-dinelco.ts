@@ -69,10 +69,15 @@ export const DIALECTO_FEITIAN_DINELCO: DialectoRestDosPasos = {
    * final». Se reenvía el último paso enviado (duda 1 abierta: cuál de los dos).
    */
   async consultar(d, i, ctx, h) {
-    const enPaso2 = !!i.cuerpoPaso2;
-    const ruta = enPaso2 ? '/pos/descuento' : DIALECTO_FEITIAN_DINELCO.rutas[i.operacion]?.ruta;
-    const cuerpo = h.parsear(enPaso2 ? i.cuerpoPaso2! : i.cuerpoPaso1 ?? null);
-    if (!ruta || !cuerpo) return { tipo: 'NO_ENCONTRADO', mensaje: 'No hay un pedido enviado para reenviar', intercambios: [] };
+    // Sólo se reenvía el paso 2 (la confirmación de un pedido que el POS ya leyó: si no existe, el
+    // POS lo rechaza). Reenviar una operación de un paso (QR, billetera…) que el POS no registró
+    // sería INICIAR UN COBRO NUEVO: eso no se hace hasta que Bepsa confirme cómo responde (duda 1).
+    if (!i.cuerpoPaso2) {
+      return { tipo: 'NO_ENCONTRADO', mensaje: 'Esta operación no se puede consultar sin riesgo de cobrar de nuevo: verificá en la pantalla o el reporte del POS', intercambios: [] };
+    }
+    const ruta = '/pos/descuento';
+    const cuerpo = h.parsear(i.cuerpoPaso2);
+    if (!cuerpo) return { tipo: 'NO_ENCONTRADO', mensaje: 'No hay un pedido enviado para reenviar', intercambios: [] };
     const { http, intercambio, cuerpoEnviado } = await h.pedir(d, ctx, 'CONSULTA', 'POST', ruta, cuerpo, 75000);
     const r = h.interpretarCobro(http, intercambio, i.monto, cuerpoEnviado);
     if (r.tipo === 'OCUPADO') return { ...r, tipo: 'SIN_RESPUESTA', mensaje: 'El POS sigue ocupado' };

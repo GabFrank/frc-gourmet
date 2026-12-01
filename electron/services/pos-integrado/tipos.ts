@@ -60,6 +60,8 @@ export interface IntentoVista {
   cuerpoPaso2?: string | null;
   /** Para anular / consultar por referencia. */
   numeroReferencia?: string | null;
+  /** Referencias de cobros de esta máquina ya registrados: una consulta no puede devolverlas. */
+  referenciasExcluidas?: string[];
   iniciadoEn?: Date | null;
 }
 

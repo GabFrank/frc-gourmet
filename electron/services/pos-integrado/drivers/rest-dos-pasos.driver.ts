@@ -82,11 +82,24 @@ function leer(json: any, nombres: string[] | undefined): any {
 }
 
 const aTexto = (v: any): string | undefined => (v === undefined || v === null ? undefined : String(v).trim() || undefined);
-const aEntero = (v: any): number | undefined => {
+/**
+ * Entero tolerante: 150000, "150000", "150.000" (miles), "150000.00" o "150000,00" (decimales).
+ * Un punto o coma seguido de exactamente 3 dígitos es separador de miles; si no, decimal.
+ */
+export const aEntero = (v: any): number | undefined => {
   if (v === undefined || v === null || v === '') return undefined;
-  const n = Number(String(v).replace(/\./g, '').replace(',', '.'));
+  if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v) : undefined;
+  let t = String(v).trim();
+  if (/^-?\d{1,3}([.,]\d{3})+$/.test(t)) t = t.replace(/[.,]/g, '');
+  else t = t.replace(',', '.');
+  const n = Number(t);
   return Number.isFinite(n) ? Math.round(n) : undefined;
 };
+
+/** Mensaje del POS que dice explícitamente que NO se aprobó. */
+const NEGATIVO = /\bNO\s+APROBAD|DESAPROBAD|RECHAZAD|DENEGAD|INVALID|INSUFICIENT|DECLINAD|CANCELAD|ERROR|VENCID|BLOQUEAD|EXCEDID/i;
+/** Mensaje del POS que dice que se aprobó (y no lo niega). */
+const POSITIVO = /\bAPROBAD/i;
 
 export function crearDriverRestDosPasos(dia: DialectoRestDosPasos): DriverPos {
   const nombres = dia.nombres;
@@ -153,11 +166,23 @@ export function crearDriverRestDosPasos(dia: DialectoRestDosPasos): DriverPos {
     if (!json || typeof json !== 'object') return { ...base, tipo: 'SIN_RESPUESTA', mensaje: 'Respuesta del POS ilegible: puede haber cobrado' };
     const display = aTexto(leer(json, nombres.mensajeDisplay));
     const { aprobacion, revisar } = aprobacionDe(json, montoPedido);
-    if (display && !/APROBAD/i.test(display)) return { ...base, tipo: 'RECHAZADO', mensaje: display.toUpperCase() };
-    if (!display && !aprobacion.codigoAutorizacion) {
-      return { ...base, tipo: 'SIN_RESPUESTA', mensaje: 'El POS respondió sin autorización ni mensaje: verificá en el aparato' };
+    const conCodigo = !!aprobacion.codigoAutorizacion;
+    const negativo = !!display && NEGATIVO.test(display);
+    const positivo = !!display && !negativo && POSITIVO.test(display);
+    // Ante la duda, NUNCA "rechazado" (liberaría el POS para cobrar de nuevo) ni "aprobado" sin
+    // evidencia: SIN_RESPUESTA, y lo resuelve una persona mirando el aparato.
+    if (negativo && conCodigo) {
+      return { ...base, tipo: 'SIN_RESPUESTA', mensaje: `El POS dijo «${display}» pero mandó código de autorización: verificá en el aparato` };
     }
-    return { ...base, tipo: 'APROBADO', mensaje: display?.toUpperCase() || 'APROBADA', aprobacion, revisar };
+    if (negativo) return { ...base, tipo: 'RECHAZADO', mensaje: display!.toUpperCase() };
+    if (positivo) return { ...base, tipo: 'APROBADO', mensaje: display!.toUpperCase(), aprobacion, revisar };
+    if (conCodigo) {
+      const r = display ? [...revisar, `MENSAJE DEL POS NO CONFIRMA: ${display.toUpperCase()}`] : revisar;
+      return { ...base, tipo: 'APROBADO', mensaje: 'APROBADA', aprobacion, revisar: r };
+    }
+    return { ...base, tipo: 'SIN_RESPUESTA', mensaje: display
+      ? `El POS respondió «${display}» sin autorización: verificá en el aparato`
+      : 'El POS respondió sin autorización ni mensaje: verificá en el aparato' };
   };
 
   const herramientas: HerramientasDialecto = { pedir, parsear, leer, mensajeError, aprobacionDe, interpretarCobro };

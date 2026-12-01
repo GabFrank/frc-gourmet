@@ -92,7 +92,10 @@
         <div class="campos" *ngIf="camposBasicos.length">
           <mat-form-field appearance="outline" *ngFor="let c of camposBasicos">
             <mat-label>{{ c.etiqueta }}</mat-label>
-            <input matInput [type]="c.tipo === 'numero' ? 'number' : 'text'" [(ngModel)]="c.valor" [ngModelOptions]="{ standalone: true }" [placeholder]="c.porDefecto ?? ''">
+            <mat-select *ngIf="c.tipo === 'seleccion'" [(ngModel)]="c.valor" [ngModelOptions]="{ standalone: true }">
+              <mat-option *ngFor="let o of c.opciones" [value]="o.valor">{{ o.etiqueta }}</mat-option>
+            </mat-select>
+            <input matInput *ngIf="c.tipo !== 'seleccion'" [type]="c.tipo === 'numero' ? 'number' : 'text'" [(ngModel)]="c.valor" [ngModelOptions]="{ standalone: true }" [placeholder]="c.porDefecto ?? ''">
             <mat-hint *ngIf="c.ayuda">{{ c.ayuda }}</mat-hint>
           </mat-form-field>
         </div>

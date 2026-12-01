@@ -784,7 +784,7 @@ interface ElectronAPI {
   posCobroIniciar: (input: any) => Promise<any>;
   posCobroEstado: (token: string) => Promise<any>;
   posCobroCancelar: (token: string) => Promise<any>;
-  posCobroConsultar: (token: string) => Promise<any>;
+  posCobroConsultar: (token: string, opts?: { confirmar?: boolean }) => Promise<any>;
   posCobroDescartar: (args: { token: string; observacion: string; forzar?: boolean }) => Promise<any>;
   posCobrosPendientesVenta: (ventaId: number) => Promise<any>;
   posCobrosPendientesCaja: (cajaId: number) => Promise<any>;
@@ -3512,8 +3512,8 @@ export class RepositoryIpcService extends RepositoryService {
   posCobroCancelar(token: string): Observable<any> {
     return from(this.api.posCobroCancelar(token));
   }
-  posCobroConsultar(token: string): Observable<any> {
-    return from(this.api.posCobroConsultar(token));
+  posCobroConsultar(token: string, opts?: { confirmar?: boolean }): Observable<any> {
+    return from(this.api.posCobroConsultar(token, opts));
   }
   posCobroDescartar(args: { token: string; observacion: string; forzar?: boolean }): Observable<any> {
     return from(this.api.posCobroDescartar(args));

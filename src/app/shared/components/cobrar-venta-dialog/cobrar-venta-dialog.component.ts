@@ -761,7 +761,7 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
   }
 
   /** Abre el cobro con el POS; con la aprobación crea la línea (que nace del intento en el backend). */
-  async cobrarEnPos(tokenExistente: string | null = null, maquinaPosId: number | null = null): Promise<void> {
+  async cobrarEnPos(tokenExistente: string | null = null, maquinaPosId: number | null = null, montoExistente: number | null = null): Promise<void> {
     if (!this.puedeAgregarPagos || this.addingLine) return;
     const idMaquina = maquinaPosId ?? this.selectedMaquinaPosId;
     let maquina: any = null;
@@ -776,7 +776,26 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
       this.snackBar.open('Elegí la máquina POS', 'CERRAR', { duration: 3000 });
       return;
     }
-    const monto = Math.round(Number(this.valorInput) || 0);
+    // El POS cobra en la moneda de la cuenta de la máquina (guaraníes). Si el cajero está en otra
+    // moneda, se convierte con la cotización del cobro y se muestran los dos montos (D4).
+    const monedaPos: any = maquina.cuentaBancaria?.moneda;
+    let monto = Math.round(Number(this.valorInput) || 0);
+    let conversion: { montoOrigen: number; monedaOrigenId: number; cotizacion: number; equivalencia: string } | null = null;
+    if (!tokenExistente && monedaPos?.id && this.selectedMoneda && this.selectedMoneda.id !== monedaPos.id) {
+      if (!this.tieneCotizacion(this.selectedMoneda.id) || !this.tieneCotizacion(monedaPos.id)) {
+        this.snackBar.open(`No hay cotización de ${this.selectedMoneda.denominacion} para cobrar en el POS`, 'CERRAR', { duration: 5000 });
+        return;
+      }
+      const enPrincipal = this.convertToPrincipal(Number(this.valorInput) || 0, this.selectedMoneda.id);
+      monto = Math.round(monedaPos.id === this.data.principalMoneda?.id ? enPrincipal : this.convertFromPrincipal(enPrincipal, monedaPos.id));
+      const origen = Number(this.valorInput) || 0;
+      conversion = {
+        montoOrigen: origen, monedaOrigenId: this.selectedMoneda.id,
+        cotizacion: origen ? monto / origen : 0,
+        equivalencia: `= ${origen.toLocaleString('es-PY')} ${this.selectedMoneda.simbolo}`,
+      };
+    }
+    if (tokenExistente && montoExistente) monto = montoExistente;
     if (!tokenExistente && monto <= 0) return;
     this.addingLine = true;
     let manual = false;
@@ -787,7 +806,8 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
         data: {
           maquina: { id: maquina.id, nombre: maquina.nombre, integracion: maquina.integracion, permitirManualSiFalla: maquina.permitirManualSiFalla },
           monto, ventaId: this.data.venta.id, pagoId: this.pago?.id ?? null, medioElegido: this.selectedMedioPos,
-          tokenExistente,
+          tokenExistente, equivalencia: conversion?.equivalencia ?? null,
+          conversion: conversion ? { montoOrigen: conversion.montoOrigen, monedaOrigenId: conversion.monedaOrigenId, cotizacion: conversion.cotizacion } : null,
         },
       });
       const res: CobroPosDialogResult | null | undefined = await firstValueFrom(ref.afterClosed());
@@ -842,7 +862,7 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
 
   async atenderPosPendiente(p: PosPendienteRow): Promise<void> {
     if (!p.esHuerfano) {
-      await this.cobrarEnPos(p.token, p.maquinaPosId);
+      await this.cobrarEnPos(p.token, p.maquinaPosId, p.monto);
       return;
     }
     // Aprobado sin línea: se registra en esta venta.
@@ -966,6 +986,15 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
         (r.monedaOrigen?.id === monedaId && r.monedaDestino?.id === this.data.principalMoneda?.id)
     );
     return rate?.compraLocal || 1;
+  }
+
+  /** Hay cotización real (no el 1 por defecto de `getExchangeRate`). */
+  private tieneCotizacion(monedaId: number): boolean {
+    if (this.data.principalMoneda && monedaId === this.data.principalMoneda.id) return true;
+    return this.data.exchangeRates.some(
+      r => ((r.monedaOrigen?.id === this.data.principalMoneda?.id && r.monedaDestino?.id === monedaId)
+        || (r.monedaOrigen?.id === monedaId && r.monedaDestino?.id === this.data.principalMoneda?.id)) && Number(r.compraLocal) > 0,
+    );
   }
 
   private convertToPrincipal(valor: number, monedaId: number): number {
@@ -1548,7 +1577,12 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
     } else {
       // Errores del POS integrado: el mensaje va después del código (`POS_…: mensaje`).
       const pos = msg.match(/POS_[A-Z_]+:\s*([^\n]+)/);
-      if (pos) {
+      const permiso = msg.match(/PERMISO REQUERIDO:\s*([A-Z_]+)/);
+      if (permiso) {
+        texto = permiso[1] === 'POS_RESOLVER_COBROS'
+          ? 'Quitar un cobro con POS lo tiene que hacer un supervisor (permiso «Resolver cobros con POS»)'
+          : `Falta el permiso ${permiso[1]}`;
+      } else if (pos) {
         texto = pos[1];
         void this.cargarPosPendientes();
       }

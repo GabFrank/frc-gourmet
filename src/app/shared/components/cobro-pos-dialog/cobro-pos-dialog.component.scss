@@ -80,3 +80,10 @@ h2 {
   gap: 4px;
   .ancho { width: 100%; }
 }
+
+.candidato {
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px dashed var(--warning-color);
+  color: var(--text-primary);
+}

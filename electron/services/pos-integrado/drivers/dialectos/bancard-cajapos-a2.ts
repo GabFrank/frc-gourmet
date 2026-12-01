@@ -69,7 +69,10 @@ export const DIALECTO_BANCARD_CAJAPOS_A2: DialectoRestDosPasos = {
     }
     const lista: any[] = Array.isArray(json) ? json
       : (Object.values(json || {}).find((v) => Array.isArray(v)) as any[] | undefined) ?? [];
-    const coinciden = lista.filter((x) => Number(h.leer(x, ['monto'])) === i.monto);
+    // Una boleta que ya es de otro cobro registrado NO puede ser la de éste (dos clientes con el mismo monto).
+    const usadas = new Set((i.referenciasExcluidas ?? []).map(String));
+    const coinciden = lista.filter((x) => Number(h.leer(x, ['monto'])) === i.monto
+      && !usadas.has(String(h.leer(x, ['nroBoleta', 'boleta', 'nroReferencia']) ?? '')));
     if (coinciden.length === 0) return { ...base, tipo: 'NO_ENCONTRADO', mensaje: 'EL POS NO TIENE UNA VENTA APROBADA POR ESE MONTO' };
     if (coinciden.length > 1) return { ...base, tipo: 'SIN_RESPUESTA', mensaje: `Hay ${coinciden.length} ventas aprobadas por ese monto: verificá en el POS` };
     const { aprobacion, revisar } = h.aprobacionDe(coinciden[0], i.monto);

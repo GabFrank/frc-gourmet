@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron';
-import { crearLineaDeIntento, ErrorCobroPos, liberarIntentosDeLineas } from '../services/pos-integrado/cobro-pos.service';
+import { crearLineaDeIntento, ErrorCobroPos, huboFalloRecienteDelPos, liberarIntentosDeLineas } from '../services/pos-integrado/cobro-pos.service';
 import { assertSinCobrosPosPendientesVenta } from '../services/pos-integrado/cobro-pos-guardas';
 import { MaquinaPos } from '../../src/app/database/entities/financiero/maquina-pos.entity';
 import { DataSource, Brackets } from 'typeorm';
@@ -1323,7 +1323,15 @@ export function registerComprasHandlers(dataSource: DataSource, getCurrentUser: 
         'cuentasBancarias',
         'cuentasBancarias.moneda',
       ],
-    });
+    }).then((formas) => formas.map((f: any) => ({
+      ...f,
+      // Lo que la caja necesita de cada máquina; la red del POS y los datos del comercio no salen
+      // por este canal (no pide permiso y /api/rpc es default-allow).
+      maquinasPos: (f.maquinasPos ?? []).map((m: any) => {
+        const { host: _h, puerto: _p, configJson: _c, codigoTerminal: _t, codigoComercio: _co, codigoBarra: _b, dispositivo, ...resto } = m;
+        return { ...resto, dispositivo: dispositivo ? { id: dispositivo.id } : null };
+      }),
+    })));
   });
 
   ipcMain.handle('getFormaPago', async (_event: any, id: number) => {
@@ -1559,6 +1567,33 @@ export function registerComprasHandlers(dataSource: DataSource, getCurrentUser: 
     return await repo.find({ where: { pago: { id: pagoId } as any }, relations: ['moneda', 'formaPago'], order: { id: 'ASC' } });
   });
 
+  /**
+   * POS integrado: una línea en una máquina integrada sólo nace de un cobro aprobado. A mano sólo
+   * si la máquina lo permite Y el POS falló hace poco (queda en el log). Una forma de pago con
+   * máquinas integradas exige elegir la máquina (si no, omitirla saltearía todo esto).
+   * Devuelve true si es una carga manual permitida.
+   */
+  const validarLineaManualPos = async (linea: any, cargaManual: boolean): Promise<boolean> => {
+    const maquinaPosId = Number(linea?.maquinaPosId) || null;
+    if (!maquinaPosId) {
+      const formaId = Number(linea?.formaPago?.id ?? linea?.formaPago) || null;
+      if (!formaId) return false;
+      const forma = await dataSource.getRepository(FormasPago).findOne({ where: { id: formaId }, relations: ['maquinasPos'] });
+      if ((forma?.maquinasPos ?? []).some((m: any) => m.integracion && m.activo !== false)) {
+        throw new Error('POS_REQUIERE_COBRO_INTEGRADO: Elegí la máquina POS');
+      }
+      return false;
+    }
+    const maq = await dataSource.getRepository(MaquinaPos).findOne({ where: { id: maquinaPosId } });
+    if (!maq?.integracion) return false;
+    if (!cargaManual) throw new Error('POS_REQUIERE_COBRO_INTEGRADO: Esta máquina POS cobra por sistema: usá «Cobrar en POS»');
+    if (!maq.permitirManualSiFalla) throw new Error('POS_REQUIERE_COBRO_INTEGRADO: Esta máquina POS no permite cargar cobros a mano');
+    if (!(await huboFalloRecienteDelPos(dataSource, maq.id))) {
+      throw new Error('POS_REQUIERE_COBRO_INTEGRADO: La carga a mano sólo se permite si el POS no respondió hace poco: probá cobrar en el POS');
+    }
+    return true;
+  };
+
   ipcMain.handle('createPagoDetalle', async (_event: any, data: any) => {
     await ensurePermission(dataSource, getCurrentUser, ['VENTAS_COBRAR', 'COMPRAS_GESTIONAR']);
     // Mismo gate que `createPago`: sin esto, una terminal ajena que encuentra el
@@ -1614,12 +1649,9 @@ export function registerComprasHandlers(dataSource: DataSource, getCurrentUser: 
       // Con un cobro POS en curso o sin respuesta no se carga otro pago: el POS pudo haber cobrado.
       if (ventaDelPago) await assertSinCobrosPosPendientesVenta(dataSource, ventaDelPago.id);
     }
-    if (detalleData?.maquinaPosId) {
-      const maq = await dataSource.getRepository(MaquinaPos).findOne({ where: { id: Number(detalleData.maquinaPosId) } });
-      if (maq?.integracion) {
-        if (!(cargaManualPos && maq.permitirManualSiFalla)) {
-          throw new Error('POS_REQUIERE_COBRO_INTEGRADO: Esta máquina POS cobra por sistema: usá «Cobrar en POS»');
-        }
+    if ((detalleData?.tipo ?? 'PAGO') === 'PAGO') {
+      const manual = await validarLineaManualPos(detalleData, !!cargaManualPos);
+      if (manual) {
         detalleData.observacion = `CARGA MANUAL POS${detalleData.observacion ? ' · ' + detalleData.observacion : ''}`.toUpperCase().slice(0, 500);
       }
     }
@@ -1658,7 +1690,16 @@ export function registerComprasHandlers(dataSource: DataSource, getCurrentUser: 
     const repo = dataSource.getRepository(PagoDetalle);
     const entity = await repo.findOneBy({ id });
     if (!entity) throw new Error(`PagoDetalle ID ${id} not found`);
-    const { posIntentoId: _posIgnorado, ...cambios } = data ?? {};
+    const { posIntentoId: _posIgnorado, cargaManualPos: _manualIgnorado, ...cambios } = data ?? {};
+    // Soltar un cobro con POS (desactivar la línea) deja el cobro para anular: es de supervisor.
+    if (entity.posIntentoId && cambios.activo === false) await ensurePermission(dataSource, getCurrentUser, 'POS_RESOLVER_COBROS');
+    if (!entity.posIntentoId && ('maquinaPosId' in cambios || 'formaPago' in cambios)) {
+      // Pasar una línea común a una máquina integrada sería anotar un cobro con tarjeta sin cobrarlo.
+      const destino = { ...cambios, maquinaPosId: 'maquinaPosId' in cambios ? cambios.maquinaPosId : entity.maquinaPosId,
+        formaPago: cambios.formaPago ?? (await repo.findOne({ where: { id }, relations: ['formaPago'] }))?.formaPago };
+      const antes = entity.maquinaPosId ?? null;
+      if ((destino.maquinaPosId ?? null) !== antes || 'formaPago' in cambios) await validarLineaManualPos(destino, false);
+    }
     if (entity.posIntentoId) {
       // Una línea de cobro con POS refleja lo que cobró el aparato: no se edita su dinero.
       if (cambios.valor !== undefined && Number(cambios.valor) !== Number(entity.valor)) {
@@ -1687,6 +1728,9 @@ export function registerComprasHandlers(dataSource: DataSource, getCurrentUser: 
       throw new Error('PAGO_DETALLE_EN_COBRO_PARCIAL');
     }
     const teniaIntento = !!entity.posIntentoId;
+    // Quitar un cobro con POS lo deja para anular: es de supervisor (si no, un cajero podría
+    // quitar la tarjeta, cobrar en efectivo y quedarse la diferencia).
+    if (teniaIntento) await ensurePermission(dataSource, getCurrentUser, 'POS_RESOLVER_COBROS');
     await repo.remove(entity);
     // POS integrado: se borra la línea, no la plata cobrada. El intento vuelve a huérfano
     // (después del remove: si se corta en el medio, `repararVinculo` lo limpia al leer).

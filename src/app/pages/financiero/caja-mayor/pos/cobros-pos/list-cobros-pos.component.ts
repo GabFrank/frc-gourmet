@@ -22,6 +22,7 @@ import { RepositoryService } from 'src/app/database/repository.service';
 import { ConfirmationDialogComponent } from 'src/app/shared/components/confirmation-dialog/confirmation-dialog.component';
 import { CATALOGO_OPERACIONES_POS } from 'src/app/shared/utils/pos-operaciones.util';
 import { DetalleCobroPosDialogComponent } from './detalle-cobro-pos-dialog.component';
+import { HasPermissionDirective } from 'src/app/shared/directives/has-permission.directive';
 
 interface FilaCobroPos {
   token: string;
@@ -44,7 +45,6 @@ interface FilaCobroPos {
   puedeAnulacionManual: boolean;
   puedeVincular: boolean;
   maquinaPosId: number;
-  tieneAcciones: boolean;
 }
 
 const ETIQUETA_ESTADO: Record<string, string> = {
@@ -60,7 +60,7 @@ const ETIQUETA_ESTADO: Record<string, string> = {
   imports: [
     CommonModule, FormsModule, MatTableModule, MatButtonModule, MatIconModule, MatMenuModule, MatCardModule,
     MatProgressSpinnerModule, MatSnackBarModule, MatDialogModule, MatTooltipModule, MatPaginatorModule,
-    MatFormFieldModule, MatSelectModule, MatInputModule, MatDatepickerModule, MatNativeDateModule, MatCheckboxModule, DatePipe,
+    MatFormFieldModule, MatSelectModule, MatInputModule, MatDatepickerModule, MatNativeDateModule, MatCheckboxModule, DatePipe, HasPermissionDirective,
   ],
   templateUrl: './list-cobros-pos.component.html',
   styleUrls: ['./list-cobros-pos.component.scss'],
@@ -73,7 +73,7 @@ export class ListCobrosPosComponent implements OnInit {
   pageIndex = 0;
   loading = false;
   maquinas: any[] = [];
-  readonly estados = Object.keys(ETIQUETA_ESTADO).filter((e) => !['CREADO', 'ENVIADO_PASO1', 'ESPERANDO_PASO2'].includes(e));
+  readonly estados = Object.keys(ETIQUETA_ESTADO).filter((e) => !['CREADO', 'ENVIADO_PASO1', 'ESPERANDO_PASO2', 'ENVIADO_PASO2'].includes(e));
   readonly etiquetaEstado = ETIQUETA_ESTADO;
   // Filtros (se aplican con el botón, sin filtrar en vivo)
   fDesde: Date | null = null;
@@ -143,9 +143,7 @@ export class ListCobrosPosComponent implements OnInit {
       puedeAnulacionManual: huerfano,
       puedeVincular: huerfano,
       maquinaPosId: i.maquinaPosId,
-      tieneAcciones: false,
     };
-    f.tieneAcciones = true;
     return f;
   }
 
@@ -221,7 +219,7 @@ export class ListCobrosPosComponent implements OnInit {
         this.snack.open('Ninguna forma de pago usa ese POS', 'CERRAR', { duration: 5000 });
         return;
       }
-      const r = await firstValueFrom(this.repo.posCobroVincular({ token: f.token, pagoId: venta.pago.id, formaPagoId: forma.id, otraVenta: ventaId !== f.ventaId }));
+      const r = await firstValueFrom(this.repo.posCobroVincular({ token: f.token, pagoId: venta.pago.id, formaPagoId: forma.id, otraVenta: true }));
       this.snack.open(r?.ok ? `Registrado en la venta ${ventaId}` : (r?.mensaje || 'No se pudo registrar'), 'CERRAR', { duration: 5000 });
     } catch (e: any) {
       this.snack.open(e?.message || 'No se pudo registrar', 'CERRAR', { duration: 5000 });

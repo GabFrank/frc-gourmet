@@ -106,10 +106,30 @@ async function registrarLog(ds: DataSource, intentoId: number | null, maquinaPos
   }
 }
 
-/** El nombre completo del titular no se guarda: sólo la inicial. */
-function recortarTitular(t: string | null): string | null {
+/** Claves que pueden traer el nombre del titular, en cualquier proveedor. */
+const CLAVE_TITULAR = /nombre.?cliente|titular|card.?holder|holder.?name|nombre.?tarjetahabiente|customer.?name/i;
+
+/**
+ * El nombre completo del titular no se guarda: sólo la inicial. Recorre el JSON entero (cualquier
+ * proveedor, cualquier profundidad); si no es JSON, recorta los pares `"clave": "valor"` sensibles.
+ */
+export function recortarTitular(t: string | null): string | null {
   if (!t) return t;
-  return t.replace(/("nombreCliente"\s*:\s*")([^"]*)(")/gi, (_m, a, n: string, c) => `${a}${n ? n.charAt(0) + '.' : ''}${c}`);
+  const inicial = (v: any) => (typeof v === 'string' && v ? v.trim().charAt(0) + '.' : v);
+  try {
+    const recorrer = (o: any): any => {
+      if (Array.isArray(o)) return o.map(recorrer);
+      if (o && typeof o === 'object') {
+        const r: any = {};
+        for (const [k, v] of Object.entries(o)) r[k] = CLAVE_TITULAR.test(k) ? inicial(v) : recorrer(v);
+        return r;
+      }
+      return o;
+    };
+    return JSON.stringify(recorrer(JSON.parse(t)));
+  } catch {
+    return t.replace(/("([^"]*)"\s*:\s*")([^"]*)(")/g, (m, a, k: string, v: string, c) => (CLAVE_TITULAR.test(k) ? `${a}${v ? v.charAt(0) + '.' : ''}${c}` : m));
+  }
 }
 
 const norm = (s?: string | null) => (s ?? '').trim().toUpperCase().replace(/^0+/, '');
@@ -181,6 +201,14 @@ export async function iniciarCobro(ds: DataSource, input: IniciarCobroInput): Pr
   if (monto > driver.topeMonto(input.operacion)) throw new ErrorCobroPos('POS_MONTO_INVALIDO', 'El monto supera el máximo que acepta el POS');
   const { parametros, error } = normalizarParametros(input.operacion, input.parametros);
   if (error) throw new ErrorCobroPos('POS_PARAMETRO_INVALIDO', error);
+  // Todo cobro es de una venta: un intento sin venta sería un comodín vinculable a cualquiera.
+  if (!input.ventaId) throw new ErrorCobroPos('POS_SIN_VENTA', 'El cobro con POS tiene que ser de una venta');
+  // Los POS cobran en la moneda de su cuenta (guaraníes): la línea se registra en esa moneda.
+  const monedaCuenta: any = (m.cuentaBancaria as any)?.moneda;
+  if (!monedaCuenta?.id) throw new ErrorCobroPos('POS_MONEDA', 'La máquina POS no tiene cuenta bancaria con moneda');
+  if (monedaCuenta.principal === false) {
+    throw new ErrorCobroPos('POS_MONEDA', `La cuenta de la máquina está en ${monedaCuenta.denominacion ?? 'otra moneda'}: el POS sólo cobra en la moneda principal`);
+  }
   await assertSinCobrosPosPendientes(ds, input.ventaId);
   // El host se valida acá también (no sólo al guardar la máquina).
   await destinoDe(m, driver);
@@ -335,7 +363,7 @@ async function finalizar(ds: DataSource, id: number, desde: string[], r: Resulta
   if (cambios.estado === PosIntentoEstado.APROBADO) {
     const motivo = 'APROBADO DESPUÉS DE DECLARARLO SIN COBRO';
     const prev = await repoI(ds).findOne({ where: { id } });
-    await transicion(ds, id, [PosIntentoEstado.DESCARTADO, PosIntentoEstado.SIN_RESPUESTA, PosIntentoEstado.ERROR, PosIntentoEstado.CANCELADO], {
+    await transicion(ds, id, [PosIntentoEstado.DESCARTADO, PosIntentoEstado.SIN_RESPUESTA, PosIntentoEstado.ERROR, PosIntentoEstado.CANCELADO, PosIntentoEstado.SIN_COBRO], {
       ...cambios, lockMaquinaPosId: null, revisar: true,
       motivoRevision: [prev?.motivoRevision, cambios.motivoRevision, motivo].filter(Boolean).join(' · ').slice(0, 500),
     });
@@ -350,16 +378,36 @@ export async function intentoPorToken(ds: DataSource, token: string): Promise<Po
   return i;
 }
 
-export async function consultarCobro(ds: DataSource, token: string): Promise<PosIntentoCobro> {
+/**
+ * Consulta al POS un cobro sin respuesta. Si la consulta no identifica el cobro con certeza (p. ej.
+ * Bancard: busca por monto entre las últimas aprobadas), NO lo da por aprobado: lo deja sin
+ * respuesta con el candidato a la vista, y sólo `confirmar` (supervisor) lo adjunta.
+ */
+export async function consultarCobro(ds: DataSource, token: string, confirmar = false): Promise<{ intento: PosIntentoCobro; candidato: string | null }> {
   const i = await intentoPorToken(ds, token);
   if (i.estado !== PosIntentoEstado.SIN_RESPUESTA) throw new ErrorCobroPos('POS_ESTADO_INVALIDO', 'Sólo se consulta un cobro sin respuesta');
   const m = await ds.getRepository(MaquinaPos).findOne({ where: { id: i.maquinaPosId } });
   const driver = driverPorId(i.integracion);
   if (!m || !driver?.consultar) throw new ErrorCobroPos('POS_SIN_CONSULTA', 'Este POS no permite consultar el resultado: verificá en el aparato');
-  const r = await driver.consultar(await destinoDe(m, driver), vista(i), deps.ctx);
+  // Referencias de esta máquina que ya son de otro cobro: no pueden ser la de éste.
+  const usadas = await repoI(ds).find({
+    select: ['numeroReferencia'] as any,
+    where: { maquinaPosId: i.maquinaPosId, estado: In([PosIntentoEstado.APROBADO, PosIntentoEstado.ANULADO, PosIntentoEstado.ANULACION_SOLICITADA]) },
+  });
+  const v = { ...vista(i), referenciasExcluidas: usadas.map((x) => x.numeroReferencia).filter((x): x is string => !!x) };
+  const r = await driver.consultar(await destinoDe(m, driver), v, deps.ctx);
   await registrarLog(ds, i.id, i.maquinaPosId, r.intercambios);
-  if (r.tipo === 'APROBADO' || r.tipo === 'RECHAZADO') {
-    const extra: Partial<PosIntentoCobro> = r.requiereConfirmacion ? { mensaje: 'ENCONTRADO POR CONSULTA: CONFIRMÁ QUE SEA ESTE COBRO' } : {};
+  let candidato: string | null = null;
+  if (r.tipo === 'APROBADO' && r.requiereConfirmacion && !confirmar) {
+    const a = r.aprobacion ?? {};
+    candidato = [a.marca, a.panEnmascarado ? `****${String(a.panEnmascarado).slice(-4)}` : null,
+      a.codigoAutorizacion ? `AUT ${a.codigoAutorizacion}` : null, a.numeroReferencia ? `REF ${a.numeroReferencia}` : null,
+      a.monto != null ? `₲ ${a.monto}` : null].filter(Boolean).join(' · ');
+    await repoI(ds).update({ id: i.id, estado: PosIntentoEstado.SIN_RESPUESTA }, {
+      mensaje: `EL POS TIENE UN COBRO QUE PODRÍA SER ÉSTE (${candidato}). UN SUPERVISOR TIENE QUE CONFIRMARLO`.slice(0, 255),
+    });
+  } else if (r.tipo === 'APROBADO' || r.tipo === 'RECHAZADO') {
+    const extra: Partial<PosIntentoCobro> = r.requiereConfirmacion ? { mensaje: 'RECUPERADO POR CONSULTA, CONFIRMADO POR SUPERVISOR' } : {};
     await finalizar(ds, i.id, [PosIntentoEstado.SIN_RESPUESTA], r, extra);
   } else {
     const msj = r.tipo === 'NO_ENCONTRADO'
@@ -367,7 +415,7 @@ export async function consultarCobro(ds: DataSource, token: string): Promise<Pos
       : r.mensaje ?? 'El POS sigue sin responder';
     await repoI(ds).update({ id: i.id, estado: PosIntentoEstado.SIN_RESPUESTA }, { mensaje: msj.slice(0, 255) });
   }
-  return repoI(ds).findOneOrFail({ where: { id: i.id } });
+  return { intento: await repoI(ds).findOneOrFail({ where: { id: i.id } }), candidato };
 }
 
 export async function descartarCobro(ds: DataSource, token: string, usuarioId: number | null, observacion: string, forzar: boolean): Promise<PosIntentoCobro> {
@@ -447,20 +495,33 @@ export async function recuperarAlArranque(ds: DataSource, edadMinimaMs = EDAD_MI
 
 // ------------------------------------------------------------------ línea de pago
 
+/** `pago_detalle_id` reservado: un `createPagoDetalle` en curso (0) o una anulación en curso (-1). */
+const RECLAMO_LINEA = 0;
+const RECLAMO_ANULACION = -1;
+const RECLAMO_VENCE_MS: Record<number, number> = { [RECLAMO_LINEA]: 30_000, [RECLAMO_ANULACION]: 5 * 60_000 };
+
 /**
- * Repara un vínculo a medias: `pago_detalle_id = 0` (reclamo de un `createPagoDetalle` que no
- * terminó) o apuntando a una línea que ya no existe / no está activa.
+ * Repara un vínculo a medias: un reclamo que quedó colgado por un corte, o un intento que apunta a
+ * una línea que ya no existe / no está activa, o una línea activa que el intento no conoce.
+ * Un reclamo RECIENTE se respeta: puede ser otra petición trabajando ahora mismo.
  */
 export async function repararVinculo(ds: DataSource, i: PosIntentoCobro): Promise<PosIntentoCobro> {
-  if (i.pagoDetalleId == null) return i;
   const linea = await ds.getRepository(PagoDetalle).findOne({ where: { posIntentoId: i.id } as any, relations: ['pago'] });
+  const actual = i.pagoDetalleId ?? null;
   if (linea && linea.activo) {
-    if (i.pagoDetalleId !== linea.id) {
-      await repoI(ds).update({ id: i.id, pagoDetalleId: i.pagoDetalleId as any }, { pagoDetalleId: linea.id, pagoId: (linea.pago as any)?.id ?? i.pagoId });
+    if (actual !== linea.id) {
+      await repoI(ds).update({ id: i.id }, { pagoDetalleId: linea.id, pagoId: (linea.pago as any)?.id ?? i.pagoId });
     }
-  } else {
+  } else if (actual != null) {
+    const vence = RECLAMO_VENCE_MS[actual];
+    if (vence !== undefined) {
+      const movido = new Date((i as any).updatedAt ?? i.createdAt).getTime();
+      if (Number.isFinite(movido) && Date.now() - movido < vence) return i;
+    }
     if (linea) await ds.getRepository(PagoDetalle).update({ id: linea.id }, { posIntentoId: null } as any);
-    await repoI(ds).update({ id: i.id, pagoDetalleId: i.pagoDetalleId as any }, { pagoDetalleId: null });
+    await repoI(ds).update({ id: i.id, pagoDetalleId: actual as any }, { pagoDetalleId: null });
+  } else {
+    return i;
   }
   return repoI(ds).findOneOrFail({ where: { id: i.id } });
 }
@@ -510,7 +571,8 @@ export async function crearLineaDeIntento(ds: DataSource, input: LineaDeIntentoI
 
   const venta = await ds.getRepository(Venta).findOne({ where: { pago: { id: pagoId } } as any });
   if (!venta) throw new ErrorCobroPos('POS_PAGO_INVALIDO', 'El pago no pertenece a una venta');
-  if (i.ventaId && i.ventaId !== venta.id && !input.permitirOtraVenta) {
+  // Un intento sin venta tampoco se adjunta libremente: sólo un supervisor elige la venta.
+  if ((i.ventaId ?? null) !== venta.id && !input.permitirOtraVenta) {
     throw new ErrorCobroPos('POS_INTENTO_DE_OTRA_VENTA', 'Ese cobro con POS es de otra venta');
   }
   const forma = await ds.getRepository(FormasPago).findOne({ where: { id: Number(input.formaPagoId) }, relations: ['maquinasPos'] });
@@ -523,6 +585,8 @@ export async function crearLineaDeIntento(ds: DataSource, input: LineaDeIntentoI
   if (!reclamo.affected) {
     const l = await existente();
     if (l) return l;
+    const f = await repoI(ds).findOne({ where: { id: i.id } });
+    if (f?.pagoDetalleId === RECLAMO_ANULACION) throw new ErrorCobroPos('POS_INTENTO_ANULANDO', 'Ese cobro con POS se está anulando');
     throw new ErrorCobroPos('POS_INTENTO_YA_USADO', 'Ese cobro con POS se está registrando en otra línea');
   }
   try {
@@ -541,10 +605,13 @@ export async function crearLineaDeIntento(ds: DataSource, input: LineaDeIntentoI
       createdBy: input.usuarioId ? ({ id: input.usuarioId } as any) : undefined,
     } as any);
     const guardada = await repoPD.save(linea as any) as PagoDetalle;
-    await repoI(ds).update({ id: i.id, pagoDetalleId: 0 as any }, {
+    const cierre = {
       pagoDetalleId: guardada.id, pagoId,
       ...(input.permitirOtraVenta && i.ventaId !== venta.id ? { ventaId: venta.id, resolucion: 'VINCULADO', resueltoPorId: input.usuarioId ?? null } : {}),
-    });
+    };
+    const fin = await repoI(ds).update({ id: i.id, pagoDetalleId: RECLAMO_LINEA as any }, cierre);
+    // Si alguien soltó el reclamo entre medio, la línea existe y manda (el índice único la protege).
+    if (!fin.affected) await repoI(ds).update({ id: i.id }, cierre);
     return (await repoPD.findOne({ where: { id: guardada.id }, relations: ['pago', 'moneda', 'formaPago'] }))!;
   } catch (e) {
     if (violaUnico(e, 'UQ_pagos_detalles_pos_intento', 'pagos_detalles.pos_intento_id')) {
@@ -573,7 +640,7 @@ export async function pendientesDe(ds: DataSource, filtro: { ventaId?: number; c
   const xs = await repoI(ds).find({ where: [
     { ...where, estado: In(POS_ESTADOS_ACTIVOS as PosIntentoEstado[]) },
     { ...where, estado: PosIntentoEstado.APROBADO, pagoDetalleId: IsNull() },
-    { ...where, estado: PosIntentoEstado.APROBADO, pagoDetalleId: 0 },
+    { ...where, estado: PosIntentoEstado.APROBADO, pagoDetalleId: RECLAMO_LINEA },
   ], order: { id: 'ASC' } });
   const out: PosIntentoCobro[] = [];
   for (const x of xs) out.push(x.estado === PosIntentoEstado.APROBADO ? await repararVinculo(ds, x) : x);
@@ -586,26 +653,47 @@ export async function anularCobro(ds: DataSource, token: string, usuarioId: numb
   let i = await intentoPorToken(ds, token);
   i = await repararVinculo(ds, i);
   if (i.estado !== PosIntentoEstado.APROBADO) throw new ErrorCobroPos('POS_ESTADO_INVALIDO', 'Sólo se anula un cobro aprobado');
-  if (i.pagoDetalleId) throw new ErrorCobroPos('POS_INTENTO_CON_LINEA', 'El cobro está registrado en una venta: quitá la línea o cancelá la venta primero');
+  if (i.pagoDetalleId) throw new ErrorCobroPos('POS_INTENTO_CON_LINEA', 'El cobro está registrado en una venta (o se está registrando): quitá la línea o cancelá la venta primero');
   const obs = String(observacion ?? '').trim();
   if (obs.length < 5) throw new ErrorCobroPos('POS_OBSERVACION_REQUERIDA', 'Indicá el motivo de la anulación');
+  const resolucion = (estado: PosIntentoEstado, motivo: string) => ({
+    estado, resolucion: motivo, resueltoPorId: usuarioId, observacionResolucion: obs.toUpperCase().slice(0, 255),
+  });
   if (manual) {
-    const ok = await transicion(ds, i.id, [PosIntentoEstado.APROBADO], {
-      estado: PosIntentoEstado.ANULACION_SOLICITADA, resolucion: 'ANULACION_SOLICITADA', resueltoPorId: usuarioId,
-      observacionResolucion: obs.toUpperCase().slice(0, 255),
-    });
-    if (!ok) throw new ErrorCobroPos('POS_ESTADO_INVALIDO', 'El cobro cambió de estado mientras tanto');
+    const ok = await repoI(ds).update({ id: i.id, estado: PosIntentoEstado.APROBADO, pagoDetalleId: IsNull() as any },
+      resolucion(PosIntentoEstado.ANULACION_SOLICITADA, 'ANULACION_SOLICITADA'));
+    if (!ok.affected) throw new ErrorCobroPos('POS_ESTADO_INVALIDO', 'El cobro cambió mientras tanto (¿se registró en una venta?)');
     return repoI(ds).findOneOrFail({ where: { id: i.id } });
   }
   const m = await ds.getRepository(MaquinaPos).findOne({ where: { id: i.maquinaPosId } });
   const driver = driverPorId(i.integracion);
   if (!m || !driver?.anular) throw new ErrorCobroPos('POS_SIN_ANULACION', 'Este POS no anula por sistema: registrá la anulación solicitada al proveedor');
-  const r = await driver.anular(await destinoDe(m, driver), vista(i), deps.ctx);
+  const destino = await destinoDe(m, driver);
+  // Reclamo ANTES de llamar al POS: mientras anula, nadie lo registra en una venta.
+  const reclamo = await repoI(ds).update({ id: i.id, estado: PosIntentoEstado.APROBADO, pagoDetalleId: IsNull() as any }, { pagoDetalleId: RECLAMO_ANULACION });
+  if (!reclamo.affected) throw new ErrorCobroPos('POS_ESTADO_INVALIDO', 'El cobro cambió mientras tanto (¿se registró en una venta?)');
+  let r: ResultadoPos;
+  try {
+    r = await driver.anular(destino, vista(i), deps.ctx);
+  } catch (e) {
+    await repoI(ds).update({ id: i.id, pagoDetalleId: RECLAMO_ANULACION as any }, { pagoDetalleId: null });
+    throw e;
+  }
   await registrarLog(ds, i.id, i.maquinaPosId, r.intercambios);
-  if (r.tipo !== 'APROBADO') throw new ErrorCobroPos('POS_ANULACION_RECHAZADA', r.mensaje || 'El POS no anuló');
-  await transicion(ds, i.id, [PosIntentoEstado.APROBADO], {
-    estado: PosIntentoEstado.ANULADO, resolucion: 'ANULADO', resueltoPorId: usuarioId, observacionResolucion: obs.toUpperCase().slice(0, 255),
-  });
+  if (r.tipo !== 'APROBADO') {
+    const dudoso = r.tipo === 'SIN_RESPUESTA';
+    await repoI(ds).update({ id: i.id, pagoDetalleId: RECLAMO_ANULACION as any }, {
+      pagoDetalleId: null,
+      ...(dudoso ? { revisar: true, motivoRevision: [i.motivoRevision, 'ANULACIÓN SIN RESPUESTA: VERIFICAR EN EL POS'].filter(Boolean).join(' · ').slice(0, 500) } : {}),
+    });
+    throw new ErrorCobroPos('POS_ANULACION_RECHAZADA', r.mensaje || 'El POS no anuló');
+  }
+  const fin = await repoI(ds).update({ id: i.id, estado: PosIntentoEstado.APROBADO },
+    { ...resolucion(PosIntentoEstado.ANULADO, 'ANULADO'), pagoDetalleId: null });
+  if (!fin.affected) {
+    // El POS anuló pero el intento cambió entre medio: queda marcado para que alguien lo mire.
+    await repoI(ds).update({ id: i.id }, { revisar: true, motivoRevision: 'ANULADO EN EL POS CON EL COBRO CAMBIADO EN EL SISTEMA' });
+  }
   return repoI(ds).findOneOrFail({ where: { id: i.id } });
 }
 
@@ -645,3 +733,17 @@ export function startRecuperacionPos(ds: DataSource): void {
   timerRecuperacion = setInterval(correr, 60_000);
 }
 export function stopRecuperacionPos(): void { if (timerRecuperacion) clearInterval(timerRecuperacion); timerRecuperacion = null; }
+
+/**
+ * La carga a mano en una máquina integrada sólo vale si el POS falló de verdad hace poco: un eco o
+ * un cobro de esa máquina que no llegó al aparato en los últimos minutos (queda en el log).
+ * Sin esto, `cargaManualPos` sería un interruptor para anotar cobros con tarjeta sin cobrarlos.
+ */
+export async function huboFalloRecienteDelPos(ds: DataSource | EntityManager, maquinaPosId: number, ventanaMs = 15 * 60_000): Promise<boolean> {
+  const desde = Date.now() - ventanaMs;
+  const logs = await ds.getRepository(PosIntentoCobroLog).find({
+    where: { maquinaPosId, fase: In(['conexion', 'enviado']) as any },
+    order: { id: 'DESC' }, take: 20,
+  });
+  return logs.some((l) => new Date(l.createdAt).getTime() >= desde);
+}

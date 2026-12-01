@@ -10,6 +10,8 @@ import { listarDrivers, driverPorId } from '../electron/services/pos-integrado/d
 import { motivoHostInvalido, resolverHostPos } from '../electron/services/pos-integrado/validar-host';
 import { DestinoPos, DriverPos, IntentoVista } from '../electron/services/pos-integrado/tipos';
 import { normalizarParametros } from '../src/app/shared/utils/pos-operaciones.util';
+import { aEntero } from '../electron/services/pos-integrado/drivers/rest-dos-pasos.driver';
+import { recortarTitular } from '../electron/services/pos-integrado/cobro-pos.service';
 
 let pass = 0, fail = 0;
 function ok(c: boolean, msg: string, extra?: any) {
@@ -49,6 +51,13 @@ async function main() {
     && normalizarParametros('TARJETA_CUOTAS', { cuotas: '3', otra: 'x' }).parametros['otra'] === undefined, 'cuotas normalizadas, claves ajenas descartadas');
   ok(normalizarParametros('BILLETERA_PERSONAL', {}).error !== null, 'billetera sin celular rechazada');
   ok(normalizarParametros('QR_PIX', {}).error === null, 'PIX sin CPF permitido');
+
+  console.log('Lectura de montos y datos del titular');
+  ok(aEntero('50000.00') === 50000 && aEntero('150.000') === 150000 && aEntero('1.500.000') === 1500000 && aEntero(75000) === 75000 && aEntero('1000,5') === 1001,
+    'montos: decimales y separador de miles', [aEntero('50000.00'), aEntero('150.000'), aEntero('1.500.000'), aEntero('1000,5')]);
+  const red = recortarTitular(JSON.stringify({ a: { cardHolderName: 'JUAN PEREZ' }, nombreCliente: 'Ramos/Luis', lista: [{ titular: 'MARIA' }], monto: 1 }))!;
+  ok(!/JUAN PEREZ|Ramos\/Luis|MARIA/.test(red) && /"monto":1/.test(red), 'titular recortado en cualquier clave y profundidad', red);
+  ok(!/Ramos/.test(recortarTitular('{"nombreCliente": "Ramos/Luis", roto')!), 'titular recortado aunque el JSON esté roto');
 
   console.log('Validación de host (SSRF)');
   ok(motivoHostInvalido('192.168.0.50', false) === null, 'IP privada ok');
@@ -116,6 +125,17 @@ async function main() {
     sf.proximos.paso2.push('montoDistinto');
     ({ r2 } = await cobroTarjeta(driverFeitianDinelco, sf));
     ok(r2?.tipo === 'APROBADO' && (r2.revisar ?? []).some((m: string) => /MONTO/.test(m)), 'monto aprobado distinto → revisar', r2?.revisar);
+    for (const [c, esperado, nombre] of [
+      ['noAprobada', 'RECHAZADO', '«TRANSACCION NO APROBADA» sin código → rechazo (no aprobado por contener APROBAD)'],
+      ['noAprobadaConCodigo', 'SIN_RESPUESTA', '«NO APROBADA» con código de autorización → contradictorio: SIN_RESPUESTA'],
+      ['procesandoConCodigo', 'APROBADO', 'mensaje que no confirma pero con código → aprobado a revisar'],
+      ['procesandoSinCodigo', 'SIN_RESPUESTA', 'mensaje que no confirma y sin código → SIN_RESPUESTA (nunca rechazo: liberaría el POS)'],
+    ] as const) {
+      sf.proximos.paso2.push(c as any);
+      ({ r2 } = await cobroTarjeta(driverFeitianDinelco, sf));
+      ok(r2?.tipo === esperado, nombre, r2?.tipo);
+      if (c === 'procesandoConCodigo') ok((r2?.revisar ?? []).some((m: string) => /NO CONFIRMA/.test(m)), '  …con el motivo de revisión', r2?.revisar);
+    }
     sf.proximos.paso2.push('ocupado', 'ocupado');
     ({ r2 } = await cobroTarjeta(driverFeitianDinelco, sf));
     ok(r2?.tipo === 'APROBADO' && r2.intercambios.length === 3, 'ocupado transitorio en el paso 2 → reintenta y aprueba', { t: r2?.tipo, n: r2?.intercambios?.length });
@@ -144,8 +164,9 @@ async function main() {
     sf.proximos.unPaso.push('colgar');
     const qrc = await driverFeitianDinelco.iniciar(destino(sf), { operacion: 'QR', facturaNro: String(++fact), monto: 33000 }, ctx);
     ok(qrc.tipo === 'SIN_RESPUESTA', 'QR colgado → SIN_RESPUESTA (un paso: pudo cobrar)', qrc.tipo);
+    const antesQr = sf.llamadas.length;
     const qrRec = await driverFeitianDinelco.consultar!(destino(sf), { operacion: 'QR', facturaNro: String(fact), monto: 33000, cuerpoPaso1: qrc.cuerpoEnviado }, ctx);
-    ok(qrRec.tipo === 'APROBADO', 'consultar un QR reenvía el paso único', qrRec.tipo);
+    ok(qrRec.tipo === 'NO_ENCONTRADO' && sf.llamadas.length === antesQr, 'consultar un QR NO lo reenvía (sería un cobro nuevo): pide verificar en el POS', qrRec.tipo);
     const noSop = await driverBancardCajaPosA2.iniciar(destino(sf), { operacion: 'SPI', facturaNro: '1', monto: 1 }, ctx);
     ok(noSop.tipo === 'RECHAZADO' && noSop.intercambios.length === 0, 'operación no soportada → rechazo sin tocar la red');
   } finally {

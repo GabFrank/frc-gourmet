@@ -53,7 +53,8 @@
   background: var(--surface-variant);
   &.verde { color: var(--success-text); border: 1px solid var(--success-color); }
   &.amarillo { color: var(--warning-text); border: 1px solid var(--warning-color); }
-  &.naranja { color: var(--warning-text); border: 1px solid var(--warning-color); background: var(--hover-bg); }
+  // Sin registrar: plata cobrada fuera de toda venta. Borde doble para no confundirlo con "sin respuesta".
+  &.naranja { color: var(--warning-text); border: 3px double var(--warning-color); font-weight: 700; }
   &.rojo { color: var(--error-text); border: 1px solid var(--error-color); }
   &.celeste { color: var(--info-text); border: 1px solid var(--info-color); }
 }

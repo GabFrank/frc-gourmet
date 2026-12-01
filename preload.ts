@@ -3301,8 +3301,8 @@ contextBridge.exposeInMainWorld('api', {
   posCobroCancelar: async (token: string): Promise<any> => {
     return await ipcRenderer.invoke('pos-cobro-cancelar', token);
   },
-  posCobroConsultar: async (token: string): Promise<any> => {
-    return await ipcRenderer.invoke('pos-cobro-consultar', token);
+  posCobroConsultar: async (token: string, opts?: { confirmar?: boolean }): Promise<any> => {
+    return await ipcRenderer.invoke('pos-cobro-consultar', token, opts);
   },
   posCobroDescartar: async (args: { token: string; observacion: string; forzar?: boolean }): Promise<any> => {
     return await ipcRenderer.invoke('pos-cobro-descartar', args);
