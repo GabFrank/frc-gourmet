@@ -90,4 +90,10 @@ export class PagoDetalle extends BaseModel {
   // se finalice al reabrir el diálogo o desde otra terminal. Null = sin medio (como antes).
   @Column({ name: 'medio_pos', type: 'varchar', length: 20, nullable: true })
   medioPos?: string | null;
+
+  // Cobro hecho con un POS integrado (pos_intentos_cobro). La línea NACE del intento aprobado:
+  // valor, moneda y máquina salen de ahí, no del cliente. Índice único: una línea por intento.
+  // Al borrar o desactivar la línea se pone en null (el intento vuelve a huérfano).
+  @Column({ name: 'pos_intento_id', type: 'int', nullable: true })
+  posIntentoId?: number | null;
 }

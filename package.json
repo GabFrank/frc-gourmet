@@ -36,6 +36,7 @@
     "electron:publish": "npm run build:prod && electron-builder build --publish always",
     "test": "ng test",
     "test:all": "node scripts/run-all-tests.js",
+    "test:pos-integrado-migracion": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-pos-integrado-migracion.ts",
     "test:pos-drivers": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-pos-drivers.ts",
     "pos:simulador": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/pos-simulador.ts",
     "test:e2e": "npm run electron:serve-tsc && npx playwright test",
