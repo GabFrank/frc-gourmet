@@ -43,3 +43,10 @@ PR squash único titulado `docs:` → `git revert <sha>` en una rama y PR. No ha
 
 ## Entrega
 PR `docs: actualizar skill frc-gourmet-expert y docs con PRs #316–#374`, CI verde, squash-merge autónomo (autorizado por el propietario el 01/12/2026 para este cambio de documentación).
+
+## Observaciones de la auditoría del plan (aprobada) — aplicadas
+- **Comportamiento, no sólo nombres:** cada PR se leyó por su diff de código y su plan en `docs/planes/` (no sólo grep de nombres); los puntos de lógica (tolerancia CPP, reversión de costo, liquidación CPC, fail-closed, saldos atómicos) citan la función real (`toleranciaDe`, `costo-compra.utils.ts`, `get-cpc-cuotas-abiertas-funcionario`, `rpc-router.ts`, `saldo-atomico.utils.ts`).
+- **Conteos reproducibles:** `find src/app/database/entities -name '*.entity.ts' | wc -l` (231), `ls electron/handlers/*.handler.ts | wc -l` (84; el «94» del plan contaba también utilitarios), `grep -rhoE "ipcMain\.handle\(" electron/handlers | wc -l` (~1050), `ls src/app/database/migrations/*.ts | wc -l` (92), códigos únicos `codigo: '…'` en `permissions.handler.ts` (137).
+- **Bug cerrado = PR mergeado en develop que lo nombra en el título y cuyo diff toca el código descrito**; los que siguen abiertos quedan listados aparte en known-bugs.
+- **PRs abiertos (#370/#372/#373):** si entran después, cada uno actualiza su dominio y conteos en su propio PR (regla del ciclo); esta tanda queda fechada al 2026-12-01.
+- **Sin release:** `.releaserc.json` tiene `{ "type": "docs", "release": false }` → el squash titulado `docs:` no genera alpha.
