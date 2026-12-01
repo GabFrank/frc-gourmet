@@ -650,12 +650,12 @@ export async function pendientesDe(ds: DataSource, filtro: { ventaId?: number; c
 // ------------------------------------------------------------------ anulación
 
 export async function anularCobro(ds: DataSource, token: string, usuarioId: number | null, observacion: string, manual: boolean): Promise<PosIntentoCobro> {
+  const obs = String(observacion ?? '').trim();
+  if (obs.length < 5) throw new ErrorCobroPos('POS_OBSERVACION_REQUERIDA', 'Indicá el motivo de la anulación');
   let i = await intentoPorToken(ds, token);
   i = await repararVinculo(ds, i);
   if (i.estado !== PosIntentoEstado.APROBADO) throw new ErrorCobroPos('POS_ESTADO_INVALIDO', 'Sólo se anula un cobro aprobado');
   if (i.pagoDetalleId) throw new ErrorCobroPos('POS_INTENTO_CON_LINEA', 'El cobro está registrado en una venta (o se está registrando): quitá la línea o cancelá la venta primero');
-  const obs = String(observacion ?? '').trim();
-  if (obs.length < 5) throw new ErrorCobroPos('POS_OBSERVACION_REQUERIDA', 'Indicá el motivo de la anulación');
   const resolucion = (estado: PosIntentoEstado, motivo: string) => ({
     estado, resolucion: motivo, resueltoPorId: usuarioId, observacionResolucion: obs.toUpperCase().slice(0, 255),
   });

@@ -66,8 +66,7 @@ export function crearSimuladorPos(opts: { dialecto: Dialecto; puerto?: number; m
     proximos: { paso1: [], paso2: [], unPaso: [], consulta: [], anulacion: [], eco: [] },
     aprobadas: [], cerrar: async () => undefined,
   };
-  const pendientes = new Map<string, { facturaNro: string; monto: number; extra: any }>(); // nsu → paso 1
-  let ocupadoHasta = 0;
+  const pendientes = new Map<string, { facturaNro: string; monto: number; bin: string; extra: any }>(); // nsu → paso 1
 
   const server = http.createServer((req, res) => {
     const partes: Buffer[] = [];
@@ -100,7 +99,7 @@ export function crearSimuladorPos(opts: { dialecto: Dialecto; puerto?: number; m
       // ── eco
       if (ruta === '/pos/eco') {
         const c = tomar(sim.proximos.eco);
-        if (c === 'ocupado' || Date.now() < ocupadoHasta) return error400('Ya existe una transaccion en proceso');
+        if (c === 'ocupado') return error400('Ya existe una transaccion en proceso');
         if (comun(c)) return;
         return enviar(200, sim.dialecto === 'feitian' ? { eco: cuerpo?.eco ?? 1, status: 'OK', mensaje: 'ECO OK' } : { eco: 1 });
       }
@@ -115,8 +114,9 @@ export function crearSimuladorPos(opts: { dialecto: Dialecto; puerto?: number; m
         if (ruta.endsWith('cuotas') && Number(cuerpo?.cuotas) === 1) return error400('CANTIDAD DE CUOTAS INVALIDA');
         seq++;
         const nsu = String(seq).padStart(6, '0');
-        pendientes.set(nsu, { facturaNro: String(cuerpo?.facturaNro), monto: Number(cuerpo?.monto), extra: { cuotas: Number(cuerpo?.cuotas || 0) } });
-        return enviar(200, { bin: sim.dialecto === 'bancard' ? '4456530000' : '00445653', nsu });
+        const bin = sim.dialecto === 'bancard' ? '4456530000' : '00445653';
+        pendientes.set(nsu, { facturaNro: String(cuerpo?.facturaNro), monto: Number(cuerpo?.monto), bin, extra: { cuotas: Number(cuerpo?.cuotas || 0) } });
+        return enviar(200, { bin, nsu });
       }
 
       // ── paso 2
@@ -137,7 +137,10 @@ export function crearSimuladorPos(opts: { dialecto: Dialecto; puerto?: number; m
         }
         const p = pendientes.get(String(cuerpo?.nsu));
         if (!p) return error400('Peticion no corresponde al proceso');
-        if (Number(cuerpo?.monto) > p.monto) return error400('MONTO INVALIDO');
+        // Estricto a propósito (el POS real acepta menor por promociones; Gourmet manda siempre el mismo):
+        // un driver que mande otro bin, un número en vez de string u otro monto no pasa.
+        if (typeof cuerpo?.bin !== 'string' || cuerpo.bin !== p.bin || typeof cuerpo?.nsu !== 'string') return error400('BIN/NSU INVALIDO');
+        if (Number(cuerpo?.monto) !== p.monto) return error400('MONTO INVALIDO');
         pendientes.delete(String(cuerpo?.nsu));
         if (c === 'rechazar') return error400('TRANSACCION INVALIDA');
         if (c === 'rechazar200') return enviar(200, { mensajeDisplay: 'FONDOS INSUFICIENTES', monto: p.monto });

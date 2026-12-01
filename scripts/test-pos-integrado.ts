@@ -21,6 +21,7 @@ import { registerBankingHandlers } from '../electron/handlers/banking.handler';
 import { registerVentasHandlers } from '../electron/handlers/ventas.handler';
 import { registerComprasHandlers } from '../electron/handlers/compras.handler';
 import { registerPosIntegradoHandlers } from '../electron/handlers/pos-integrado.handler';
+import { registerCuentasPorCobrarHandlers } from '../electron/handlers/cuentas-por-cobrar.handler';
 import { cancelarVentaCompletaEnTx } from '../electron/utils/venta-reversa.utils';
 import {
   esperarEjecucion, recuperarAlArranque, setCobroPosDeps,
@@ -104,6 +105,7 @@ async function main() {
   registerVentasHandlers(ds, getUser);
   registerComprasHandlers(ds, getUser);
   registerPosIntegradoHandlers(ds, getUser);
+  registerCuentasPorCobrarHandlers(ds, getUser);
   setCobroPosDeps({ ctx: { ...ctxDriverReal, dormir: (ms: number) => new Promise<void>((r) => setTimeout(r, Math.min(ms, 30))) } });
 
   // ── datos base ──
@@ -198,6 +200,9 @@ async function main() {
     const linea: any = await como(cajero, () => invokeHandler('createPagoDetalle', { posIntentoId: i1.id, valor: 1, pago: { id: v1.pago.id }, formaPago: { id: tarjeta.id }, maquinaPosId: maq2.id }));
     ok(Number(linea.valor) === 150000 && linea.maquinaPosId === maq.id && linea.posIntentoId === i1.id && linea.medioPos === 'CREDITO', 'la línea nace del intento (ignora valor y máquina del cliente)', linea);
     ok(/^POS · VISA · \*\*\*\*1005 · AUT /.test(linea.observacion), 'observación legible', linea.observacion);
+    ok(linea.moneda?.id === gs.id && i1.revisar === false, 'línea en la moneda de la cuenta; cotejo de terminal/comercio sin observaciones', { m: linea.moneda?.id, r: i1.revisar });
+    const logTitular = await ds.query(`SELECT "respuesta" FROM "pos_intentos_cobro_log" WHERE "intento_id" = ${pgDb ? '$1' : '?'}`, [i1.id]);
+    ok(logTitular.length === 2 && logTitular.every((x: any) => !/Prueba\/Tarjeta/.test(x.respuesta ?? '')), 'el log tampoco guarda el nombre del titular');
     const otra: any = await como(cajero, () => invokeHandler('createPagoDetalle', { posIntentoId: i1.id, pago: { id: v1.pago.id }, formaPago: { id: tarjeta.id } }));
     ok(otra.id === linea.id && (await lineasDe(i1.id)) === 1, 'idempotente: reintento devuelve la misma línea');
     ok((await intento(r1.token)).pagoDetalleId === linea.id, 'el intento apunta a la línea');
@@ -293,6 +298,7 @@ async function main() {
     await lanza(() => invokeHandler('createPagoDetalle', { valor: 88000, descripcion: 'X', pago: { id: v4.pago.id }, formaPago: { id: efectivo.id }, moneda: { id: gs.id } }), /POS_COBRO_SIN_RESOLVER/, 'no se carga otro pago en esa venta');
     await lanza(() => invokeHandler('updateVenta', v4.venta.id, { estado: 'CONCLUIDA' }), /POS_COBRO_SIN_RESOLVER/, 'updateVenta → CONCLUIDA bloqueado (sin flag)');
     await lanza(() => invokeHandler('cerrarVentasAbiertasMesa', mesa.id, 'CONCLUIDA'), /POS_COBRO_SIN_RESOLVER/, 'cierre de mesa bloqueado');
+    await lanza(() => invokeHandler('cobrar-venta-credito', { ventaId: v4.venta.id }), /POS_COBRO_SIN_RESOLVER/, 'cobro a crédito bloqueado');
     falla(await como(cajero, () => invokeHandler('pos-cobro-descartar', { token: s.token, observacion: 'no cobró nada' })), 'FORBIDDEN', 'el cajero no declara sin cobro');
     const cons = await como(cajero, () => invokeHandler('pos-cobro-consultar', s.token));
     ok(cons?.ok && cons.intento.estado === 'APROBADO' && cons.intento.codigoAutorizacion, 'consultar recupera el aprobado (reenvía el mismo body)', cons);
@@ -409,6 +415,7 @@ async function main() {
     const cE = await invokeHandler('pos-cobro-consultar', rE.token);
     const refD = (await intento(rD.token)).numeroReferencia;
     ok(cE?.ok && cE.candidato && !cE.candidato.includes(`REF ${refD}`), 'la consulta no ofrece una boleta que ya es de otro cobro', { cE, refD });
+    await invokeHandler('pos-cobro-descartar', { token: rE.token, observacion: 'prueba de consulta', forzar: true });
 
     console.log('Vincular un huérfano a otra venta');
     const v7 = await nuevaVenta();
@@ -417,6 +424,106 @@ async function main() {
     const vin = await invokeHandler('pos-cobro-vincular', { token: fb2.token, pagoId: v7.pago.id, formaPagoId: tarjeta.id, otraVenta: true });
     const iv = await intento(fb2.token);
     ok(vin?.ok && iv.ventaId === v7.venta.id && iv.resolucion === 'VINCULADO', 'vinculado a la otra venta', iv);
+
+    console.log('Permisos de cada canal (usuario sin permisos)');
+    const sinPermiso: Array<[string, any[]]> = [
+      ['pos-cobro-estado', [r1.token]], ['pos-cobro-cancelar', [r1.token]], ['pos-cobro-consultar', [r1.token]],
+      ['pos-cobros-pendientes-venta', [v1.venta.id]], ['pos-cobros-pendientes-caja', [caja.id]], ['pos-cobro-detalle', [r1.token]],
+      ['pos-probar-conexion', [{ maquinaPosId: maq.id }]], ['pos-cobro-iniciar', [{ maquinaPosId: maq.id, ventaId: v1.venta.id, monto: 1, operacion: 'TARJETA_CONTADO' }]],
+      ['pos-cobro-vincular', [{ token: r1.token, pagoId: v1.pago.id, formaPagoId: tarjeta.id }]], ['pos-cobro-descartar', [{ token: r1.token, observacion: 'xxxxxx' }]],
+      ['pos-cobro-anular', [{ token: r1.token, observacion: 'xxxxxx' }]], ['pos-cobros-list', [{}]], ['pos-drivers-list', []], ['get-maquina-pos-por-codigo', ['POS0001']],
+    ];
+    for (const [canal, args] of sinPermiso) falla(await como(nadie, () => invokeHandler(canal, ...args)), 'FORBIDDEN', `${canal} exige permiso`);
+    await lanza(() => como(nadie, () => invokeHandler('update-maquina-pos', maq.id, { nombre: 'x' })), /PERMISO|FORBIDDEN/i, 'update-maquina-pos exige permiso');
+    await lanza(() => como(nadie, () => invokeHandler('delete-maquina-pos', maq.id)), /PERMISO|FORBIDDEN/i, 'delete-maquina-pos exige permiso');
+    await lanza(() => invokeHandler('update-maquina-pos', maq.id, { puerto: 70000 }), /MAQUINA_POS_PUERTO/, 'puerto fuera de rango');
+    await lanza(() => invokeHandler('update-maquina-pos', maq.id, { puerto: 0 }), /MAQUINA_POS_PUERTO/, 'puerto 0');
+
+    console.log('Estados inválidos');
+    falla(await invokeHandler('pos-cobro-consultar', r1.token), 'POS_ESTADO_INVALIDO', 'no se consulta un aprobado');
+    const vR = await nuevaVenta();
+    sim.proximos.paso2.push('rechazar');
+    const rR = await iniciar(maq.id, vR.venta.id, 1234);
+    const iR = await esperar(rR.token);
+    ok(iR.estado === 'RECHAZADO' && iR.lockMaquinaPosId == null, 'rechazado libera el POS');
+    falla(await invokeHandler('pos-cobro-anular', { token: rR.token, observacion: 'no corresponde', manual: true }), 'POS_ESTADO_INVALIDO', 'no se anula un rechazado');
+    await lanza(() => invokeHandler('createPagoDetalle', { posIntentoId: iR.id, pago: { id: vR.pago.id }, formaPago: { id: tarjeta.id } }), /POS_INTENTO_NO_APROBADO/, 'un rechazado no genera línea');
+    falla(await invokeHandler('pos-cobro-anular', { token: t.token, observacion: 'no' }), 'POS_OBSERVACION_REQUERIDA', 'anular exige motivo');
+    const cancelado = await invokeHandler('pos-cobro-cancelar', rR.token);
+    ok(cancelado?.ok && cancelado.intento.estado === 'RECHAZADO', 'cancelar un cobro ya terminado no lo cambia');
+    const idC = (await R(PosIntentoCobro).insert({ token: 'cancelar-creado-0000000000000000000', facturaNro: '1999999999999', maquinaPosId: maq2.id, lockMaquinaPosId: maq2.id,
+      integracion: 'FEITIAN_DINELCO_V1', operacion: 'TARJETA_CONTADO', estado: 'CREADO', monto: 1, revisar: false } as any)).identifiers[0].id;
+    const canc = await invokeHandler('pos-cobro-cancelar', 'cancelar-creado-0000000000000000000');
+    ok(canc?.ok && canc.intento.estado === 'CANCELADO' && (await R(PosIntentoCobro).findOne({ where: { id: idC } }) as any).lockMaquinaPosId == null, 'cancelar antes de enviar: CANCELADO y POS libre');
+
+    console.log('Host validado al enviar');
+    const vH = await nuevaVenta();
+    await R(E('financiero/maquina-pos.entity').MaquinaPos).update({ id: maq.id }, { host: '169.254.169.254' });
+    falla(await iniciar(maq.id, vH.venta.id, 1000), 'POS_HOST_INVALIDO', 'host cambiado en la base: se rechaza al enviar');
+    await R(E('financiero/maquina-pos.entity').MaquinaPos).update({ id: maq.id }, { host: '127.0.0.1' });
+    delete process.env['FRC_POS_PERMITIR_LOOPBACK'];
+    falla(await iniciar(maq.id, vH.venta.id, 1000), 'POS_HOST_INVALIDO', 'loopback sólo con la app sin empaquetar o el flag');
+    process.env['FRC_POS_PERMITIR_LOOPBACK'] = '1';
+
+    console.log('Caja de la venta, no del payload; caja cerrada');
+    const conteo2: any = await save(Conteo, { activo: true, tipo: 'APERTURA', fecha: new Date() });
+    const term2: any = await save(Dispositivo, { nombre: 'CAJA 2', activo: true });
+    const caja2: any = await save(Caja, { estado: 'ABIERTO', activo: true, fechaApertura: new Date(), conteoApertura: { id: conteo2.id }, dispositivo: { id: term2.id } });
+    const rS = await iniciar(maq.id, vH.venta.id, 1000, 'TARJETA_CONTADO', { cajaId: caja2.id });
+    ok((await esperar(rS.token)).cajaId === caja.id, 'el cajaId del payload se ignora: manda la venta');
+    const v2c: any = await invokeHandler('createVenta', { estado: 'ABIERTA', caja: { id: caja2.id } });
+    await R(Caja).update({ id: caja2.id }, { estado: 'CERRADO', fechaCierre: new Date() } as any);
+    const rCerr = await iniciar(maq.id, v2c.id, 1000);
+    ok(rCerr?.ok === false && /CAJA|cerrad/i.test(`${rCerr.codigo} ${rCerr.mensaje}`), 'caja de la venta cerrada: no se cobra', rCerr);
+
+    console.log('Cotejo de terminal');
+    await R(E('financiero/maquina-pos.entity').MaquinaPos).update({ id: maq.id }, { codigoTerminal: '11111111' });
+    const vT = await nuevaVenta();
+    const iT = await esperar((await iniciar(maq.id, vT.venta.id, 4321)).token);
+    ok(iT.estado === 'APROBADO' && iT.revisar && /TERMINAL INFORMADA/.test(iT.motivoRevision ?? ''), 'terminal distinta: se registra igual, a revisar', iT.motivoRevision);
+    await R(E('financiero/maquina-pos.entity').MaquinaPos).update({ id: maq.id }, { codigoTerminal: '60309772' });
+
+    console.log('Otras formas de soltar la línea');
+    const lT: any = await invokeHandler('createPagoDetalle', { posIntentoId: iT.id, pago: { id: vT.pago.id }, formaPago: { id: tarjeta.id } });
+    await invokeHandler('updatePagoDetalle', lT.id, { activo: false });
+    ok((await intento(iT.token)).pagoDetalleId == null && (await R(PagoDetalle).findOne({ where: { id: lT.id } }) as any).posIntentoId == null, 'desactivar la línea libera el cobro');
+    const lT2: any = await invokeHandler('createPagoDetalle', { posIntentoId: iT.id, pago: { id: vT.pago.id }, formaPago: { id: tarjeta.id } });
+    await ds.query(`UPDATE "ventas" SET "pago_id" = NULL WHERE "id" = ${pgDb ? '$1' : '?'}`, [vT.venta.id]);
+    await invokeHandler('deletePago', vT.pago.id);
+    ok((await intento(iT.token)).pagoDetalleId == null && !(await R(PagoDetalle).findOne({ where: { id: lT2.id } })), 'borrar el pago libera el cobro');
+    let dupl = false;
+    try {
+      await R(PagoDetalle).save([R(PagoDetalle).create({ valor: 1, descripcion: 'A', pago: { id: v1.pago.id }, posIntentoId: 999999 } as any), R(PagoDetalle).create({ valor: 1, descripcion: 'B', pago: { id: v1.pago.id }, posIntentoId: 999999 } as any)] as any);
+    } catch { dupl = true; }
+    ok(dupl, 'la base no admite dos líneas con el mismo cobro');
+
+    console.log('El ejecutor no deja cobros colgados');
+    const vX = await nuevaVenta();
+    setCobroPosDeps({ ctx: { ...ctxDriverReal, http: async () => { throw new Error('falla interna'); }, dormir: async () => undefined } });
+    const iX = await esperar((await iniciar(maq2.id === maq.id ? maq.id : maqSinManual.id, vX.venta.id, 1000)).token);
+    setCobroPosDeps({ ctx: { ...ctxDriverReal, dormir: (ms: number) => new Promise<void>((r) => setTimeout(r, Math.min(ms, 30))) } });
+    ok(iX.estado === 'SIN_RESPUESTA', 'una excepción en medio del cobro: SIN_RESPUESTA (conservador), no queda «en curso»', iX.estado);
+    await invokeHandler('pos-cobro-descartar', { token: iX.token, observacion: 'falla interna de prueba', forzar: true });
+    const vY = await nuevaVenta();
+    sim.demoraMs = 600;
+    const rY = await iniciar(maq.id, vY.venta.id, 1000);
+    await new Promise((r) => setTimeout(r, 100));
+    await recuperarAlArranque(ds, 0);
+    const enVuelo = await intento(rY.token);
+    ok(['ENVIADO_PASO1', 'ESPERANDO_PASO2', 'ENVIADO_PASO2'].includes(enVuelo.estado), 'la recuperación no toca un cobro vivo en este proceso', enVuelo.estado);
+    ok((await esperar(rY.token)).estado === 'APROBADO', '…que termina aprobado');
+    sim.demoraMs = 0;
+
+    console.log('Consulta Bancard ambigua');
+    const vAmb = await nuevaVenta();
+    simB.aprobadas.push({ facturaNro: '1', monto: 4444, boleta: '77001', autorizacion: '770001' }, { facturaNro: '2', monto: 4444, boleta: '77002', autorizacion: '770002' });
+    simB.proximos.paso2.push('colgar');
+    const rAmb = await iniciar(maqB.id, vAmb.venta.id, 4444);
+    ok(rAmb?.ok, 'el POS Bancard está libre', rAmb);
+    await esperar(rAmb.token);
+    const cAmb = await invokeHandler('pos-cobro-consultar', rAmb.token);
+    ok(cAmb?.ok && cAmb.intento.estado === 'SIN_RESPUESTA' && !cAmb.candidato && /ventas aprobadas por ese monto/i.test(cAmb.intento.mensaje ?? ''), 'varias coincidencias: no elige ninguna', cAmb?.intento?.mensaje);
+    await invokeHandler('pos-cobro-descartar', { token: rAmb.token, observacion: 'prueba ambigua', forzar: true });
 
     console.log('Lo que sale por canales abiertos');
     const formas: any[] = await como(nadie, () => invokeHandler('getFormasPago'));
