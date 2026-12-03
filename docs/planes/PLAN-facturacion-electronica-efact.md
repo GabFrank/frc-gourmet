@@ -93,7 +93,7 @@ Un DE rechazado no tiene validez aunque el cliente tenga el KuDE. Propuesta: Gou
 
 ## 7. Cómo se vuelve atrás
 - **efact:** los endpoints y scopes nuevos son aditivos; se apagan quitando `de:emitir` a la cuenta de servicio, o con revert del PR (migraciones aditivas, sin borrar datos).
-- **Gourmet:** desactivar el timbrado electrónico vuelve a auto-impreso al instante; revert del PR; la tabla de la cola queda sin uso. Los DE ya aprobados en la SET no se tocan (solo se anulan con evento de cancelación).
+- **Gourmet:** desactivar el timbrado electrónico vuelve a auto-impreso al instante; revert del PR; la tabla de la cola queda sin uso. Los DE ya aprobados en la SET no se tocan: se anulan con evento de cancelación dentro del plazo de SIFEN o, después, con nota de crédito electrónica.
 
 ## 8. Fuera de este plan
-Comercial y la tienda online como clientes de efact (usarán la misma API cuando esté), nota de remisión, y nota de crédito electrónica (fase posterior, mismo camino).
+Comercial y la tienda online como clientes de efact (usarán la misma API cuando esté) y la nota de remisión. La nota de crédito electrónica entra como fase 2b (ver 6.1).
