@@ -18,7 +18,7 @@
 ### 3.1 Flujo
 1. **Caja de Gourmet, sin internet:** arma el XML del DE (v150), con `dFecFirma` = momento de emisión; calcula CDC (44 dígitos + DV), el `DigestValue` (SHA-256 del `<DE>` canonicalizado con **exc-c14n** (xml-exc-c14n#), exactamente como lo calcula la firma XMLDSig *enveloped* que usa SIFEN) y el QR con el CSC. Imprime el KuDE. No necesita el certificado.
 2. **Cola local:** el documento queda `PENDIENTE_ENVIO` en la base de Gourmet, con el XML exacto guardado (inmutable).
-3. **Con conexión:** un sincronizador manda los pendientes a efact en lotes (hasta 50 DE, el tope de SIFEN por lote).
+3. **Con conexión:** un sincronizador manda los pendientes a efact en lotes (hasta 50 DE del mismo tipo y RUC emisor y hasta 1000 KB comprimido, el tope de SIFEN por lote; ver FASE0). Límite duro: la SET rechaza un DE con `dFeEmiDE` de más de 720 h (30 días) antes del envío.
 4. **efact:** autentica la cuenta de servicio, valida y **firma el XML tal cual** (inserta `<Signature>` y `gCamFuFD` si corresponde según el MT, sin tocar el `<DE>`), arma el `rLoteDE` y lo envía a SIFEN.
 5. **Resultado:** efact avisa a Gourmet por webhook firmado (HMAC), que llega al servidor del local por `app.frc-gourmet.com`, y Gourmet además consulta `GET /lotes/{id}` como respaldo. Cada DE queda `APROBADO`, `APROBADO_CON_OBS` o `RECHAZADO`.
 6. **Rechazo:** ver 3.4.
