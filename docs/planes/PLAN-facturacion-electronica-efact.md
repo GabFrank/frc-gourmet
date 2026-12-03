@@ -79,6 +79,15 @@ Un DE rechazado no tiene validez aunque el cliente tenga el KuDE. Propuesta: Gou
 | Romper la emisión actual del panel de efact | Camino nuevo separado; el actual no se toca; tests de regresión del envío de lotes existente |
 | Romper la venta en Gourmet | Interruptor por timbrado; el flujo pre-impreso/auto-impreso no cambia |
 
+### 6.1 Observaciones de la auditoría del plan (02/12) y cómo se resuelven
+- **`dFecFirma` declarada por Gourmet y firma real en efact:** es la pregunta n.º 1 de la fase 0. Si el MT o la prueba en SIFEN test exigen que la firma sea contemporánea a la emisión, **el diseño cambia a firma en la caja** (alternativa descartada en el borrador): el certificado iría a cada caja en un almacén cifrado y efact solo recibe, envía y consulta. En ese caso se vuelve a auditar el plan antes de la fase 1. **La fase 1 no arranca sin esta respuesta.**
+- **Reloj de la PC:** Gourmet guarda la hora del servidor de la última sincronización y la deriva del reloj local. Con más de 5 min de diferencia bloquea la emisión electrónica y cae a auto-impreso con aviso. Al reconectar, efact rechaza un `dFecFirma` en el futuro o fuera de 72 h.
+- **Pérdida de la cola local:** cada DE se escribe en la base y además en un archivo firmado por hash en una carpeta de respaldo (otra unidad o carpeta sincronizada que se configura). Con conexión, el respaldo se replica en el servidor de Gourmet (`app.frc-gourmet.com`) apenas se emite, aunque efact todavía no lo haya recibido. Hay una pantalla para reimportar desde el respaldo.
+- **Puntos de expedición por caja:** en la fase 0 y la fase 4 se suma dar de alta ante la SET (Marangatu) un punto de expedición por caja con su rango. Gourmet avisa cuando le queda el 10 % del rango y bloquea la emisión electrónica al agotarse.
+- **Rechazos y cancelación:** la decisión del flujo 3.4 pasa a la **fase 0** (antes de la fase 1). La cancelación por evento se usa solo dentro del plazo que admite SIFEN (se confirma en el MT; hoy se habla de 48 h desde la aprobación). Pasado ese plazo, la reversión va por **nota de crédito electrónica**, que se suma al alcance de la fase 2.
+- **efact caído cerca de las 72 h:** runbook: a las 48 h, aviso urgente al propietario y al CEO; si efact sigue sin responder, se levanta efact en otro servidor (Mr iMac) con la misma base de respaldo. Gourmet no envía directo a SIFEN. Si la SET rechaza por plazo vencido, se aplica la sanción prevista y el DE se reemite según el MT.
+- **Criterios de éxito del piloto (fase 3):** 20 ventas facturadas en los tres escenarios, todas aprobadas en SIFEN test; los QR escaneados abren en e-Kuatia; ningún DE duplicado; el rechazo forzado se reemite bien.
+
 ## 7. Cómo se vuelve atrás
 - **efact:** los endpoints y scopes nuevos son aditivos; se apagan quitando `de:emitir` a la cuenta de servicio, o con revert del PR (migraciones aditivas, sin borrar datos).
 - **Gourmet:** desactivar el timbrado electrónico vuelve a auto-impreso al instante; revert del PR; la tabla de la cola queda sin uso. Los DE ya aprobados en la SET no se tocan (solo se anulan con evento de cancelación).
