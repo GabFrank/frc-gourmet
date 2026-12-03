@@ -91,6 +91,14 @@ Un DE rechazado no tiene validez aunque el cliente tenga el KuDE. Propuesta: Gou
 - **Bloqueo por reloj y vuelta a auto-impreso:** la fase 0 confirma que puede convivir un timbrado auto-impreso con uno electrónico en el mismo establecimiento. Si no se puede, el bloqueo deja la caja sin emitir hasta corregir la hora, y en ese caso no cae a auto-impreso.
 - **Si cambia la firma (va a la caja):** el diseño de la API y de la cola no cambia. Solo se mueve dónde se firma. Se estima +1 semana en la fase 2 (almacén cifrado del certificado por caja) y la fase 1 se achica (efact no firma, solo recibe y envía). Se vuelve a auditar el plan.
 
+### 6.2 Observaciones de la 3.ª auditoría (aprobada), aplicadas
+- **DE de más de 72 h:** efact no lo descarta: lo guarda como `FUERA_DE_PLAZO` y responde así a Gourmet. Solo Gabriel lo libera para enviarlo tarde, con una acción en el panel de efact (con auditoría). Gourmet lo muestra en rojo en la pantalla de seguimiento.
+- **Reversión con pendientes:** antes de desactivar el timbrado electrónico o de un revert, el sincronizador se mantiene activo hasta vaciar la cola. Desactivar el timbrado solo frena la emisión nueva, no el envío de lo pendiente. Un revert del PR exige la cola en cero, y se verifica en la pantalla.
+- **CSC:** se guarda cifrado en la base del servidor (como la contraseña de la base, con keytar o la clave del servidor). Las cajas cliente no lo guardan: el QR se calcula en el servidor local. Solo lo ven los permisos de administración de facturación.
+- **gCamFuFD:** lo arma Gourmet dentro del XML, porque tiene el CSC, con el mismo QR que imprime. efact no lo genera: solo valida que el QR sea coherente con el `DigestValue` y con los datos del DE (sin el CSC no puede validar `cHashQR`, y eso lo valida la SET).
+- **Webhook:** la firma HMAC cubre `timestamp + cuerpo`, y Gourmet rechaza los avisos de más de 5 min o con un id de evento repetido. efact dispara el webhook recién cuando `consultaLoteDE` devuelve el resultado final; mientras tanto consulta con espera creciente (scheduler existente).
+- **Si cambia el diseño de firma:** el plan vuelve a la etapa 1 (Plan) del ciclo y se le pide el OK de nuevo a Gabriel, no solo una nueva auditoría.
+
 ## 7. Cómo se vuelve atrás
 - **efact:** los endpoints y scopes nuevos son aditivos; se apagan quitando `de:emitir` a la cuenta de servicio, o con revert del PR (migraciones aditivas, sin borrar datos).
 - **Gourmet:** desactivar el timbrado electrónico vuelve a auto-impreso al instante; revert del PR; la tabla de la cola queda sin uso. Los DE ya aprobados en la SET no se tocan: se anulan con evento de cancelación dentro del plazo de SIFEN o, después, con nota de crédito electrónica.
