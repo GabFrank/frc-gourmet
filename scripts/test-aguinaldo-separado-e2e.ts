@@ -13,6 +13,7 @@
  *  D) Aprobar: año futuro falla; recalcular no pisa APROBADO.
  *  E) Pagar aparte por Caja Mayor y por banco (saldos), anular pago, bloqueo del
  *     movimiento en Caja Mayor, marcar pagado por fuera.
+ *  G) Confirmar mes legado sigue adelante; sin permiso no se aprueba, paga, anula ni marca.
  *  F) Migración: down conserva cajas_mayor_movimientos.aguinaldo_id; up de nuevo.
  *
  * Uso: npx ts-node --transpile-only --project tsconfig.typeorm.json scripts/test-aguinaldo-separado-e2e.ts
@@ -98,9 +99,10 @@ async function main() {
     await save(RolePermission, { role, permission: perm });
   }
   await seedLiquidacionConceptos(ds);
-  registerLiquidacionSueldoHandlers(ds, () => admin);
-  registerCajaMayorHandlers(ds, () => admin);
-  registerReportesRrhhHandlers(ds, () => admin);
+  let actual: any = admin;
+  registerLiquidacionSueldoHandlers(ds, () => actual);
+  registerCajaMayorHandlers(ds, () => actual);
+  registerReportesRrhhHandlers(ds, () => actual);
 
   const pyg: any = await save(Moneda, { denominacion: 'GUARANI', simbolo: 'Gs', principal: true, activo: true });
   const cargo: any = await save(Cargo, { nombre: 'COCINA', activo: true });
@@ -219,6 +221,28 @@ async function main() {
   const agGp = await call('marcar-aguinaldo-pagado-externo', agG.id, { movimientoId: movManual.id });
   ok(agGp.estado === 'PAGADO' && agGp.movimientoId === movManual.id && (await get(CajaMayorMovimiento, movManual.id)).aguinaldoId === agG.id, 'marcar pagado por fuera: enlaza sin otro egreso', agGp);
   await rejects(call('anular-pago-aguinaldo', agG.id), /por fuera/, 'pagado por fuera: no se anula desde acá');
+
+  // ===== G =====
+  console.log('\n[G] Confirmar mes legado y permisos');
+  const H: any = await nuevoFunc('HUGO', 2000000, '2026-01-01');
+  await save(LiquidacionSueldo, { funcionario: H, periodo: '2026-11', fechaInicio: '2026-11-01', fechaFin: '2026-11-30', salarioBase: 2000000, totalHaberes: 2000000, totalDescuentos: 0, totalNeto: 2000000, monedaPago: pyg, estado: 'PAGADA' });
+  await rejects(call('generar-liquidacion-borrador', { funcionarioId: H.id, periodo: '2026-12', periodoTrabajado: '2026-10', monedaPagoId: pyg.id }),
+    /CONFIRMAR_MES_LEGADO/, 'sin confirmar: pide confirmar mes legado');
+  const liqH = await call('generar-liquidacion-borrador', { funcionarioId: H.id, periodo: '2026-12', periodoTrabajado: '2026-10', monedaPagoId: pyg.id, confirmarMesLegado: true });
+  ok(liqH?.id && liqH.periodoTrabajado === '2026-10' && liqH.estado === 'BORRADOR', 'confirmado: genera el borrador', liqH);
+
+  const sinPermiso: any = await save(Usuario, { nickname: 'cajero', password: 'x', activo: true });
+  actual = sinPermiso;
+  const denegado = async (p: Promise<any>, name: string) => {
+    try { await p; ok(false, name, 'no rechazó'); } catch (e: any) { ok(e?.code === 'FORBIDDEN', name, { code: e?.code, msg: e?.message }); }
+  };
+  await denegado(call('aprobar-aguinaldo', agG.id), 'sin RRHH_AGUINALDO_APROBAR: no aprueba');
+  await denegado(call('volver-calculado-aguinaldo', agG.id), 'sin RRHH_AGUINALDO_APROBAR: no vuelve a CALCULADO');
+  await denegado(call('pagar-aguinaldo', agG.id, pagoCaja), 'sin RRHH_AGUINALDO_PAGAR: no paga');
+  await denegado(call('anular-pago-aguinaldo', agG.id, 'x'), 'sin RRHH_AGUINALDO_PAGAR: no anula el pago');
+  await denegado(call('marcar-aguinaldo-pagado-externo', agG.id, { movimientoId: movManual.id }), 'sin RRHH_AGUINALDO_PAGAR: no marca pagado por fuera');
+  ok((await get(Aguinaldo, agG.id)).estado === 'PAGADO', 'rechazos sin permiso no cambian el estado');
+  actual = admin;
 
   // ===== F =====
   console.log('\n[F] Migración down/up');
