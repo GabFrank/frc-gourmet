@@ -10,6 +10,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSnackBarModule, MatSnackBar } from '@angular/material/snack-bar';
 import { MatDialogModule, MatDialog } from '@angular/material/dialog';
+import { MatMenuModule } from '@angular/material/menu';
 import { firstValueFrom } from 'rxjs';
 import { RepositoryService } from 'src/app/database/repository.service';
 import { ConfirmationDialogComponent } from 'src/app/shared/components/confirmation-dialog/confirmation-dialog.component';
@@ -31,6 +32,7 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
     MatSnackBarModule,
     MatDialogModule,
     HasPermissionDirective,
+    MatMenuModule,
   ],
   template: `
     <div class="page">
@@ -51,7 +53,7 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
               </button>
             </div>
           </div>
-          <p class="info">El aguinaldo se calcula como 1/12 del total de haberes liquidados (APROBADA o PAGADA) en el anio.</p>
+          <p class="info">Aguinaldo = salario base × meses trabajados en el año / 12 (proporcional desde el ingreso). Se aprueba desde diciembre y se paga aparte o, si se marca al generar, dentro del sueldo. Sin IPS.</p>
         </mat-card-content>
       </mat-card>
 
@@ -75,13 +77,40 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
               <th mat-header-cell *matHeaderCellDef>Monto</th>
               <td mat-cell *matCellDef="let a">{{ a.montoCalculado | number:'1.0-2' }}</td>
             </ng-container>
+            <ng-container matColumnDef="proyectado">
+              <th mat-header-cell *matHeaderCellDef>Al 31/12</th>
+              <td mat-cell *matCellDef="let a">{{ a.montoProyectado != null ? (a.montoProyectado | number:'1.0-0') : '-' }}</td>
+            </ng-container>
             <ng-container matColumnDef="estado">
               <th mat-header-cell *matHeaderCellDef>Estado</th>
-              <td mat-cell *matCellDef="let a">{{ a.estado }}</td>
+              <td mat-cell *matCellDef="let a">
+                {{ a.estado }}
+                <span *ngIf="a.liquidacionId" class="sub">en liquidación #{{ a.liquidacionId }}</span>
+              </td>
             </ng-container>
             <ng-container matColumnDef="fechaPago">
               <th mat-header-cell *matHeaderCellDef>Fecha pago</th>
               <td mat-cell *matCellDef="let a">{{ (a.fechaPago | date:'shortDate') || '-' }}</td>
+            </ng-container>
+            <ng-container matColumnDef="acciones">
+              <th mat-header-cell *matHeaderCellDef></th>
+              <td mat-cell *matCellDef="let a">
+                <button mat-icon-button [matMenuTriggerFor]="menu"><mat-icon>more_vert</mat-icon></button>
+                <mat-menu #menu="matMenu">
+                  <button *appHasPermission="'RRHH_AGUINALDO_APROBAR'" mat-menu-item (click)="aprobar(a)" [disabled]="a.estado !== 'CALCULADO'">
+                    <mat-icon>check_circle</mat-icon> Aprobar
+                  </button>
+                  <button *appHasPermission="'RRHH_AGUINALDO_APROBAR'" mat-menu-item (click)="volverCalculado(a)" [disabled]="a.estado !== 'APROBADO' || a.liquidacionId">
+                    <mat-icon>undo</mat-icon> Volver a calculado
+                  </button>
+                  <button *appHasPermission="'RRHH_AGUINALDO_PAGAR'" mat-menu-item (click)="pagar(a)" [disabled]="a.estado !== 'APROBADO' || a.liquidacionId">
+                    <mat-icon>payments</mat-icon> Pagar aparte
+                  </button>
+                  <button *appHasPermission="'RRHH_AGUINALDO_PAGAR'" mat-menu-item (click)="anularPago(a)" [disabled]="a.estado !== 'PAGADO' || a.liquidacionId || !a.fuentePago">
+                    <mat-icon>block</mat-icon> Anular pago
+                  </button>
+                </mat-menu>
+              </td>
             </ng-container>
             <tr mat-header-row *matHeaderRowDef="cols"></tr>
             <tr mat-row *matRowDef="let row; columns: cols"></tr>
@@ -101,12 +130,13 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
     .spinner { display: flex; justify-content: center; padding: 24px; }
     table { width: 100%; }
     .empty { padding: 16px; text-align: center; opacity: 0.7; }
+    .sub { display: block; font-size: 11px; opacity: 0.7; }
   `],
 })
 export class ListAguinaldosComponent implements OnInit {
   aguinaldos: any[] = [];
   loading = false;
-  cols = ['anio', 'funcionario', 'meses', 'monto', 'estado', 'fechaPago'];
+  cols = ['anio', 'funcionario', 'meses', 'monto', 'proyectado', 'estado', 'fechaPago', 'acciones'];
   anio: number = new Date().getFullYear();
 
   constructor(
@@ -146,5 +176,42 @@ export class ListAguinaldosComponent implements OnInit {
       console.error(e);
       this.snackBar.open('Error: ' + (e?.message || ''), 'Cerrar', { duration: 4500 });
     }
+  }
+
+  private async confirmar(title: string, message: string, confirmText: string): Promise<boolean> {
+    const ref = this.dialog.open(ConfirmationDialogComponent, { data: { title, message, confirmText, cancelText: 'Cancelar' } });
+    return !!(await firstValueFrom(ref.afterClosed()));
+  }
+
+  private async ejecutar(obs: any, ok: string): Promise<void> {
+    try {
+      await firstValueFrom(obs);
+      this.snackBar.open(ok, 'Cerrar', { duration: 2500 });
+      this.load();
+    } catch (e: any) {
+      console.error(e);
+      this.snackBar.open('Error: ' + (e?.message || ''), 'Cerrar', { duration: 5000 });
+    }
+  }
+
+  async aprobar(a: any): Promise<void> {
+    if (!(await this.confirmar('Aprobar aguinaldo', `Se recalcula a hoy y queda fijo. ¿Aprobar el aguinaldo ${a.anio}?`, 'Aprobar'))) return;
+    await this.ejecutar(this.repositoryService.aprobarAguinaldo(a.id), 'Aguinaldo aprobado');
+  }
+
+  async volverCalculado(a: any): Promise<void> {
+    if (!(await this.confirmar('Volver a calculado', '¿Volver el aguinaldo a CALCULADO? Se va a recalcular.', 'Volver'))) return;
+    await this.ejecutar(this.repositoryService.volverCalculadoAguinaldo(a.id), 'Aguinaldo vuelto a CALCULADO');
+  }
+
+  async pagar(a: any): Promise<void> {
+    const { PagarAguinaldoDialogComponent } = await import('./pagar-aguinaldo-dialog.component');
+    const ref = this.dialog.open(PagarAguinaldoDialogComponent, { data: { aguinaldo: a } });
+    if (await firstValueFrom(ref.afterClosed())) this.load();
+  }
+
+  async anularPago(a: any): Promise<void> {
+    if (!(await this.confirmar('Anular pago', '¿Anular el pago del aguinaldo? El dinero vuelve a su origen y queda APROBADO.', 'Anular'))) return;
+    await this.ejecutar(this.repositoryService.anularPagoAguinaldo(a.id, 'Anulado desde Aguinaldos'), 'Pago anulado');
   }
 }
