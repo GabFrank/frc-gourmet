@@ -1,6 +1,6 @@
 # PLAN — Aguinaldo como documento aparte y mes trabajado en las liquidaciones
 
-Fecha: 2026-12-07 · Autor: CEO FRC Gourmet · Estado: borrador para auditoría
+Fecha: 2026-12-07 · Autor: CEO FRC Gourmet · Estado: v2, corrige la auditoría del 07/12 10:30
 
 ## 1. Problema (verificado en código y en producción el 07/12/2026)
 
@@ -36,111 +36,137 @@ Fecha: 2026-12-07 · Autor: CEO FRC Gourmet · Estado: borrador para auditoría
 
 Copiamos el modelo, con dos diferencias: en Gourmet la inclusión en el sueldo es
 una **elección explícita** al generar (no automática), y el cálculo usa lo
-percibido + lo que falta del año.
+percibido en el año (por mes de pago), sin proyecciones.
+
 
 ## 3. Solución
 
 ### 3.1 Mes trabajado (`periodo_trabajado`)
 - Columna nueva `liquidaciones_sueldo.periodo_trabajado` (`varchar(7)`, nullable).
-- `periodo` sigue siendo el mes de pago y la clave de unicidad (no cambia nada
-  de lo histórico ni de los reportes por período).
+- `periodo` sigue siendo el **mes de pago** y la clave de unicidad (funcionario +
+  período no anulada), como hoy. No cambia lo histórico ni los reportes por período.
 - Horas extra, bonos y penalizaciones se buscan con los límites de
-  `periodo_trabajado ?? periodo`. `fechaInicio/fechaFin` de la liquidación
-  pasan a ser los del mes trabajado.
-- Diálogo de generar: dos campos, «Mes de pago» (por defecto el actual) y
-  «Mes trabajado» (por defecto el anterior). Se muestran los dos en la lista,
-  el detalle y el recibo.
-- Liquidaciones viejas: `periodo_trabajado = NULL` → se comportan como hoy.
-  **Sin backfill** (regla: sin arreglos retroactivos).
+  `periodo_trabajado` si está cargado; si es NULL, con `periodo` (igual que hoy).
+  `fechaInicio/fechaFin` de la liquidación nueva = mes trabajado.
+- Diálogo de generar: «Mes de pago» (por defecto el actual) y «Mes trabajado»
+  (por defecto el anterior). Se muestran los dos en lista, detalle y recibo.
+- **Liquidaciones viejas (NULL): mes trabajado desconocido.** No se infiere nada
+  de ellas: no se backfillean (sin arreglos retroactivos) y **no participan** de
+  la guarda de mes trabajado.
 - Guarda: no dos liquidaciones no anuladas del mismo funcionario con el mismo
-  mes trabajado (aviso claro).
+  `periodo_trabajado` **no nulo**. Así, noviembre (pago 2026-12, trabajado
+  2026-11) no choca con octubre (pago 2026-11, trabajado NULL).
+- Horas extra/bonos/penalizaciones ya tomados: hoy no tienen enlace a la
+  liquidación; para no duplicar, el paso de búsqueda excluye los que ya figuran
+  como ítem (`referencia_tipo` + `referencia_id`) en otra liquidación no anulada
+  (mismo patrón NOT EXISTS que ya usan las cuotas CPP).
 
 ### 3.2 Aguinaldo como documento aparte
-- Migración: en `aguinaldos` agregar `monto_percibido`, `monto_proyectado`,
-  `monto_anterior`, `recalculado_en`, `aprobado_por_id`, `fecha_aprobacion`,
-  `fuente_pago` (CAJA_MAYOR|CUENTA_BANCARIA), `movimiento_id`,
-  `cuenta_bancaria_id`, `observacion`. En `caja_mayor_movimientos` agregar
-  `aguinaldo_id` (nullable), como ya existe `liquidacion_sueldo_id`.
-- **Cálculo** (`calcularAguinaldo(funcionario, anio)`, función pura + tests):
-  - percibido = suma de ítems HABER remunerativos (SALARIO_BASE, HORA_EXTRA,
-    BONO_MANUAL, COMISION) de liquidaciones APROBADA/PAGADA cuyo mes trabajado
-    (o período, si es NULL) cae en el año;
-  - proyectado = salario base × meses del año aún no liquidados (proporcional
-    desde `fechaIngreso`, hasta diciembre inclusive);
-  - monto = (percibido + proyectado) / 12, redondeado a guaraníes.
-  - Recalcular pisa solo CALCULADO y guarda `monto_anterior`/`recalculado_en`.
+- Migración: en `aguinaldos` agregar `monto_anterior`, `recalculado_en`,
+  `aprobado_por_id`, `fecha_aprobacion`, `fuente_pago` (CAJA_MAYOR|CUENTA_BANCARIA),
+  `movimiento_id`, `cuenta_bancaria_id`, `observacion`. En
+  `caja_mayor_movimientos` agregar `aguinaldo_id` (nullable), como ya existe
+  `liquidacion_sueldo_id`.
+- **Cálculo** (`calcularAguinaldo(funcionarioId, anio)`, función pura + tests):
+  lo **percibido** en el año civil / 12 (Código del Trabajo, art. 243).
+  Percibido = suma de ítems HABER remunerativos (SALARIO_BASE, HORA_EXTRA,
+  BONO_MANUAL, COMISION) de liquidaciones APROBADA o PAGADA cuyo **mes de pago**
+  (`periodo`) cae en el año. Se usa el mes de pago porque es lo percibido y
+  porque existe en todas las liquidaciones, viejas y nuevas (no depende del
+  mes trabajado desconocido). Sin proyecciones: nada que corregir después.
+  Excluye VACACION_VENTA y el propio AGUINALDO.
+  En Don Franco, aprobado después de pagar el sueldo de diciembre (trabajo de
+  noviembre) incluye 2026-08…2026-12 de pago. El sueldo de diciembre trabajado
+  se paga en enero y cuenta para el aguinaldo 2027 (criterio de percibido).
+- Recalcular pisa solo CALCULADO y guarda `monto_anterior`/`recalculado_en`.
 - **Aprobar** (`aprobar-aguinaldo`): solo desde el mes `MES_AGUINALDO` (config
-  RRHH, 12 por defecto); recalcula antes de aprobar y congela. Volver a
-  CALCULADO permitido mientras no esté pagado.
-- **Pagar aparte** (`pagar-aguinaldo`): solo APROBADO y sin `liquidacion_id`.
-  Mismo patrón que `pagar-liquidacion-sueldo`: Caja Mayor (EGRESO_SALARIO con
-  `aguinaldo_id`, observación «AGUINALDO <año> - <funcionario>») o cuenta
-  bancaria (SALIDA_MANUAL). Monto entero, sin neteo, sin IPS. → PAGADO.
+  RRHH, 12 por defecto); recalcula y congela. Volver a CALCULADO permitido si
+  no está pagado ni reservado en una liquidación.
+- **Reserva en la liquidación (cuándo se setea `liquidacion_id`):** al **generar
+  el borrador** con la casilla «Incluir aguinaldo aprobado», el aguinaldo
+  APROBADO con `liquidacion_id` NULL queda reservado (`liquidacion_id = liq.id`,
+  estado sigue APROBADO), igual que hoy los vales (C-04). Al **pagar** la
+  liquidación pasa a PAGADO. Al regenerar sin la casilla, borrar el ítem o
+  anular la liquidación, la reserva se libera (`liquidacion_id = NULL`).
+  Todo en la misma transacción, con `SELECT … FOR UPDATE` de la fila del aguinaldo.
+- **Pagar aparte** (`pagar-aguinaldo`): solo APROBADO con `liquidacion_id` NULL
+  (no reservado). Mismo patrón que `pagar-liquidacion-sueldo`: Caja Mayor
+  (EGRESO_SALARIO con `aguinaldo_id`, obs «AGUINALDO <año> - <funcionario>») o
+  cuenta bancaria (SALIDA_MANUAL). Monto entero, sin neteo de vales/préstamos,
+  sin IPS. → PAGADO. Permiso `RRHH_AGUINALDO_PAGAR`.
 - **Anular pago** (`anular-pago-aguinaldo`): revierte el movimiento y vuelve a
-  APROBADO. La anulación directa del movimiento desde Caja Mayor se bloquea si
-  tiene `aguinaldo_id` (igual que hoy con liquidaciones).
-- **Dentro del sueldo (opcional):** casilla «Incluir aguinaldo aprobado» en el
-  diálogo de generar (por defecto apagada). Se elimina la regla `-12`. Si está
-  marcada y hay aguinaldo APROBADO sin liquidación, entra como HABER y al pagar
-  pasa a PAGADO (como hoy). Sin la casilla, regenerar el borrador **saca** el
-  ítem automático.
-- **Recibo** PDF propio (`export-recibo-aguinaldo-pdf`), estilo del recibo de liquidación.
-- **Pantalla Aguinaldos:** columnas percibido / proyectado / monto / estado;
-  acciones Calcular año, Aprobar, Pagar (diálogo fuente igual al de
-  liquidación), Anular pago, Recibo.
-- **Permisos nuevos** (migración + seed): `RRHH_AGUINALDO_APROBAR`,
-  `RRHH_AGUINALDO_PAGAR`. Calcular sigue con `RRHH_LIQUIDACION_GENERAR`.
-- API web/mobile: canales nuevos en el channel map generado.
+  APROBADO. Anular ese movimiento desde Caja Mayor se bloquea si tiene
+  `aguinaldo_id` (como hoy con liquidaciones).
+- Se **elimina** la regla «`periodo` termina en -12». Sin la casilla, regenerar
+  saca el ítem automático.
+- Permisos nuevos (migración + seed): `RRHH_AGUINALDO_APROBAR`, `RRHH_AGUINALDO_PAGAR`.
+  Calcular sigue con `RRHH_LIQUIDACION_GENERAR`. Canales nuevos en el channel
+  map web/mobile.
 
 ### 3.3 Fuera de alcance
-- Pago consolidado (varios aguinaldos en un solo pago), pago parcial.
-- Reporte para IPS/MTESS (tampoco existe en Comercial).
-- Corregir liquidaciones ya pagadas.
+- Pago consolidado, pago parcial, reporte IPS/MTESS, corregir liquidaciones
+  pagadas, cambiar las fechas de las liquidaciones viejas.
 
-## 4. Transición en Don Franco (las 3 liquidaciones de hoy)
-- Con la versión nueva instalada: regenerar los 3 borradores `2026-12` con mes
-  trabajado `2026-11` y sin la casilla → sale el aguinaldo y entran las horas
-  extra/bonos de noviembre. Los `Aguinaldo` CALCULADO se recalculan al aprobar.
-- Si hay que pagar antes de la versión nueva: borrar el ítem AGUINALDO por API
-  (`eliminar-item-liquidacion`, con aprobación y backup JSON previo) y **no**
-  regenerar esos borradores.
+## 4. Transición en Don Franco y plazos
+El aguinaldo vence el 31/12. Hitos:
+- **Fase 1 (meta: alpha en Don Franco antes del 18/12):** backend completo
+  (migración, `periodo_trabajado`, cálculo, aprobar/pagar/anular, reserva,
+  casilla) + UI mínima: casilla y «Mes trabajado» en el diálogo, botones
+  Calcular/Aprobar/Pagar/Anular en la pantalla Aguinaldos con el diálogo de
+  fuente ya usado en liquidaciones.
+- **Fase 2 (después):** recibo PDF del aguinaldo, columnas extra y reportes.
+- Con la fase 1 instalada: regenerar los 3 borradores 2026-12 con mes trabajado
+  2026-11 y sin casilla → sale el aguinaldo y entran horas extra/bonos de
+  noviembre no tomados. Pagar el aguinaldo aparte desde la pantalla Aguinaldos.
+- **Plan B si la fase 1 no llega (o hay que pagar sueldos antes):** borrar el
+  ítem AGUINALDO de los borradores 37, 38 y 39 con `eliminar-item-liquidacion`
+  (verificado: `liquidacion-sueldo.handler.ts:1110`, permiso
+  `RRHH_LIQUIDACION_GENERAR`, solo BORRADOR; el backend borra ítems automáticos
+  aunque la UI no lo muestre), por gourmet-ops con aprobación y backup JSON
+  previo, sin regenerar después. El aguinaldo se paga como egreso de Caja Mayor
+  y los 3 `Aguinaldo` quedan CALCULADO hasta la fase 1 (que los recalcula y
+  permite marcarlos con el pago ya hecho solo si el propietario lo decide).
 
 ## 5. Fases
-1. Migración + entidades + `calcularAguinaldo` + handlers (calcular, aprobar,
-   pagar, anular, recibo) + `periodo_trabajado` en generar + tests.
-2. Pantallas: diálogo de generar, lista/detalle de liquidaciones, Aguinaldos.
-Una sola rama `feat/aguinaldo-separado` desde develop, un PR.
+Una rama `feat/aguinaldo-separado` desde develop; PR de fase 1 y PR de fase 2.
 
 ## 6. Pruebas
-- Unit: `calcularAguinaldo` (ingreso a mitad de año, meses faltantes, exclusión
-  de VACACION_VENTA/AGUINALDO, recálculo que no pisa APROBADO).
-- Handlers (Postgres de la estación): generar con mes trabajado distinto del de
-  pago (horas extra de noviembre entran, las de diciembre no); generar sin
-  casilla no trae aguinaldo; con casilla trae solo APROBADO; aprobar antes de
-  `MES_AGUINALDO` falla; pagar por Caja Mayor y por banco; anular pago revierte
-  saldo y estado; anular el movimiento desde Caja Mayor queda bloqueado; pagar
-  la liquidación con aguinaldo incluido lo marca PAGADO y anularla lo devuelve.
-- UI en modo oscuro con la copia `donfranco_copia`: generar las 3 de prueba con
-  mes trabajado 2026-11, calcular/aprobar/pagar un aguinaldo y ver saldo de Caja
-  Mayor y recibo. Capturas al propietario.
-- build, check, test:all (sin fallas nuevas sobre la línea base). No toca cobro,
-  factura ni punto de venta.
+- Unit `calcularAguinaldo`: ingreso a mitad de año, solo meses de pago del año,
+  excluye VACACION_VENTA/AGUINALDO, incluye HE/bonos/comisión, recálculo no pisa APROBADO.
+- Handlers (Postgres de la estación):
+  - generar con mes trabajado ≠ pago: HE de noviembre entran, las de diciembre no;
+    una HE ya incluida en otra liquidación no anulada no se duplica;
+  - guarda: noviembre (trabajado 2026-11) junto a octubre legado (NULL) no choca;
+    dos con el mismo trabajado no nulo sí;
+  - sin casilla no hay aguinaldo, aun con periodo -12; con casilla solo APROBADO
+    y queda reservado; pagar aparte un reservado falla;
+  - regenerar sin casilla / borrar el ítem / anular el borrador libera la reserva;
+  - pagar la liquidación lo deja PAGADO; anularla lo vuelve a APROBADO y libera;
+  - aprobar antes de MES_AGUINALDO falla;
+  - pagar aparte por Caja Mayor y por banco con saldo antes/después; anular
+    revierte saldo y estado; anular el movimiento desde Caja Mayor queda bloqueado.
+- UI en modo oscuro con `donfranco_copia`: regenerar los 3 borradores de prueba
+  con mes trabajado 2026-11, calcular/aprobar/pagar un aguinaldo, ver saldo de
+  Caja Mayor. Capturas al propietario.
+- build, check, test:all sin fallas nuevas. No toca cobro, factura ni PdV.
 
 ## 7. Riesgos y vuelta atrás
-- **Pago duplicado** (aparte y dentro del sueldo): `pagar-aguinaldo` exige
-  `liquidacion_id` NULL y la inclusión en sueldo exige estado APROBADO sin
-  liquidación; ambos en la misma transacción con lock de la fila. Test dedicado.
-- **Caja descuadrada:** reutiliza `actualizarSaldoCajaMayor`/`ajustarSaldoCuentaBancaria`
-  ya probados; anular revierte con el mismo helper. Test de saldo antes/después.
-- **Liquidaciones históricas:** columnas nuevas nullable, sin backfill; con
-  `periodo_trabajado` NULL el comportamiento es idéntico al actual.
-- **Vuelta atrás:** revert del PR por squash; la migración tiene `down()` que
-  borra las columnas y los permisos nuevos. Un aguinaldo pagado aparte con la
-  versión nueva queda como movimiento EGRESO_SALARIO normal en Caja Mayor
-  (el saldo no se pierde al revertir). Instalación en Don Franco solo con OK.
+- **Doble pago:** reserva con `liquidacion_id` + `FOR UPDATE`; pagar aparte exige
+  no reservado; inclusión exige no reservado. Tests dedicados.
+- **Caja descuadrada:** usa `actualizarSaldoCajaMayor`/`ajustarSaldoCuentaBancaria`;
+  anular con el mismo helper. Test de saldos.
+- **Históricos:** columnas nuevas nullable, sin backfill; NULL = comportamiento actual.
+- **Vuelta atrás:** revert del squash. El `down()` borra solo columnas y permisos
+  nuevos; **no toca** `aguinaldos.estado`, `fecha_pago` ni `liquidacion_id`, que ya
+  existen hoy. Un aguinaldo pagado aparte queda PAGADO, y el código viejo
+  (regla -12) solo agrega el ítem si el estado ≠ PAGADO: **no hay doble pago tras
+  el revert**. Lo que sí vuelve es la regla -12 para los no pagados (el
+  comportamiento de hoy) y la búsqueda por mes de pago. El movimiento de caja
+  queda como EGRESO_SALARIO normal. Instalación en Don Franco solo con OK.
 
-## 8. Decisiones del propietario
-1. Base del aguinaldo: percibido remunerativo + proyectado hasta diciembre (recomendado) o solo lo percibido.
-2. Default de «Mes trabajado» = mes anterior (recomendado).
-3. Casilla «Incluir aguinaldo» apagada por defecto (recomendado).
-4. Levantar la pausa de implementaciones para esto.
+## 8. Decisiones del propietario (pendientes)
+1. Base del aguinaldo: lo percibido en el año por mes de pago (propuesta, ajustada
+   a la ley) — confirmar.
+2. «Mes trabajado» por defecto = mes anterior.
+3. Casilla «Incluir aguinaldo» apagada por defecto.
+4. Levantar la pausa de implementaciones para este cambio y la meta del 18/12.
