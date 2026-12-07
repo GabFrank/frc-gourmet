@@ -201,3 +201,10 @@ Una rama `feat/aguinaldo-separado` desde develop; PR de fase 1 y PR de fase 2.
   entran en la base). La observación §9.1 (orden con borradores) deja de ser
   necesaria y no se implementa.
 - **IPS:** sin IPS (como en Comercial).
+- **Base confirmada explícitamente (07/12/2026 11:41, respuesta del propietario en el
+  panel):** ante la pregunta que separaba las dos lecturas de «como en Comercial»
+  (sueldo base × meses ÷ 12, lo que corre hoy en Comercial, vs. lo percibido en el
+  año ÷ 12, que Comercial tiene solo documentado), eligió textualmente «Sueldo base
+  × meses ÷ 12 (lo que corre hoy en Comercial, ya implementado)». Esta sección
+  reemplaza a §3.2 y a §8.1 en lo que respecta a la base; el plan vigente para la
+  implementación es este (v3), no la v2 (bc0a66a0).
