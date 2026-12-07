@@ -27,6 +27,7 @@ import { invokeHandlerWithContext } from '../electron/utils/handler-registry';
 import { getDataSourceOptions } from '../src/app/database/database.config';
 import { registerLiquidacionSueldoHandlers, seedLiquidacionConceptos } from '../electron/handlers/liquidacion-sueldo.handler';
 import { registerCajaMayorHandlers } from '../electron/handlers/caja-mayor.handler';
+import { registerReportesRrhhHandlers } from '../electron/handlers/reportes-rrhh.handler';
 import { calcularAguinaldoMonto } from '../electron/utils/aguinaldo-calculo';
 import { AguinaldoSeparado1795300000000 } from '../src/app/database/migrations/1795300000000-AguinaldoSeparado';
 
@@ -99,6 +100,7 @@ async function main() {
   await seedLiquidacionConceptos(ds);
   registerLiquidacionSueldoHandlers(ds, () => admin);
   registerCajaMayorHandlers(ds, () => admin);
+  registerReportesRrhhHandlers(ds, () => admin);
 
   const pyg: any = await save(Moneda, { denominacion: 'GUARANI', simbolo: 'Gs', principal: true, activo: true });
   const cargo: any = await save(Cargo, { nombre: 'COCINA', activo: true });
@@ -206,6 +208,8 @@ async function main() {
   ok(agF.estado === 'PAGADO' && approx(Number((await get(CuentaBancaria, banco.id)).saldo), b0 - 3000000), 'pagar por banco: debita la cuenta');
   await call('anular-pago-aguinaldo', agF.id);
   ok(approx(Number((await get(CuentaBancaria, banco.id)).saldo), b0), 'anular pago por banco: restituye');
+  const recibo = await call('export-recibo-aguinaldo-pdf', agF.id);
+  ok(recibo?.mimeType === 'application/pdf' && Buffer.from(recibo.base64, 'base64').subarray(0, 4).toString() === '%PDF', 'recibo del aguinaldo: PDF', recibo?.filename);
 
   // Plan B: pagado a mano antes de la versión nueva
   const G: any = await nuevoFunc('GLA', 3000000, '2026-07-01');

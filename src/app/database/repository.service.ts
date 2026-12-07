@@ -1113,6 +1113,7 @@ export abstract class RepositoryService {
   abstract getReporteComisionesMesData(periodo: string): Observable<any>;
   abstract exportReporteComisionesMesExcel(periodo: string): Observable<any>;
   abstract exportReciboLiquidacionPdf(liquidacionId: number): Observable<any>;
+  abstract exportReciboAguinaldoPdf(aguinaldoId: number): Observable<any>;
   abstract getReporteAguinaldoAnualData(anio: number): Observable<any>;
   abstract exportReporteAguinaldoAnualExcel(anio: number): Observable<any>;
   abstract exportReporteAguinaldoAnualPdf(anio: number): Observable<any>;

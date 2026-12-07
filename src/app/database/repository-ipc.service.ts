@@ -1141,6 +1141,7 @@ interface ElectronAPI {
   getReporteComisionesMesData: (periodo: string) => Promise<any>;
   exportReporteComisionesMesExcel: (periodo: string) => Promise<any>;
   exportReciboLiquidacionPdf: (liquidacionId: number) => Promise<any>;
+  exportReciboAguinaldoPdf: (aguinaldoId: number) => Promise<any>;
   getReporteAguinaldoAnualData: (anio: number) => Promise<any>;
   exportReporteAguinaldoAnualExcel: (anio: number) => Promise<any>;
   exportReporteAguinaldoAnualPdf: (anio: number) => Promise<any>;
@@ -4435,6 +4436,10 @@ export class RepositoryIpcService extends RepositoryService {
   }
   exportReciboLiquidacionPdf(liquidacionId: number): Observable<any> {
     return from(this.api.exportReciboLiquidacionPdf(liquidacionId));
+  }
+
+  exportReciboAguinaldoPdf(aguinaldoId: number): Observable<any> {
+    return from(this.api.exportReciboAguinaldoPdf(aguinaldoId));
   }
   getReporteAguinaldoAnualData(anio: number): Observable<any> {
     return from(this.api.getReporteAguinaldoAnualData(anio));

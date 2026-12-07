@@ -357,6 +357,68 @@ export function registerReportesRrhhHandlers(
     return { filename: `recibo-liquidacion-${liquidacionId}.pdf`, base64, mimeType: 'application/pdf' };
   });
 
+  /** Recibo firmable del aguinaldo (aprobado o pagado). Va entero: sin IPS ni descuentos. */
+  ipcMain.handle('export-recibo-aguinaldo-pdf', async (_event, aguinaldoId: number) => {
+    const ag = await dataSource.getRepository(Aguinaldo).findOne({
+      where: { id: aguinaldoId },
+      relations: ['funcionario', 'funcionario.persona', 'funcionario.cargo'],
+    });
+    if (!ag) throw new Error(`Aguinaldo ${aguinaldoId} no encontrado`);
+    if (ag.estado !== 'APROBADO' && ag.estado !== 'PAGADO') throw new Error('El recibo se emite con el aguinaldo APROBADO o PAGADO');
+    const nomFun = getNombreFuncionario(ag.funcionario);
+    const cargo = (ag.funcionario as any)?.cargo?.nombre || '';
+    const monto = Number(ag.montoCalculado || 0);
+    const fmt = (d?: Date | null) => (d ? new Date(d).toLocaleDateString() : 'N/A');
+    const docDef: any = {
+      content: [
+        { text: 'RECIBO DE AGUINALDO', style: 'title' },
+        { text: `AÑO ${ag.anio}`, style: 'subtitle' },
+        { text: ' ' },
+        {
+          columns: [
+            [
+              { text: `FUNCIONARIO: ${nomFun}`, style: 'campo' },
+              { text: `CARGO: ${cargo}`, style: 'campo' },
+              { text: `MESES DEVENGADOS: ${Number(ag.mesesTrabajados || 0)}`, style: 'campo' },
+            ],
+            [
+              { text: `ESTADO: ${ag.estado}`, style: 'campo' },
+              { text: `FECHA APROBACION: ${fmt(ag.fechaAprobacion)}`, style: 'campo' },
+              { text: `FECHA PAGO: ${fmt(ag.fechaPago)}`, style: 'campo' },
+            ],
+          ],
+        },
+        { text: ' ' },
+        {
+          table: {
+            widths: ['*', 'auto'],
+            body: [[
+              { text: 'AGUINALDO A PERCIBIR', bold: true, fontSize: 14 },
+              { text: `GS ${monto.toLocaleString('es-PY', { maximumFractionDigits: 0 })}`, bold: true, fontSize: 14, alignment: 'right' },
+            ]],
+          },
+          layout: 'noBorders',
+        },
+        { text: 'Sueldo anual complementario. No descuenta IPS, vales ni préstamos.', style: 'campo' },
+        { text: ' ' },
+        { text: ' ' },
+        {
+          columns: [
+            { text: '___________________________\nFIRMA FUNCIONARIO', alignment: 'center' },
+            { text: '___________________________\nFIRMA RRHH', alignment: 'center' },
+          ],
+        },
+      ],
+      styles: {
+        title: { fontSize: 16, bold: true, alignment: 'center', margin: [0, 0, 0, 4] },
+        subtitle: { fontSize: 12, alignment: 'center', margin: [0, 0, 0, 8] },
+        campo: { fontSize: 10, margin: [0, 2, 0, 2] },
+      },
+    };
+    const base64 = await buildPdfBase64(docDef);
+    return { filename: `recibo-aguinaldo-${ag.anio}-${aguinaldoId}.pdf`, base64, mimeType: 'application/pdf' };
+  });
+
   // 7. AGUINALDO ANUAL
   ipcMain.handle('get-reporte-aguinaldo-anual-data', async (_event, anio: number) => {
     try {

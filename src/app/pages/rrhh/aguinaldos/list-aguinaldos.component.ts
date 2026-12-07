@@ -13,6 +13,7 @@ import { MatDialogModule, MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { firstValueFrom } from 'rxjs';
 import { RepositoryService } from 'src/app/database/repository.service';
+import { DocumentoService } from 'src/app/services/documento.service';
 import { ConfirmationDialogComponent } from 'src/app/shared/components/confirmation-dialog/confirmation-dialog.component';
 import { HasPermissionDirective } from 'src/app/shared/directives/has-permission.directive';
 
@@ -109,6 +110,9 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
                   <button *appHasPermission="'RRHH_AGUINALDO_PAGAR'" mat-menu-item (click)="anularPago(a)" [disabled]="a.estado !== 'PAGADO' || a.liquidacionId || !a.fuentePago">
                     <mat-icon>block</mat-icon> Anular pago
                   </button>
+                  <button mat-menu-item (click)="recibo(a)" [disabled]="a.estado !== 'APROBADO' && a.estado !== 'PAGADO'">
+                    <mat-icon>receipt_long</mat-icon> Recibo
+                  </button>
                 </mat-menu>
               </td>
             </ng-container>
@@ -143,6 +147,7 @@ export class ListAguinaldosComponent implements OnInit {
     private repositoryService: RepositoryService,
     private snackBar: MatSnackBar,
     private dialog: MatDialog,
+    private documentoService: DocumentoService,
   ) {}
 
   ngOnInit(): void {
@@ -213,5 +218,15 @@ export class ListAguinaldosComponent implements OnInit {
   async anularPago(a: any): Promise<void> {
     if (!(await this.confirmar('Anular pago', '¿Anular el pago del aguinaldo? El dinero vuelve a su origen y queda APROBADO.', 'Anular'))) return;
     await this.ejecutar(this.repositoryService.anularPagoAguinaldo(a.id, 'Anulado desde Aguinaldos'), 'Pago anulado');
+  }
+
+  async recibo(a: any): Promise<void> {
+    try {
+      const result = await firstValueFrom(this.repositoryService.exportReciboAguinaldoPdf(a.id));
+      if (result) this.documentoService.abrirEnVisor(result);
+    } catch (e: any) {
+      console.error(e);
+      this.snackBar.open('Error al generar el recibo: ' + (e?.message || ''), 'Cerrar', { duration: 4500 });
+    }
   }
 }

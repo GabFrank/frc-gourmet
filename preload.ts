@@ -4285,6 +4285,9 @@ contextBridge.exposeInMainWorld('api', {
   exportReciboLiquidacionPdf: async (liquidacionId: number): Promise<any> => {
     return await ipcRenderer.invoke('export-recibo-liquidacion-pdf', liquidacionId);
   },
+  exportReciboAguinaldoPdf: async (aguinaldoId: number): Promise<any> => {
+    return await ipcRenderer.invoke('export-recibo-aguinaldo-pdf', aguinaldoId);
+  },
   getReporteAguinaldoAnualData: async (anio: number): Promise<any> => {
     return await ipcRenderer.invoke('get-reporte-aguinaldo-anual-data', anio);
   },

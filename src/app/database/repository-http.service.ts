@@ -2650,6 +2650,9 @@ export class RepositoryHttpService extends RepositoryService {
   exportReciboLiquidacionPdf(liquidacionId: number): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.exportReciboLiquidacionPdf() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
+  exportReciboAguinaldoPdf(aguinaldoId: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.exportReciboAguinaldoPdf() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
   getReporteAguinaldoAnualData(anio: number): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.getReporteAguinaldoAnualData() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
