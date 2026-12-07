@@ -1,6 +1,6 @@
 # PLAN — Aguinaldo como documento aparte y mes trabajado en las liquidaciones
 
-Fecha: 2026-12-07 · Autor: CEO FRC Gourmet · Estado: v2, corrige la auditoría del 07/12 10:30
+Fecha: 2026-12-07 · Autor: CEO FRC Gourmet · Estado: v3 (07/12 14:20): base del aguinaldo confirmada por el propietario, ver §10
 
 ## 1. Problema (verificado en código y en producción el 07/12/2026)
 
@@ -208,3 +208,6 @@ Una rama `feat/aguinaldo-separado` desde develop; PR de fase 1 y PR de fase 2.
   × meses ÷ 12 (lo que corre hoy en Comercial, ya implementado)». Esta sección
   reemplaza a §3.2 y a §8.1 en lo que respecta a la base; el plan vigente para la
   implementación es este (v3), no la v2 (bc0a66a0).
+  En consecuencia, en §6 la prueba unitaria de `calcularAguinaldo` verifica salario
+  base × meses devengados / 12 (ingreso a mitad de año, proporcional por días,
+  proyección al 31/12, recálculo que no pisa APROBADO) en lugar de «incluye HE/bonos».
