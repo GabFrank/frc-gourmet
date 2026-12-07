@@ -345,6 +345,7 @@ import { ClasificacionItemsCompra1794356000000 } from './migrations/179435600000
 import { CompraDetalleSnapshotCosto1794700000000 } from './migrations/1794700000000-CompraDetalleSnapshotCosto';
 import { MovimientoClienteLiquidacionItem1794800000000 } from './migrations/1794800000000-MovimientoClienteLiquidacionItem';
 import { TicketDisenos1795200000000 } from './migrations/1795200000000-TicketDisenos';
+import { AguinaldoSeparado1795300000000 } from './migrations/1795300000000-AguinaldoSeparado';
 import { CuentaCliente } from './entities/pedidos-online/cuenta-cliente.entity';
 import { CodigoOtp } from './entities/pedidos-online/codigo-otp.entity';
 import { ZonaDelivery } from './entities/pedidos-online/zona-delivery.entity';
@@ -834,6 +835,7 @@ function getMigrations(driverType: 'sqlite' | 'postgres'): Function[] {
     MovimientoClienteLiquidacionItem1794800000000,
     // Diseñador de tickets térmicos (diseños por tipo e impresora + historial)
     TicketDisenos1795200000000,
+    AguinaldoSeparado1795300000000,
   ];
 }
 
