@@ -943,6 +943,12 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
           `Anular desde el modulo de Liquidaciones de Sueldo (revierte vales, cuotas CPP, aguinaldos y comisiones).`
         );
       }
+      if (original.aguinaldoId) {
+        throw new Error(
+          `Este movimiento corresponde al aguinaldo #${original.aguinaldoId}. ` +
+          `Anular el pago desde RRHH → Aguinaldos (lo vuelve a APROBADO).`
+        );
+      }
       if (original.cuentaPorPagarCuotaId) {
         throw new Error(
           `Este movimiento corresponde al pago/cobro de la cuota CPP #${original.cuentaPorPagarCuotaId}. ` +
