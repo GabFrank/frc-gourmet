@@ -3,7 +3,7 @@
  * AUTO-GENERADO por scripts/generate-mobile-api-map.js — NO editar a mano.
  * Mapa método de window.api → canal IPC (extraído de preload.ts).
  * Regenerar tras tocar preload.ts: `node scripts/generate-mobile-api-map.js`.
- * Total: 886 métodos.
+ * Total: 891 métodos.
  */
 export const API_CHANNEL_MAP: Record<string, string> = {
   "abrirCajaDesdeConteo": "abrir-caja-desde-conteo",
@@ -31,6 +31,7 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "anularLiquidacionComision": "anular-liquidacion-comision",
   "anularLiquidacionSueldo": "anular-liquidacion-sueldo",
   "anularOperacionFinanciera": "anular-operacion-financiera",
+  "anularPagoAguinaldo": "anular-pago-aguinaldo",
   "anularPagoConsolidado": "anular-pago-consolidado",
   "anularPagoMixtoCuota": "anular-pago-mixto-cuota",
   "anularPenalizacion": "anular-penalizacion",
@@ -39,6 +40,7 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "appModeGet": "app-mode-get",
   "appModeSave": "app-mode-save",
   "appModeTestServer": "app-mode-test-server",
+  "aprobarAguinaldo": "aprobar-aguinaldo",
   "aprobarLiquidacionComision": "aprobar-liquidacion-comision",
   "aprobarLiquidacionFinal": "aprobar-liquidacion-final",
   "aprobarLiquidacionSueldo": "aprobar-liquidacion-sueldo",
@@ -700,6 +702,7 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "listSystemPrinters": "list-system-printers",
   "login": "login",
   "logout": "logout",
+  "marcarAguinaldoPagadoExterno": "marcar-aguinaldo-pagado-externo",
   "marcarAsistenciaMasiva": "marcar-asistencia-masiva",
   "marcarNotificacionLeida": "marcar-notificacion-leida",
   "marcarPeriodoGozado": "marcar-periodo-gozado",
@@ -708,6 +711,7 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "markOnboardingTask": "mark-onboarding-task",
   "openBase64File": "open-base64-file",
   "openFileWithSystem": "open-file-with-system",
+  "pagarAguinaldo": "pagar-aguinaldo",
   "pagarCompraCuota": "pagar-compra-cuota",
   "pagarCompraCuotaCaja": "pagar-compra-cuota-caja",
   "pagarCppCuota": "pagar-cpp-cuota",
@@ -877,6 +881,7 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "vincularRecetaAProducto": "vincular-receta-a-producto",
   "vincularVentaPedidoOnline": "vincular-venta-pedido-online",
   "volverBorradorLiquidacionSueldo": "volver-borrador-liquidacion-sueldo",
+  "volverCalculadoAguinaldo": "volver-calculado-aguinaldo",
   "windowClose": "window:close",
   "windowGetChrome": "window:chrome",
   "windowIsFullscreen": "window:is-fullscreen",
