@@ -282,7 +282,7 @@ export function registerReportesRrhhHandlers(
     const docDef: any = {
       content: [
         { text: 'RECIBO DE LIQUIDACION DE SUELDO', style: 'title' },
-        { text: `PERIODO: ${liq.periodo}`, style: 'subtitle' },
+        { text: `PERIODO: ${liq.periodo}${liq.periodoTrabajado ? ` (mes trabajado ${liq.periodoTrabajado})` : ''}`, style: 'subtitle' },
         { text: ' ' },
         {
           columns: [
