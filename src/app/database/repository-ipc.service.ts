@@ -1021,6 +1021,11 @@ interface ElectronAPI {
   // RRHH - Aguinaldos
   getAguinaldos: (filtros?: any) => Promise<any[]>;
   calcularAguinaldosAnio: (anio: number) => Promise<any>;
+  aprobarAguinaldo: (id: number) => Promise<any>;
+  volverCalculadoAguinaldo: (id: number) => Promise<any>;
+  pagarAguinaldo: (id: number, payload: any) => Promise<any>;
+  anularPagoAguinaldo: (id: number, motivo?: string) => Promise<any>;
+  marcarAguinaldoPagadoExterno: (id: number, payload: any) => Promise<any>;
 
   // RRHH - Vacaciones
   getVacaciones: (filtros?: any) => Promise<any[]>;
@@ -1136,6 +1141,7 @@ interface ElectronAPI {
   getReporteComisionesMesData: (periodo: string) => Promise<any>;
   exportReporteComisionesMesExcel: (periodo: string) => Promise<any>;
   exportReciboLiquidacionPdf: (liquidacionId: number) => Promise<any>;
+  exportReciboAguinaldoPdf: (aguinaldoId: number) => Promise<any>;
   getReporteAguinaldoAnualData: (anio: number) => Promise<any>;
   exportReporteAguinaldoAnualExcel: (anio: number) => Promise<any>;
   exportReporteAguinaldoAnualPdf: (anio: number) => Promise<any>;
@@ -4110,6 +4116,21 @@ export class RepositoryIpcService extends RepositoryService {
   calcularAguinaldosAnio(anio: number): Observable<any> {
     return from(this.api.calcularAguinaldosAnio(anio));
   }
+  aprobarAguinaldo(id: number): Observable<any> {
+    return from(this.api.aprobarAguinaldo(id));
+  }
+  volverCalculadoAguinaldo(id: number): Observable<any> {
+    return from(this.api.volverCalculadoAguinaldo(id));
+  }
+  pagarAguinaldo(id: number, payload: any): Observable<any> {
+    return from(this.api.pagarAguinaldo(id, payload));
+  }
+  anularPagoAguinaldo(id: number, motivo?: string): Observable<any> {
+    return from(this.api.anularPagoAguinaldo(id, motivo));
+  }
+  marcarAguinaldoPagadoExterno(id: number, payload: any): Observable<any> {
+    return from(this.api.marcarAguinaldoPagadoExterno(id, payload));
+  }
 
   // ===================== RRHH: VACACIONES =====================
   getVacaciones(filtros?: any): Observable<any[]> {
@@ -4415,6 +4436,10 @@ export class RepositoryIpcService extends RepositoryService {
   }
   exportReciboLiquidacionPdf(liquidacionId: number): Observable<any> {
     return from(this.api.exportReciboLiquidacionPdf(liquidacionId));
+  }
+
+  exportReciboAguinaldoPdf(aguinaldoId: number): Observable<any> {
+    return from(this.api.exportReciboAguinaldoPdf(aguinaldoId));
   }
   getReporteAguinaldoAnualData(anio: number): Observable<any> {
     return from(this.api.getReporteAguinaldoAnualData(anio));

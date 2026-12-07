@@ -41,6 +41,7 @@ import { setEntityUserTracking } from '../utils/entity.utils';
 import { parseLocalDate } from '../utils/date.utils';
 import { actualizarSaldoCajaMayor } from './caja-mayor-utils';
 import { getConfigNumber } from './configuracion-rrhh.handler';
+import { calcularAguinaldoMonto } from '../utils/aguinaldo-calculo';
 import { ensurePermission } from '../utils/auth.utils';
 import { bloquearSiPagoConsolidado } from './pago-consolidado-guard';
 import { PagoOrigenTipo } from '../../src/app/database/entities/financiero/pago-consolidado-enums';
@@ -88,6 +89,27 @@ function getPeriodoBounds(periodo: string): { fechaInicio: Date; fechaFin: Date 
 }
 
 function isoDate(d: Date): string { return d.toISOString().slice(0, 10); }
+
+const PERIODO_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** 'YYYY-MM' del mes siguiente. */
+export function periodoSiguiente(periodo: string): string {
+  const [y, m] = periodo.split('-').map((n) => parseInt(n, 10));
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Libera el aguinaldo APROBADO reservado en una liquidación que no se pagó
+ * (regenerar sin la casilla, borrar el ítem, anular). Uno PAGADO no se toca.
+ */
+async function liberarAguinaldoReservado(queryRunner: any, liquidacionId: number): Promise<void> {
+  await queryRunner.manager.getRepository(Aguinaldo)
+    .createQueryBuilder()
+    .update(Aguinaldo)
+    .set({ liquidacionId: null as any })
+    .where('liquidacion_id = :lid AND estado = :est', { lid: liquidacionId, est: AguinaldoEstado.APROBADO })
+    .execute();
+}
 
 /** 'YYYY-MM-DD' de un valor de columna date: string (entidad / SQLite) o Date (raw en Postgres). */
 function fechaTexto(v: any): string {
@@ -586,6 +608,12 @@ export function registerLiquidacionSueldoHandlers(
    */
   ipcMain.handle('generar-liquidacion-borrador', async (_e, payload: any) => {
     const { funcionarioId, periodo, monedaPagoId } = payload;
+    // Mes trabajado (opcional): sin él, todo se toma por el mes de pago, como antes.
+    const periodoTrabajado: string | null = payload?.periodoTrabajado || null;
+    // El aguinaldo ya no entra solo en diciembre: solo si se pide, y solo el APROBADO.
+    const incluirAguinaldo = !!payload?.incluirAguinaldo;
+    if (!PERIODO_RE.test(String(periodo || ''))) throw new Error('Mes de pago inválido (AAAA-MM)');
+    if (periodoTrabajado && !PERIODO_RE.test(periodoTrabajado)) throw new Error('Mes trabajado inválido (AAAA-MM)');
     const queryRunner = dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
@@ -616,7 +644,38 @@ export function registerLiquidacionSueldoHandlers(
         throw new Error('La liquidacion ya esta APROBADA o PAGADA, no se puede regenerar');
       }
 
-      const { fechaInicio, fechaFin } = getPeriodoBounds(periodo);
+      // Guarda de mes trabajado: no dos liquidaciones vivas del mismo mes
+      // trabajado. Las viejas (NULL) no tienen mes trabajado; para no pagar dos
+      // veces el sueldo de un mes con la convención anterior de Don Franco
+      // (mes de pago = mes trabajado + 1) se exige confirmar.
+      if (periodoTrabajado) {
+        const otraMismoMes = await liqRepo.createQueryBuilder('l')
+          .where('l.funcionario_id = :fid', { fid: funcionarioId })
+          .andWhere('l.periodo_trabajado = :pt', { pt: periodoTrabajado })
+          .andWhere('l.estado <> :anul', { anul: LiquidacionSueldoEstado.ANULADA })
+          .andWhere('l.id <> :lid', { lid: liq?.id ?? 0 })
+          .getOne();
+        if (otraMismoMes) {
+          throw new Error(`Ya existe la liquidación #${otraMismoMes.id} con mes trabajado ${periodoTrabajado}`);
+        }
+        if (!payload?.confirmarMesLegado) {
+          const legado = await liqRepo.createQueryBuilder('l')
+            .where('l.funcionario_id = :fid', { fid: funcionarioId })
+            .andWhere('l.periodo_trabajado IS NULL')
+            .andWhere('l.periodo = :pp', { pp: periodoSiguiente(periodoTrabajado) })
+            .andWhere('l.estado <> :anul', { anul: LiquidacionSueldoEstado.ANULADA })
+            .andWhere('l.id <> :lid', { lid: liq?.id ?? 0 })
+            .getOne();
+          if (legado) {
+            throw new Error(
+              `CONFIRMAR_MES_LEGADO: la liquidación #${legado.id} (mes de pago ${legado.periodo}) puede ser ya el sueldo de ${periodoTrabajado}. ` +
+              'Confirmá para generar igual.'
+            );
+          }
+        }
+      }
+
+      const { fechaInicio, fechaFin } = getPeriodoBounds(periodoTrabajado || periodo);
       const monedaPago = monedaPagoId
         ? await queryRunner.manager.findOne(Moneda, { where: { id: monedaPagoId } })
         : funcionario.monedaSalario;
@@ -627,6 +686,7 @@ export function registerLiquidacionSueldoHandlers(
         liq = liqRepo.create({
           funcionario,
           periodo,
+          periodoTrabajado,
           fechaInicio,
           fechaFin,
           salarioBase: funcionario.salarioBase,
@@ -638,7 +698,18 @@ export function registerLiquidacionSueldoHandlers(
         });
         await setEntityUserTracking(dataSource, liq, userId, false);
         liq = await liqRepo.save(liq);
+      } else if ((liq.periodoTrabajado || null) !== periodoTrabajado) {
+        // Regenerar un borrador con otro mes trabajado: se actualizan sus límites.
+        liq.periodoTrabajado = periodoTrabajado;
+        liq.fechaInicio = fechaInicio;
+        liq.fechaFin = fechaFin;
+        await setEntityUserTracking(dataSource, liq, userId, true);
+        liq = await liqRepo.save(liq);
       }
+
+      // Aguinaldo reservado en este borrador: se libera y se vuelve a tomar
+      // abajo solo si se pidió incluirlo.
+      await liberarAguinaldoReservado(queryRunner, liq.id);
 
       // Borrar items NO manuales para regenerar
       await itemRepo
@@ -713,6 +784,9 @@ export function registerLiquidacionSueldoHandlers(
         .where('he.funcionario_id = :fid', { fid: funcionarioId })
         .andWhere('he.fecha BETWEEN :fd AND :ff', { fd: isoDate(fechaInicio), ff: isoDate(fechaFin) })
         .andWhere('he.anulada = :a', { a: false })
+        // Ya incluida en otra liquidación viva (mes trabajado vs mes de pago): no se duplica.
+        .andWhere(`NOT EXISTS (SELECT 1 FROM liquidacion_items li INNER JOIN liquidaciones_sueldo l2 ON l2.id = li.liquidacion_id
+          WHERE li.referencia_tipo = 'HORA_EXTRA' AND li.referencia_id = he.id AND l2.id <> :lid AND l2.estado <> :anulLiq)`, { lid: liq.id, anulLiq: LiquidacionSueldoEstado.ANULADA })
         .getMany();
       for (const he of horasExtra) {
         await crearItem('HORA_EXTRA', `HE ${he.tipo} ${he.horas}hrs ${he.fecha}`, Number(he.montoCalculado), LiquidacionItemTipo.HABER, he.id, 'HORA_EXTRA');
@@ -724,6 +798,8 @@ export function registerLiquidacionSueldoHandlers(
         .where('b.funcionario_id = :fid', { fid: funcionarioId })
         .andWhere('b.fecha BETWEEN :fd AND :ff', { fd: isoDate(fechaInicio), ff: isoDate(fechaFin) })
         .andWhere('b.anulado = :a', { a: false })
+        .andWhere(`NOT EXISTS (SELECT 1 FROM liquidacion_items li INNER JOIN liquidaciones_sueldo l2 ON l2.id = li.liquidacion_id
+          WHERE li.referencia_tipo = 'BONO' AND li.referencia_id = b.id AND l2.id <> :lid AND l2.estado <> :anulLiq)`, { lid: liq.id, anulLiq: LiquidacionSueldoEstado.ANULADA })
         .getMany();
       for (const b of bonos) {
         await crearItem('BONO_MANUAL', `Bono ${b.tipo}: ${b.motivo || ''}`, Number(b.monto), LiquidacionItemTipo.HABER, b.id, 'BONO');
@@ -787,6 +863,8 @@ export function registerLiquidacionSueldoHandlers(
         .where('p.funcionario_id = :fid', { fid: funcionarioId })
         .andWhere('p.fecha BETWEEN :fd AND :ff', { fd: isoDate(fechaInicio), ff: isoDate(fechaFin) })
         .andWhere('p.anulada = :a', { a: false })
+        .andWhere(`NOT EXISTS (SELECT 1 FROM liquidacion_items li INNER JOIN liquidaciones_sueldo l2 ON l2.id = li.liquidacion_id
+          WHERE li.referencia_tipo = 'PENALIZACION' AND li.referencia_id = p.id AND l2.id <> :lid AND l2.estado <> :anulLiq)`, { lid: liq.id, anulLiq: LiquidacionSueldoEstado.ANULADA })
         .getMany();
       for (const p of penalizaciones) {
         if (Number(p.monto) > 0) {
@@ -794,37 +872,22 @@ export function registerLiquidacionSueldoHandlers(
         }
       }
 
-      // 8) Aguinaldo si periodo es diciembre
-      if (periodo.endsWith('-12')) {
-        const aguiRepo = queryRunner.manager.getRepository(Aguinaldo);
-        let agui = await aguiRepo.findOne({
-          where: {
-            funcionario: { id: funcionarioId } as any,
-            anio: parseInt(periodo.slice(0, 4), 10),
-          },
-        });
-        // Si no existe, calcular ahora
-        if (!agui) {
-          // Total ganado en el anio (sumar liquidaciones APROBADA/PAGADA del anio)
-          const liqsAnio = await liqRepo.createQueryBuilder('l')
-            .where('l.funcionario_id = :fid', { fid: funcionarioId })
-            .andWhere('l.periodo LIKE :anio', { anio: `${periodo.slice(0, 4)}-%` })
-            .andWhere('l.estado IN (:...estados)', { estados: [LiquidacionSueldoEstado.APROBADA, LiquidacionSueldoEstado.PAGADA] })
-            .getMany();
-          const totalAnio = liqsAnio.reduce((sum, l) => sum + Number(l.totalHaberes), 0);
-          const monto = +(totalAnio / 12).toFixed(2);
-          agui = aguiRepo.create({
-            funcionario,
-            anio: parseInt(periodo.slice(0, 4), 10),
-            montoCalculado: monto,
-            mesesTrabajados: liqsAnio.length,
-            estado: AguinaldoEstado.CALCULADO,
-          });
-          await setEntityUserTracking(dataSource, agui, userId, false);
-          await aguiRepo.save(agui);
-        }
-        if (Number(agui.montoCalculado) > 0 && agui.estado !== AguinaldoEstado.PAGADO) {
+      // 8) Aguinaldo: solo si se pidió («Incluir aguinaldo aprobado»), y solo el
+      //    APROBADO que no esté reservado en otra liquidación. Queda reservado
+      //    (liquidacion_id) hasta que se pague o se libere. Antes entraba solo
+      //    cuando el periodo terminaba en -12 (PLAN-aguinaldo-separado).
+      if (incluirAguinaldo) {
+        const aguiQb = queryRunner.manager.getRepository(Aguinaldo).createQueryBuilder('a')
+          .where('a.funcionario_id = :fid', { fid: funcionarioId })
+          .andWhere('a.estado = :est', { est: AguinaldoEstado.APROBADO })
+          .andWhere('a.liquidacion_id IS NULL')
+          .orderBy('a.anio', 'DESC');
+        // SQLite no soporta FOR UPDATE (la transacción ya serializa la escritura).
+        if (queryRunner.connection?.options?.type === 'postgres') aguiQb.setLock('pessimistic_write');
+        const agui = await aguiQb.getOne();
+        if (agui && Number(agui.montoCalculado) > 0) {
           await crearItem('AGUINALDO', `Aguinaldo ${agui.anio}`, Number(agui.montoCalculado), LiquidacionItemTipo.HABER, agui.id, 'AGUINALDO');
+          await queryRunner.manager.getRepository(Aguinaldo).update(agui.id, { liquidacionId: liq.id });
         }
       }
 
@@ -1126,6 +1189,10 @@ export function registerLiquidacionSueldoHandlers(
           .set({ liquidacionId: null as any })
           .where('id = :id AND liquidacion_id = :lid', { id: item.referenciaId, lid: liq.id })
           .execute();
+      }
+      if (item.referenciaTipo === 'AGUINALDO') {
+        // Sacar el aguinaldo del sueldo lo libera para pagarlo aparte.
+        await liberarAguinaldoReservado(queryRunner, liq.id);
       }
       await itemRepo.delete(itemId);
 
@@ -1455,6 +1522,9 @@ export function registerLiquidacionSueldoHandlers(
         }
       }
 
+      // Aguinaldo reservado en esta liquidación sin pagar: se libera.
+      await liberarAguinaldoReservado(queryRunner, liq.id);
+
       liq.estado = LiquidacionSueldoEstado.ANULADA;
       liq.observacion = (liq.observacion ? liq.observacion + ' | ' : '') + 'ANULADA: ' + (motivo || '');
       await setEntityUserTracking(dataSource, liq, userId, true);
@@ -1529,44 +1599,23 @@ export function registerLiquidacionSueldoHandlers(
     return await qb.getMany();
   });
 
+  /**
+   * Calcula (o recalcula) el aguinaldo del año de todos los funcionarios, como
+   * en FRC Comercial: salario base × meses devengados / 12 (ver
+   * electron/utils/aguinaldo-calculo.ts). Pisa solo los CALCULADO y guarda el
+   * monto anterior; APROBADO y PAGADO no se tocan.
+   */
   ipcMain.handle('calcular-aguinaldos-anio', async (_e, anio: number) => {
+    await ensurePermission(dataSource, getCurrentUser, 'RRHH_LIQUIDACION_GENERAR');
     const queryRunner = dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
     try {
-      await ensurePermission(dataSource, getCurrentUser, 'RRHH_LIQUIDACION_GENERAR');
-      const aguiRepo = queryRunner.manager.getRepository(Aguinaldo);
-      const liqRepo = queryRunner.manager.getRepository(LiquidacionSueldo);
-      const funcRepo = queryRunner.manager.getRepository(Funcionario);
-      const funcionarios = await funcRepo.find();
+      const funcionarios = await queryRunner.manager.getRepository(Funcionario).find();
       const userId = getCurrentUser()?.id;
-      const results = [];
+      const results: Aguinaldo[] = [];
       for (const f of funcionarios) {
-        const liqsAnio = await liqRepo.createQueryBuilder('l')
-          .where('l.funcionario_id = :fid', { fid: f.id })
-          .andWhere('l.periodo LIKE :anio', { anio: `${anio}-%` })
-          .andWhere('l.estado IN (:...estados)', { estados: [LiquidacionSueldoEstado.APROBADA, LiquidacionSueldoEstado.PAGADA] })
-          .getMany();
-        const totalAnio = liqsAnio.reduce((sum, l) => sum + Number(l.totalHaberes), 0);
-        const monto = +(totalAnio / 12).toFixed(2);
-        let agui = await aguiRepo.findOne({ where: { funcionario: { id: f.id } as any, anio } });
-        if (agui) {
-          if (agui.estado !== AguinaldoEstado.PAGADO) {
-            agui.montoCalculado = monto;
-            agui.mesesTrabajados = liqsAnio.length;
-            await aguiRepo.save(agui);
-          }
-        } else if (monto > 0) {
-          agui = aguiRepo.create({
-            funcionario: f,
-            anio,
-            montoCalculado: monto,
-            mesesTrabajados: liqsAnio.length,
-            estado: AguinaldoEstado.CALCULADO,
-          });
-          await setEntityUserTracking(dataSource, agui, userId, false);
-          await aguiRepo.save(agui);
-        }
+        const agui = await recalcularAguinaldo(queryRunner, f, Number(anio), userId, new Date());
         if (agui) results.push(agui);
       }
       await queryRunner.commitTransaction();
@@ -1579,4 +1628,263 @@ export function registerLiquidacionSueldoHandlers(
       await queryRunner.release();
     }
   });
+
+  /** Aprueba un aguinaldo: solo desde el mes de aguinaldo (config MES_AGUINALDO, 12). Recalcula y congela. */
+  ipcMain.handle('aprobar-aguinaldo', async (_e, id: number) => {
+    await ensurePermission(dataSource, getCurrentUser, 'RRHH_AGUINALDO_APROBAR');
+    const queryRunner = dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+    try {
+      const repo = queryRunner.manager.getRepository(Aguinaldo);
+      const agui = await repo.findOne({ where: { id }, relations: ['funcionario'] });
+      if (!agui) throw new Error(`Aguinaldo ${id} no encontrado`);
+      if (agui.estado !== AguinaldoEstado.CALCULADO) throw new Error('Solo un aguinaldo CALCULADO se puede aprobar');
+      const mesAguinaldo = await getConfigNumber(dataSource, 'MES_AGUINALDO', 12);
+      const hoy = new Date();
+      if (hoy.getFullYear() < agui.anio || (hoy.getFullYear() === agui.anio && hoy.getMonth() + 1 < mesAguinaldo)) {
+        throw new Error(`El aguinaldo ${agui.anio} se aprueba recién desde el mes ${mesAguinaldo}`);
+      }
+      const userId = getCurrentUser()?.id;
+      const recalculado = await recalcularAguinaldo(queryRunner, agui.funcionario, agui.anio, userId, hoy);
+      const a = recalculado || agui;
+      if (!(Number(a.montoCalculado) > 0)) throw new Error('El aguinaldo calculado es cero');
+      a.estado = AguinaldoEstado.APROBADO;
+      a.aprobadoPorId = userId;
+      a.fechaAprobacion = hoy;
+      await setEntityUserTracking(dataSource, a, userId, true);
+      await repo.save(a);
+      await queryRunner.commitTransaction();
+      return a;
+    } catch (e) {
+      await queryRunner.rollbackTransaction();
+      throw e;
+    } finally {
+      await queryRunner.release();
+    }
+  });
+
+  /** Vuelve un aguinaldo APROBADO a CALCULADO (si no está pagado ni dentro de una liquidación). */
+  ipcMain.handle('volver-calculado-aguinaldo', async (_e, id: number) => {
+    await ensurePermission(dataSource, getCurrentUser, 'RRHH_AGUINALDO_APROBAR');
+    const repo = dataSource.getRepository(Aguinaldo);
+    const agui = await repo.findOne({ where: { id } });
+    if (!agui) throw new Error(`Aguinaldo ${id} no encontrado`);
+    if (agui.estado !== AguinaldoEstado.APROBADO) throw new Error('Solo un aguinaldo APROBADO vuelve a CALCULADO');
+    if (agui.liquidacionId) throw new Error(`El aguinaldo está incluido en la liquidación #${agui.liquidacionId}: sacalo de ahí primero`);
+    agui.estado = AguinaldoEstado.CALCULADO;
+    (agui as any).aprobadoPorId = null;
+    (agui as any).fechaAprobacion = null;
+    await setEntityUserTracking(dataSource, agui, getCurrentUser()?.id, true);
+    return await repo.save(agui);
+  });
+
+  /**
+   * Paga un aguinaldo APROBADO aparte del sueldo: monto entero, sin neteo de
+   * vales ni préstamos y sin IPS (como en FRC Comercial).
+   * payload: { fuente: 'CAJA_MAYOR' | 'CUENTA_BANCARIA', cajaMayorId, monedaId, formaPagoId } | { fuente, cuentaBancariaId }
+   */
+  ipcMain.handle('pagar-aguinaldo', async (_e, id: number, payload: any) => {
+    await ensurePermission(dataSource, getCurrentUser, 'RRHH_AGUINALDO_PAGAR');
+    const queryRunner = dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+    try {
+      const qb = queryRunner.manager.getRepository(Aguinaldo).createQueryBuilder('a').where('a.id = :id', { id });
+      if (queryRunner.connection?.options?.type === 'postgres') qb.setLock('pessimistic_write');
+      const bloqueado = await qb.getOne();
+      if (!bloqueado) throw new Error(`Aguinaldo ${id} no encontrado`);
+      const agui = (await queryRunner.manager.findOne(Aguinaldo, {
+        where: { id }, relations: ['funcionario', 'funcionario.persona', 'funcionario.monedaSalario'],
+      }))!;
+      if (agui.estado !== AguinaldoEstado.APROBADO) throw new Error('Solo un aguinaldo APROBADO se puede pagar');
+      if (agui.liquidacionId) throw new Error(`El aguinaldo está incluido en la liquidación #${agui.liquidacionId}: se paga con ella`);
+
+      const userId = getCurrentUser()?.id;
+      const userEntity = userId ? await queryRunner.manager.findOne(Usuario, { where: { id: userId } }) : null;
+      const monto = Number(agui.montoCalculado);
+      const nombre = `${agui.funcionario.persona?.nombre || ''} ${agui.funcionario.persona?.apellido || ''}`.trim();
+      const obs = `AGUINALDO ${agui.anio} - ${nombre}`;
+      const fuente = payload?.fuente || 'CAJA_MAYOR';
+
+      if (fuente === 'CUENTA_BANCARIA') {
+        const cuentaBancariaId = payload?.cuentaBancariaId;
+        if (!cuentaBancariaId) throw new Error('Falta cuentaBancariaId');
+        const cb = await queryRunner.manager.findOne(CuentaBancaria, { where: { id: cuentaBancariaId } });
+        if (!cb) throw new Error('Cuenta bancaria no encontrada');
+        await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, -monto);
+        await registrarMovimientoBancario(queryRunner.manager, dataSource, {
+          cuentaBancariaId, tipo: MovimientoBancarioTipo.SALIDA_MANUAL, monto, observacion: obs, responsable: userEntity,
+        });
+        agui.cuentaBancariaId = cuentaBancariaId;
+        agui.fuentePago = 'CUENTA_BANCARIA';
+      } else {
+        const cajaMayorId = payload?.cajaMayorId;
+        const monedaId = payload?.monedaId || agui.funcionario.monedaSalario?.id;
+        const formaPagoId = payload?.formaPagoId;
+        if (!cajaMayorId || !monedaId || !formaPagoId) throw new Error('Faltan datos para el pago');
+        const mov = queryRunner.manager.create(CajaMayorMovimiento, {
+          cajaMayor: { id: cajaMayorId } as any,
+          tipoMovimiento: TipoMovimiento.EGRESO_SALARIO,
+          moneda: { id: monedaId } as any,
+          formaPago: { id: formaPagoId } as any,
+          monto,
+          fecha: new Date(),
+          observacion: obs,
+          aguinaldoId: agui.id,
+          responsable: userEntity || undefined,
+        });
+        await setEntityUserTracking(dataSource, mov, userId, false);
+        const movSaved = await queryRunner.manager.save(CajaMayorMovimiento, mov);
+        await actualizarSaldoCajaMayor(queryRunner, cajaMayorId, monedaId, formaPagoId, monto, TipoMovimiento.EGRESO_SALARIO);
+        agui.movimientoId = movSaved.id;
+        agui.fuentePago = 'CAJA_MAYOR';
+      }
+
+      agui.estado = AguinaldoEstado.PAGADO;
+      agui.fechaPago = new Date();
+      await setEntityUserTracking(dataSource, agui, userId, true);
+      await queryRunner.manager.save(Aguinaldo, agui);
+      await queryRunner.commitTransaction();
+      return agui;
+    } catch (e) {
+      await queryRunner.rollbackTransaction();
+      console.error('Error pagar-aguinaldo:', e);
+      throw e;
+    } finally {
+      await queryRunner.release();
+    }
+  });
+
+  /** Anula el pago aparte de un aguinaldo: devuelve el dinero a su origen y lo deja APROBADO. */
+  ipcMain.handle('anular-pago-aguinaldo', async (_e, id: number, motivo?: string) => {
+    await ensurePermission(dataSource, getCurrentUser, 'RRHH_AGUINALDO_PAGAR');
+    const queryRunner = dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+    try {
+      const agui = await queryRunner.manager.findOne(Aguinaldo, { where: { id } });
+      if (!agui) throw new Error(`Aguinaldo ${id} no encontrado`);
+      if (agui.estado !== AguinaldoEstado.PAGADO) throw new Error('El aguinaldo no está pagado');
+      if (agui.liquidacionId) throw new Error(`Se pagó con la liquidación #${agui.liquidacionId}: anulá la liquidación`);
+      if (!agui.fuentePago) throw new Error('Este aguinaldo se marcó como pagado por fuera del sistema: no hay pago que anular');
+      const userId = getCurrentUser()?.id;
+      const userEntity = userId ? await queryRunner.manager.findOne(Usuario, { where: { id: userId } }) : null;
+      const obs = `ANULACION AGUINALDO #${agui.id}` + (motivo ? ` - ${motivo}` : '');
+
+      if (agui.fuentePago === 'CAJA_MAYOR' && agui.movimientoId) {
+        const movOriginal = await queryRunner.manager.findOne(CajaMayorMovimiento, {
+          where: { id: agui.movimientoId }, relations: ['cajaMayor', 'moneda', 'formaPago'],
+        });
+        if (!movOriginal) throw new Error('No se encontró el movimiento del pago');
+        const cajaMayorId = movOriginal.cajaMayor!.id;
+        const monedaId = movOriginal.moneda!.id;
+        const formaPagoId = movOriginal.formaPago!.id;
+        const contra = queryRunner.manager.create(CajaMayorMovimiento, {
+          cajaMayor: { id: cajaMayorId } as any,
+          tipoMovimiento: TipoMovimiento.AJUSTE_POSITIVO,
+          moneda: { id: monedaId } as any,
+          formaPago: { id: formaPagoId } as any,
+          monto: movOriginal.monto,
+          fecha: new Date(),
+          observacion: obs,
+          referenciaAnulacion: movOriginal,
+          aguinaldoId: agui.id,
+          responsable: userEntity || undefined,
+        });
+        await setEntityUserTracking(dataSource, contra, userId, false);
+        await queryRunner.manager.save(CajaMayorMovimiento, contra);
+        await actualizarSaldoCajaMayor(queryRunner, cajaMayorId, monedaId, formaPagoId, Number(movOriginal.monto), TipoMovimiento.AJUSTE_POSITIVO);
+      } else if (agui.fuentePago === 'CUENTA_BANCARIA' && agui.cuentaBancariaId) {
+        await ajustarSaldoCuentaBancaria(queryRunner.manager, agui.cuentaBancariaId, Number(agui.montoCalculado));
+        await registrarMovimientoBancario(queryRunner.manager, dataSource, {
+          cuentaBancariaId: agui.cuentaBancariaId, tipo: MovimientoBancarioTipo.AJUSTE_POSITIVO,
+          monto: Number(agui.montoCalculado), observacion: obs, responsable: userEntity,
+        });
+      }
+
+      agui.estado = AguinaldoEstado.APROBADO;
+      for (const c of ['fechaPago', 'fuentePago', 'movimientoId', 'cuentaBancariaId']) (agui as any)[c] = null;
+      agui.observacion = (agui.observacion ? agui.observacion + ' | ' : '') + obs;
+      await setEntityUserTracking(dataSource, agui, userId, true);
+      await queryRunner.manager.save(Aguinaldo, agui);
+      await queryRunner.commitTransaction();
+      return agui;
+    } catch (e) {
+      await queryRunner.rollbackTransaction();
+      throw e;
+    } finally {
+      await queryRunner.release();
+    }
+  });
+
+  /**
+   * Plan B: el aguinaldo se pagó a mano (un egreso de Caja Mayor cargado antes
+   * de esta versión). Lo enlaza a ese movimiento y lo deja PAGADO, sin otro egreso.
+   */
+  ipcMain.handle('marcar-aguinaldo-pagado-externo', async (_e, id: number, payload: any) => {
+    await ensurePermission(dataSource, getCurrentUser, 'RRHH_AGUINALDO_PAGAR');
+    const queryRunner = dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+    try {
+      const agui = await queryRunner.manager.findOne(Aguinaldo, { where: { id } });
+      if (!agui) throw new Error(`Aguinaldo ${id} no encontrado`);
+      if (agui.estado === AguinaldoEstado.PAGADO) throw new Error('El aguinaldo ya está pagado');
+      if (agui.liquidacionId) throw new Error(`El aguinaldo está incluido en la liquidación #${agui.liquidacionId}`);
+      const movimientoId = Number(payload?.movimientoId);
+      if (!movimientoId) throw new Error('Falta el movimiento de Caja Mayor del pago');
+      const mov = await queryRunner.manager.findOne(CajaMayorMovimiento, { where: { id: movimientoId } });
+      if (!mov) throw new Error(`Movimiento ${movimientoId} no encontrado`);
+      if (mov.aguinaldoId && mov.aguinaldoId !== agui.id) throw new Error('Ese movimiento ya está enlazado a otro aguinaldo');
+      if (mov.liquidacionSueldoId) throw new Error('Ese movimiento es el pago de una liquidación de sueldo');
+      mov.aguinaldoId = agui.id;
+      await queryRunner.manager.save(CajaMayorMovimiento, mov);
+      const userId = getCurrentUser()?.id;
+      agui.estado = AguinaldoEstado.PAGADO;
+      agui.montoCalculado = Number(mov.monto);
+      agui.fechaPago = mov.fecha || new Date();
+      agui.movimientoId = mov.id;
+      agui.observacion = (agui.observacion ? agui.observacion + ' | ' : '') +
+        `Pagado por fuera (movimiento #${mov.id})` + (payload?.observacion ? ` - ${payload.observacion}` : '');
+      await setEntityUserTracking(dataSource, agui, userId, true);
+      await queryRunner.manager.save(Aguinaldo, agui);
+      await queryRunner.commitTransaction();
+      return agui;
+    } catch (e) {
+      await queryRunner.rollbackTransaction();
+      throw e;
+    } finally {
+      await queryRunner.release();
+    }
+  });
+}
+
+/**
+ * Recalcula el aguinaldo de un funcionario para el año (crea si no existe y
+ * hay monto). Solo pisa CALCULADO; guarda el monto anterior.
+ */
+async function recalcularAguinaldo(queryRunner: any, f: Funcionario, anio: number, userId: number | undefined, fechaCorte: Date): Promise<Aguinaldo | null> {
+  const repo = queryRunner.manager.getRepository(Aguinaldo);
+  const calc = calcularAguinaldoMonto({
+    salarioBase: Number(f.salarioBase), anio, fechaIngreso: f.fechaIngreso as any, fechaEgreso: f.fechaEgreso as any, fechaCorte,
+  });
+  let agui: Aguinaldo | null = await repo.findOne({ where: { funcionario: { id: f.id } as any, anio }, relations: ['funcionario'] });
+  if (agui) {
+    if (agui.estado !== AguinaldoEstado.CALCULADO) return agui;
+    if (Number(agui.montoCalculado) !== calc.montoCalculado) agui.montoAnterior = Number(agui.montoCalculado);
+    agui.montoCalculado = calc.montoCalculado;
+    agui.montoProyectado = calc.montoProyectado;
+    agui.mesesTrabajados = Math.round(calc.mesesDevengados);
+    agui.recalculadoEn = new Date();
+    await setEntityUserTracking(queryRunner.connection, agui, userId, true);
+    return await repo.save(agui);
+  }
+  if (!(calc.montoCalculado > 0)) return null;
+  agui = repo.create({
+    funcionario: f, anio, montoCalculado: calc.montoCalculado, montoProyectado: calc.montoProyectado,
+    mesesTrabajados: Math.round(calc.mesesDevengados), estado: AguinaldoEstado.CALCULADO, recalculadoEn: new Date(),
+  });
+  await setEntityUserTracking(queryRunner.connection, agui, userId, false);
+  return await repo.save(agui);
 }

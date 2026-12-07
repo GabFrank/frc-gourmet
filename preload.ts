@@ -3949,6 +3949,21 @@ contextBridge.exposeInMainWorld('api', {
   calcularAguinaldosAnio: async (anio: number): Promise<any> => {
     return await ipcRenderer.invoke('calcular-aguinaldos-anio', anio);
   },
+  aprobarAguinaldo: async (id: number): Promise<any> => {
+    return await ipcRenderer.invoke('aprobar-aguinaldo', id);
+  },
+  volverCalculadoAguinaldo: async (id: number): Promise<any> => {
+    return await ipcRenderer.invoke('volver-calculado-aguinaldo', id);
+  },
+  pagarAguinaldo: async (id: number, payload: any): Promise<any> => {
+    return await ipcRenderer.invoke('pagar-aguinaldo', id, payload);
+  },
+  anularPagoAguinaldo: async (id: number, motivo?: string): Promise<any> => {
+    return await ipcRenderer.invoke('anular-pago-aguinaldo', id, motivo);
+  },
+  marcarAguinaldoPagadoExterno: async (id: number, payload: any): Promise<any> => {
+    return await ipcRenderer.invoke('marcar-aguinaldo-pagado-externo', id, payload);
+  },
 
   // =============================================
   // RRHH - Vacaciones
@@ -4269,6 +4284,9 @@ contextBridge.exposeInMainWorld('api', {
   },
   exportReciboLiquidacionPdf: async (liquidacionId: number): Promise<any> => {
     return await ipcRenderer.invoke('export-recibo-liquidacion-pdf', liquidacionId);
+  },
+  exportReciboAguinaldoPdf: async (aguinaldoId: number): Promise<any> => {
+    return await ipcRenderer.invoke('export-recibo-aguinaldo-pdf', aguinaldoId);
   },
   getReporteAguinaldoAnualData: async (anio: number): Promise<any> => {
     return await ipcRenderer.invoke('get-reporte-aguinaldo-anual-data', anio);

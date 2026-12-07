@@ -89,6 +89,9 @@ export class CajaMayorMovimiento extends BaseModel {
   @Column({ name: 'liquidacion_comision_id', type: 'int', nullable: true })
   liquidacionComisionId?: number;
 
+  @Column({ name: 'aguinaldo_id', type: 'int', nullable: true })
+  aguinaldoId?: number;
+
   @Column({ name: 'cuenta_por_cobrar_cuota_id', type: 'int', nullable: true })
   cuentaPorCobrarCuotaId?: number;
 
