@@ -126,7 +126,20 @@ Una sola rama `feat/aguinaldo-separado` desde develop, un PR.
 - build, check, test:all (sin fallas nuevas sobre la línea base). No toca cobro,
   factura ni punto de venta.
 
-## 7. Decisiones del propietario
+## 7. Riesgos y vuelta atrás
+- **Pago duplicado** (aparte y dentro del sueldo): `pagar-aguinaldo` exige
+  `liquidacion_id` NULL y la inclusión en sueldo exige estado APROBADO sin
+  liquidación; ambos en la misma transacción con lock de la fila. Test dedicado.
+- **Caja descuadrada:** reutiliza `actualizarSaldoCajaMayor`/`ajustarSaldoCuentaBancaria`
+  ya probados; anular revierte con el mismo helper. Test de saldo antes/después.
+- **Liquidaciones históricas:** columnas nuevas nullable, sin backfill; con
+  `periodo_trabajado` NULL el comportamiento es idéntico al actual.
+- **Vuelta atrás:** revert del PR por squash; la migración tiene `down()` que
+  borra las columnas y los permisos nuevos. Un aguinaldo pagado aparte con la
+  versión nueva queda como movimiento EGRESO_SALARIO normal en Caja Mayor
+  (el saldo no se pierde al revertir). Instalación en Don Franco solo con OK.
+
+## 8. Decisiones del propietario
 1. Base del aguinaldo: percibido remunerativo + proyectado hasta diciembre (recomendado) o solo lo percibido.
 2. Default de «Mes trabajado» = mes anterior (recomendado).
 3. Casilla «Incluir aguinaldo» apagada por defecto (recomendado).
