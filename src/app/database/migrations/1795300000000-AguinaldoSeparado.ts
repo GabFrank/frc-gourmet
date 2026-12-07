@@ -33,11 +33,11 @@ export class AguinaldoSeparado1795300000000 implements MigrationInterface {
     await addColumn('aguinaldos', 'cuenta_bancaria_id', 'integer NULL');
     await addColumn('aguinaldos', 'observacion', 'text NULL');
 
-    await addColumn('caja_mayor_movimientos', 'aguinaldo_id', 'integer NULL');
+    await addColumn('cajas_mayor_movimientos', 'aguinaldo_id', 'integer NULL');
   }
 
   /**
-   * Solo para uso manual. Conserva `caja_mayor_movimientos.aguinaldo_id` y el
+   * Solo para uso manual. Conserva `cajas_mayor_movimientos.aguinaldo_id` y el
    * estado del aguinaldo (que ya existían o tienen datos de pagos reales): así,
    * después de un revert, un aguinaldo pagado aparte sigue PAGADO y el código
    * viejo no lo vuelve a sumar.
