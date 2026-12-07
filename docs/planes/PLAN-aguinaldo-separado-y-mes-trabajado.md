@@ -189,3 +189,15 @@ Una rama `feat/aguinaldo-separado` desde develop; PR de fase 1 y PR de fase 2.
    no vuelve a sumar un aguinaldo PAGADO.
 6. **Pruebas extra:** migración up/down, dos pagos concurrentes (FOR UPDATE),
    orden liquidación → aguinaldo. El recibo PDF pasa a la fase 1.
+
+## 10. Decisiones del propietario (07/12/2026 10:40)
+- **Implementar:** sí, se levanta la pausa para este cambio (meta: Don Franco antes del 18/12).
+- **Base: «como en FRC Comercial».** Se copia el cálculo que corre hoy en Comercial
+  (`AguinaldoCalculator`): `monto_calculado` = salario base × meses devengados a
+  la fecha (proporcional desde `fechaIngreso`, por días en el mes de ingreso) / 12,
+  y `monto_proyectado` = lo mismo hasta el 31/12 (informativo). Se recalcula
+  mientras esté CALCULADO; al aprobar (desde MES_AGUINALDO) se congela el devengado
+  a esa fecha. Reemplaza el «percibido por mes de pago» de §3.2 (HE/bonos no
+  entran en la base). La observación §9.1 (orden con borradores) deja de ser
+  necesaria y no se implementa.
+- **IPS:** sin IPS (como en Comercial).
