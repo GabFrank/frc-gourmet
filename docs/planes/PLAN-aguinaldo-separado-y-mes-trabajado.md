@@ -170,3 +170,22 @@ Una rama `feat/aguinaldo-separado` desde develop; PR de fase 1 y PR de fase 2.
 2. «Mes trabajado» por defecto = mes anterior.
 3. Casilla «Incluir aguinaldo» apagada por defecto.
 4. Levantar la pausa de implementaciones para este cambio y la meta del 18/12.
+
+## 9. Observaciones de la auditoría (aprobada con observaciones, 07/12) — se aplican al implementar
+1. **Orden:** aprobar aguinaldo bloqueado si el funcionario tiene liquidaciones
+   BORRADOR con mes de pago en el año (mensaje: «aprobá primero la liquidación #N»).
+2. **Sueldo base duplicado con legado NULL:** la guarda también rechaza un mes
+   trabajado `M` si existe una liquidación legado (NULL) cuyo mes de pago es `M+1`
+   (convención de Don Franco); se muestra aviso y se exige confirmar.
+3. **Plan B concreto:** monto = recalculado con lo percibido al aprobar las
+   37-39; se paga por la versión nueva si llega a tiempo. Si no, egreso manual
+   con observación «AGUINALDO 2026 - <funcionario>» y la fase 1 trae
+   `marcar-aguinaldo-pagado-externo(aguinaldoId, movimientoId)` para enlazarlo y
+   dejarlo PAGADO (sin nuevo egreso). HE/bonos de noviembre: ítems manuales.
+4. **IPS y base legal:** pasan a decisiones del propietario (consultar al contador):
+   ¿el aguinaldo aporta IPS? ¿base percibido o devengado?
+5. **Vuelta atrás:** `down()` conserva `caja_mayor_movimientos.aguinaldo_id`
+   (no se borra columna con datos); test de `up/down` y de que el código viejo
+   no vuelve a sumar un aguinaldo PAGADO.
+6. **Pruebas extra:** migración up/down, dos pagos concurrentes (FOR UPDATE),
+   orden liquidación → aguinaldo. El recibo PDF pasa a la fase 1.
