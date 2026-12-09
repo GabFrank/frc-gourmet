@@ -11,5 +11,7 @@ export const routes: Routes = [
   { path: 'pedido/:numero', loadComponent: () => import('./pages/pedido/pedido-detalle.page').then((m) => m.PedidoDetallePage) },
   { path: 'pago/:numero', loadComponent: () => import('./pages/pago/pago.page').then((m) => m.PagoPage) },
   { path: 'cuenta', loadComponent: () => import('./pages/cuenta/cuenta.page').then((m) => m.CuentaPage) },
+  { path: 'turno', loadComponent: () => import('./pages/turno/turno.page').then((m) => m.TurnoPage) },
+  { path: 'llamador', loadComponent: () => import('./pages/llamador/llamador.page').then((m) => m.LlamadorPage) },
   { path: '**', redirectTo: '' },
 ];

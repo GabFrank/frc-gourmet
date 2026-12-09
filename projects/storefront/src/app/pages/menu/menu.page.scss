@@ -90,3 +90,7 @@
 .cart-total { font-size: 16px; }
 
 .sf-error { color: var(--sf-error); }
+
+/* Tótem fase 2: reventa sin stock, en gris y sin botón (no desaparece). */
+.prod-card.agotado { opacity: .5; filter: grayscale(1); cursor: default; }
+.prod-agotado { position: absolute; right: 12px; bottom: 12px; font-size: 12px; font-weight: 800; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: var(--sf-surface-alt); color: var(--sf-text-muted); }

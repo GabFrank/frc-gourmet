@@ -366,6 +366,8 @@ import { TiendaPagoDinelco1794900000000 } from './migrations/1794900000000-Tiend
 import { TiendaTarjetaGuardada1795000000000 } from './migrations/1795000000000-TiendaTarjetaGuardada';
 import { TicketDisenos1795200000000 } from './migrations/1795200000000-TicketDisenos';
 import { AguinaldoSeparado1795300000000 } from './migrations/1795300000000-AguinaldoSeparado';
+import { TotemAutoatencion1795400000000 } from './migrations/1795400000000-TotemAutoatencion';
+import { TotemFase21795500000000 } from './migrations/1795500000000-TotemFase2';
 import { CuentaCliente } from './entities/pedidos-online/cuenta-cliente.entity';
 import { CuentaClienteVinculo } from './entities/pedidos-online/cuenta-cliente-vinculo.entity';
 import { CodigoOtp } from './entities/pedidos-online/codigo-otp.entity';
@@ -376,6 +378,7 @@ import { PedidoOnlineItem } from './entities/pedidos-online/pedido-online-item.e
 import { CustomerRefreshToken } from './entities/pedidos-online/customer-refresh-token.entity';
 import { TiendaOnlineConfig } from './entities/pedidos-online/tienda-online-config.entity';
 import { TiendaCategoria, TiendaCategoriaProducto } from './entities/pedidos-online/tienda-categoria.entity';
+import { Totem } from './entities/pedidos-online/totem.entity';
 // Atajo (accesos rápidos) entities
 import { PdvAtajoGrupo } from './entities/ventas/pdv-atajo-grupo.entity';
 import { PdvAtajoItem } from './entities/ventas/pdv-atajo-item.entity';
@@ -494,6 +497,7 @@ function getEntitiesList(): any[] {
       TiendaOnlineConfig,
       TiendaCategoria,
       TiendaCategoriaProducto,
+      Totem,
       // Shared
       Adjunto,
       // Notificaciones (Email + WhatsApp)
@@ -883,6 +887,8 @@ function getMigrations(driverType: 'sqlite' | 'postgres'): Function[] {
     // Diseñador de tickets térmicos (diseños por tipo e impresora + historial)
     TicketDisenos1795200000000,
     AguinaldoSeparado1795300000000,
+    TotemAutoatencion1795400000000,
+    TotemFase21795500000000,
   ];
 }
 

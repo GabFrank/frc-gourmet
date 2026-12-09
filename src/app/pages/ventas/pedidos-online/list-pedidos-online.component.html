@@ -8,6 +8,10 @@
           <mat-option *ngFor="let e of estados" [value]="e.value">{{ e.label }}</mat-option>
         </mat-select>
       </mat-form-field>
+      <mat-form-field appearance="outline" class="filtro" *ngIf="filtroEstado === 'TOTEM_POR_COBRAR'">
+        <mat-label>Buscar turno</mat-label>
+        <input matInput [(ngModel)]="buscarTurno" inputmode="numeric" />
+      </mat-form-field>
       <button mat-stroked-button (click)="cargar()">
         <mat-icon>refresh</mat-icon> Actualizar
       </button>
@@ -18,10 +22,12 @@
   <p class="muted" *ngIf="!cargando && pedidos.length === 0">No hay pedidos para este filtro.</p>
 
   <div class="grid">
-    <mat-card class="pedido-card" *ngFor="let p of pedidos" [attr.data-estado]="p.estado">
+    <mat-card class="pedido-card" *ngFor="let p of pedidosVisibles" [attr.data-estado]="p.estado" [class.totem-demorado]="p.demorado">
       <div class="pedido-top">
         <div>
+          <span class="numero turno-totem" *ngIf="p.turno">T{{ p.turno }}</span>
           <span class="numero">{{ p.numero }}</span>
+          <span class="espera" *ngIf="p.minutos != null" [class.demorado]="p.demorado">{{ p.minutos }} min</span>
           <span class="tipo">{{ p.tipoTexto }}</span>
           <span class="tipo" *ngIf="p.pagoTexto">· {{ p.pagoTexto }}</span>
         </div>

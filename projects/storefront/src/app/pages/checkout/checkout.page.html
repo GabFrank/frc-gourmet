@@ -1,11 +1,11 @@
 <div class="sf-container co">
-  <h1 class="co-title">Finalizar pedido</h1>
+  <h1 class="co-title">{{ totem.enTotem ? ('checkout.titulo' | t) : 'Finalizar pedido' }}</h1>
 
   <div class="sf-card co-aviso" *ngIf="avisos.length" role="status">
     <div *ngFor="let a of avisos">{{ a }}</div>
   </div>
 
-  <ng-container *ngIf="!mesa.enMesa && !auth.isAuthenticated">
+  <ng-container *ngIf="!totem.enTotem && !mesa.enMesa && !auth.isAuthenticated">
     <div class="sf-card">
       <p>Necesitás ingresar para completar tu pedido.</p>
       <button class="sf-btn sf-btn--block mt" (click)="irLogin()">Ingresar</button>
@@ -16,6 +16,31 @@
     <sf-icon name="clock" [size]="18"></sf-icon>
     <span>La tienda está cerrada ahora. No se pueden tomar pedidos.</span>
   </div>
+
+  <!-- Modo TÓTEM: invitado con nombre y RUC opcional; paga en caja con el turno -->
+  <ng-container *ngIf="totem.enTotem && config.config.abiertaAhora">
+    <div class="sf-card">
+      <h3>{{ 'checkout.nombre' | t }}</h3>
+      <input class="sf-input tt-input" [(ngModel)]="totem.nombre" maxlength="60" autocomplete="off" />
+      <p class="sf-muted prep">{{ (totem.consumo === 'LLEVAR' ? 'banner.llevar' : 'banner.local') | t }}</p>
+    </div>
+    <div class="sf-card">
+      <label class="tt-check"><input type="checkbox" [(ngModel)]="totem.conFactura" /> {{ 'checkout.factura' | t }}</label>
+      <ng-container *ngIf="totem.conFactura">
+        <input class="sf-input tt-input mt" [(ngModel)]="totem.ruc" [placeholder]="('checkout.ruc' | t) + ' (1234567-8)'" maxlength="20" inputmode="numeric" autocomplete="off" />
+        <input class="sf-input tt-input mt" [(ngModel)]="totem.razonSocial" [placeholder]="'checkout.razon' | t" maxlength="150" autocomplete="off" />
+      </ng-container>
+    </div>
+    <div class="sf-card">
+      <label class="lbl">{{ 'checkout.notas' | t }}</label>
+      <input class="sf-input tt-input" [(ngModel)]="notas" [placeholder]="'checkout.notasEj' | t" autocomplete="off" />
+    </div>
+    <div class="sf-card totales">
+      <div class="row grand"><strong>{{ 'carrito.total' | t }}</strong><strong>{{ cart.subtotal | number:'1.0-2' }}</strong></div>
+    </div>
+    <p class="sf-muted pago"><sf-icon name="cash" [size]="15"></sf-icon>{{ 'checkout.pagas' | t }}</p>
+    <p class="sf-error" *ngIf="error">{{ error }}</p>
+  </ng-container>
 
   <!-- Modo MESA_QR: invitado con nombre, sin dirección ni pago (paga en caja) -->
   <ng-container *ngIf="mesa.enMesa && config.config.abiertaAhora">
@@ -43,7 +68,7 @@
     <p class="sf-error" role="alert" *ngIf="error">{{ error }}</p>
   </ng-container>
 
-  <ng-container *ngIf="!mesa.enMesa && auth.isAuthenticated && config.config.abiertaAhora">
+  <ng-container *ngIf="!totem.enTotem && !mesa.enMesa && auth.isAuthenticated && config.config.abiertaAhora">
     <!-- M5: cuenta sin nombre -->
     <div class="sf-card" *ngIf="faltaNombreCuenta">
       <h3>¿A nombre de quién?</h3>
@@ -184,8 +209,9 @@
   </ng-container>
 </div>
 
-<div class="sf-sticky-bar" *ngIf="config.config.abiertaAhora && (mesa.enMesa || auth.isAuthenticated)">
+<div class="sf-sticky-bar" *ngIf="config.config.abiertaAhora && (totem.enTotem || mesa.enMesa || auth.isAuthenticated)">
   <button class="sf-btn sf-btn--block" [disabled]="enviando || cart.items.length === 0" (click)="confirmar()">
-    {{ enviando ? 'Enviando…' : ((pagoOnline && modalidad === 'ONLINE' ? textoBotonOnline : 'Confirmar pedido · ') + ((mesa.enMesa ? cart.subtotal : total) | precio: monedas.seleccionada)) }}
+    <ng-container *ngIf="totem.enTotem">{{ enviando ? ('checkout.enviando' | t) : (('checkout.confirmar' | t) + ' · ' + (cart.subtotal | number:'1.0-2')) }}</ng-container>
+    <ng-container *ngIf="!totem.enTotem">{{ enviando ? 'Enviando…' : ((pagoOnline && modalidad === 'ONLINE' ? textoBotonOnline : 'Confirmar pedido · ') + ((mesa.enMesa ? cart.subtotal : total) | precio: monedas.seleccionada)) }}</ng-container>
   </button>
 </div>

@@ -97,6 +97,24 @@ import { CreateEditFormaPagoOnlineDialogComponent, ProveedorCatalogo } from './c
               <mat-hint>Detrás de proxy en la nube: la IP pública de egreso del local. Vacío = rangos privados. Desactivá el toggle en desarrollo.</mat-hint>
             </mat-form-field>
 
+            <h4 class="sub">Tótem de autoatención</h4>
+            <div class="toggles">
+              <mat-slide-toggle [(ngModel)]="cfg.permiteTotem" color="primary">Permitir tótem (los tótems se configuran en «Tótems de autoatención»)</mat-slide-toggle>
+              <mat-slide-toggle [(ngModel)]="cfg.listoDesdeKds" color="primary">
+                Pasar a «listo» solo cuando cocina termina todo en el KDS (tótem y retiro)
+              </mat-slide-toggle>
+              <mat-slide-toggle [(ngModel)]="cfg.ocultarSinStock" color="warn">
+                Mostrar «Agotado» en bebidas y reventa sin stock (tienda, mesa y tótem)
+              </mat-slide-toggle>
+            </div>
+            <mat-form-field appearance="outline" class="lan-field">
+              <mat-label>Sugerir en el tótem («¿Le sumás algo?», hasta 6)</mat-label>
+              <mat-select multiple [(ngModel)]="sugeridos" (selectionChange)="limitarSugeridos()">
+                <mat-option *ngFor="let p of productosOnline" [value]="p.id">{{ p.nombre }}</mat-option>
+              </mat-select>
+              <mat-hint>Solo productos publicados online. Los agotados o pausados no se ofrecen.</mat-hint>
+            </mat-form-field>
+
           </mat-card>
 
           <mat-card class="bloque">
@@ -546,13 +564,19 @@ export class TiendaOnlineConfigComponent implements OnInit {
     this.metodosOpciones = this.METODOS.map((m) => ({ ...m, activo: activos.includes(m.valor) }));
   }
 
+  /** Fase 2 del tótem: productos sugeridos (ids) y candidatos (carta online). */
+  sugeridos: number[] = [];
+  productosOnline: { id: number; nombre: string }[] = [];
+
   ngOnInit(): void {
     this.cargarFormas();
+    this.cargarProductosOnline();
     this.repo.getTiendaOnlineConfig().subscribe({
       next: (c) => {
         this.cfg = c || this.cfg;
         if (!this.cfg.whatsappProveedor) this.cfg.whatsappProveedor = 'META';
         this.ingreso = c?.ingreso || {};
+        this.sugeridos = this.parseSugeridos(this.cfg.totemSugeridos);
         this.armarMetodos();
         this.cargando = false;
       },
@@ -560,10 +584,28 @@ export class TiendaOnlineConfigComponent implements OnInit {
     });
   }
 
+  private parseSugeridos(v: any): number[] {
+    try { const a = typeof v === 'string' ? JSON.parse(v) : v; return Array.isArray(a) ? a.map(Number) : []; } catch { return []; }
+  }
+
+  private async cargarProductosOnline(): Promise<void> {
+    try {
+      const menu = await (window as any).api.callIpc('get-menu-online');
+      this.productosOnline = (menu?.productos || []).map((p: any) => ({ id: p.id, nombre: p.nombre }));
+    } catch { this.productosOnline = []; }
+  }
+
+  limitarSugeridos(): void {
+    if (this.sugeridos.length > 6) {
+      this.sugeridos = this.sugeridos.slice(0, 6);
+      this.snack.open('Máximo 6 sugeridos', 'OK', { duration: 2000 });
+    }
+  }
+
   guardar(extra: any = {}): void {
     this.guardando = true;
     const { ingreso, abiertaAhora, pago, ...datos } = this.cfg;
-    const payload: any = { ...datos, ...extra };
+    const payload: any = { ...datos, ...extra, totemSugeridos: this.sugeridos };
     // Ninguno marcado = sólo efectivo (el servidor nunca deja la tienda sin forma de pago).
     // Si la config no llegó a cargarse, no se mandan: si no, se resetearía a sólo efectivo.
     if (this.metodosOpciones.length) {
@@ -584,6 +626,7 @@ export class TiendaOnlineConfigComponent implements OnInit {
           this.armarMetodos();
           this.tokenNuevo = '';
           this.cargarFormas();
+          this.sugeridos = this.parseSugeridos(this.cfg.totemSugeridos);
           this.snack.open('Configuración guardada', 'OK', { duration: 2500 });
         } else {
           this.snack.open(this.mensajeError(res), 'OK', { duration: 4000 });

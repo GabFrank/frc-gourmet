@@ -39,6 +39,7 @@ import { ListNotificacionesRrhhComponent } from 'src/app/pages/rrhh/notificacion
 import { ListPedidosOnlineComponent } from 'src/app/pages/ventas/pedidos-online/list-pedidos-online.component';
 import { ListCuentasTiendaComponent } from 'src/app/pages/ventas/pedidos-online/list-cuentas-tienda/list-cuentas-tienda.component';
 import { MesasQrComponent } from 'src/app/pages/ventas/pedidos-online/mesas-qr/mesas-qr.component';
+import { TotemsComponent } from 'src/app/pages/ventas/pedidos-online/totems/totems.component';
 import { ListPenalizacionesComponent } from 'src/app/pages/rrhh/penalizaciones/list-penalizaciones.component';
 import { ConfigFuncionesTareasComponent } from 'src/app/pages/rrhh/funciones-tareas/config-funciones-tareas/config-funciones-tareas.component';
 import { TableroFuncionesTareasComponent } from 'src/app/pages/rrhh/funciones-tareas/tablero-funciones-tareas/tablero-funciones-tareas.component';
@@ -184,6 +185,9 @@ export const MENU_TREE: MenuNode[] = [
           { id: 'mesas-qr', label: 'QR de mesas', icon: 'qr_code_2', permiso: 'VENTAS_PDV',
             keywords: ['qr', 'mesa', 'mesas', 'autoservicio', 'tienda', 'lamina', 'imprimir'],
             action: { component: MesasQrComponent, title: 'QR de Mesas', tabId: 'mesas-qr-tab', data: NAV } },
+          { id: 'totems', label: 'Tótems de autoatención', icon: 'touch_app', permiso: 'PEDIDOS_ONLINE_CONFIGURAR', esConfig: true,
+            keywords: ['totem', 'tótem', 'kiosco', 'autoatencion', 'autoservicio', 'llamador', 'turno'],
+            action: { component: TotemsComponent, title: 'Tótems', tabId: 'totems-tab', data: NAV } },
           { id: 'tienda-online-config', label: 'Configuración', icon: 'storefront', permiso: 'PEDIDOS_ONLINE_CONFIGURAR', esConfig: true,
             keywords: ['tienda', 'online', 'config', 'configuracion', 'ajustes', 'config tienda online'],
             action: { component: TiendaOnlineConfigComponent, title: 'Config Tienda Online', tabId: 'tienda-online-config-tab', data: NAV } },

@@ -620,3 +620,32 @@ pago tardío, devoluciones, avisos, eventos) y cada proveedor es un módulo en
 - **Storefront** (F4) — `MesaService` captura el token de `/tienda?mesa=<token>` (o sessionStorage) y resuelve `mesa.get`; banner "Estás en la Mesa N"; el checkout en modo mesa pide nombre, sin dirección/mapa/login, total sin envío, y envía `pedido.crear` con `tipoPedido=MESA_QR` + `mesaToken` + `nombreCliente`.
 
 **Config UI:** los flags `permiteMesa` / `requiereLanMesa` / `rangoLanMesa` se editan desde *Config Tienda Online* (sección "Pedidos en mesa (QR)"). `requiereLanMesa` se apaga en desarrollo. **Todas las fases (F1–F5 + F3b + F2b) están implementadas y mergeadas a `develop`.**
+
+## Canal TOTEM (tótem de autoatención en el local)
+
+> Implementado 2026-12 (planes `docs/planes/PLAN-totem-autoatencion.md` y `PLAN-totem-fase2.md`). Rama `bot/ceo-frc-gourmet/feat-totem-sobre-tienda`, montada sobre la tienda nueva (#370 → #372 → #373): **se mergea después de la tienda**. El pago en el mismo tótem (tarjeta/QR) **no está**: depende del POS integrado (#376) y queda para otra entrega. Todo viene apagado.
+
+**Qué es:** un aparato fijo del local (pantalla táctil con Chrome en modo kiosco) que abre el storefront con `/tienda?totem=<token>`. El cliente pide sin cuenta, con su nombre (y RUC/razón social si quiere factura), recibe un **turno** en pantalla y en el ticket, y **paga en la caja**.
+
+**Datos** (migraciones `1795400000000-TotemAutoatencion` y `1795500000000-TotemFase2`, idempotentes, con `down`):
+- Tabla `totems` (`Totem`): `nombre`, `token` y `token_llamador` (opacos, únicos, se rotan con `rotar-token-totem`), `activo`, `dispositivo_id` (**obligatorio**: la caja abierta de ese dispositivo es donde se cobra y materializa), `printer_id`, `consumo_local` / `para_llevar`, `cocina_sin_cobrar` (default false), `minutos_expira` (default 30), `idiomas` (csv de `es`,`pt`,`en`).
+- `PedidoOnline`: `totem_id`, `turno`, `fecha_turno` (turno correlativo por tótem y día), `consumo`, `ruc`, `razon_social`, `clave_idempotencia`.
+- `TiendaOnlineConfig`: `permite_totem`, `totem_sugeridos` (JSON, hasta 6 productos), `ocultar_sin_stock`, `listo_desde_kds`.
+- Enums: `TipoPedidoOnline.TOTEM`, `CanalPedidoOnline.TOTEM`. Ticket del diseñador: documento `PEDIDO_TOTEM`.
+
+**Backend:**
+- `totem.handler.ts`: `prepararPedidoTotem` (token, IP de la red local, idempotencia, disponibilidad, nombre/RUC), `siguienteTurno`, `armarTicketTotem` / `imprimirTicketTotem`, worker de vencidos (`expirarPedidosTotem`: cancela los RECIBIDO sin cobrar pasado `minutos_expira`), `sugeridosTotem`, `pedidosTotemPorCobrar`. IPC: `get-totem-por-cobrar`, `get-totems`, `guardar-totem`, `rotar-token-totem`, `reimprimir-ticket-totem`, `get-totem-online-por-token`, `get-totem-llamador`. Públicas: `totem.get`, `totem.llamador`; el pedido va por `pedido.crear` con `tipoPedido: 'TOTEM'` + `totemToken` + `claveIdempotencia`.
+- `crear-pedido-online` rama TOTEM: rechaza pago online y a cuenta (`metodo_pago_no_disponible`), `metodoPago = EFECTIVO`, `canalOrigen = TOTEM`, `nombreCliente = "T<turno> · <nombre>"` (así la caja lo encuentra por número), entra **siempre RECIBIDO** (ignora `aceptacionAutomatica`). Solo con `cocinaSinCobrar` se materializa al crear, en la caja del tótem.
+- `pedido-online-materializable.ts`: un TOTEM RECIBIDO es materializable sin aceptación previa.
+- Con `ocultar_sin_stock`: la carta marca `agotado` en reventa con control de stock (`stock-disponible.utils.ts`; elaborados y combos nunca) y `crear-pedido-online` rechaza si lo pedido supera el stock, sumando por producto y multiplicando por la `cantidad` de la presentación (lee `opcion.presentacionId` de la tienda nueva o `presentacionId` del shape viejo). El stock no se reserva.
+- Con `listo_desde_kds`: el pedido pasa solo a LISTO cuando cocina termina todo en el KDS.
+
+**Flujo en el local:** pedido en el tótem → bandeja de Pedidos Online, filtro «Tótem por cobrar» («T5 · Nombre») → la caja lo **acepta pasando su `cajaId`** (sin caja abierta: `sin_caja`) y recién ahí va a cocina → se cobra y factura en Retiros en curso → LISTO aparece en el **llamador** (`/tienda/llamador?llamador=<token_llamador>`) → ENTREGADO lo saca.
+
+**Gotchas:**
+- `ipValidaParaTotem` **rechaza `127.x` y `::1`** a propósito: el tótem se abre por la IP de la red del local, no por `localhost` ni por app.frc-gourmet.com. Para probar en la vista, pegarle a la IP del contenedor.
+- La cajera debe aceptar cuando el cliente está en la caja: si acepta y el cliente se va, la comida queda hecha sin cobrar.
+- Antes de prender `ocultar_sin_stock`, cargar el stock de las bebidas (en la copia de Don Franco salían 118 productos agotados).
+- El storefront guarda el modo tótem en el navegador: un navegador que abrió `?totem=` sigue en modo tótem (es el comportamiento buscado para el kiosco).
+
+**Admin:** página **Tótems de autoatención** (Pedidos Online, permiso `PEDIDOS_ONLINE_CONFIGURAR`) y sección del tótem en *Config Tienda Online* (permitir tótem, sugeridos, ocultar sin stock, LISTO desde KDS). Pruebas: `test:totem`, `test:totem-i18n`.

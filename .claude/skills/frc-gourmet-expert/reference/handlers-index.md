@@ -232,6 +232,7 @@ Permisos abreviados: `RRHH_FT_<X>`.
 | **cuentas-bancarias-destino.handler.ts** | 192 | Cuentas bancarias destino de proveedores (CRUD, 5 canales) |
 | **menu-config.handler.ts** | 82 | `get-menu-config`, `save-menu-config` |
 | **mesa-qr.handler.ts** | 116 | `generar-qr-mesa`, `get-qr-mesas`, `set-autoservicio-mesa` |
+| **totem.handler.ts** | ~540 | Canal TOTEM: `get-totems`, `guardar-totem`, `rotar-token-totem`, `get-totem-por-cobrar`, `reimprimir-ticket-totem`, `get-totem-online-por-token` / `get-totem-llamador` (públicas `totem.get` / `totem.llamador`); worker de pedidos vencidos. → [domains/pedidos-online.md](../domains/pedidos-online.md#canal-totem-tótem-de-autoatención-en-el-local) |
 | **musica.handler.ts** | 1063 | Música ambiental (63 canales `musica-*`; ver [domains/musica-ambiental.md](../domains/musica-ambiental.md)) |
 | **notificaciones-config.handler.ts** | 272 | Configuración, eventos y receptores de notificaciones (16 canales `*-notif-*`) |
 | **pago-consolidado.handler.ts** | 730 | `get-obligaciones-pendientes`, `registrar-pago-consolidado`, `get-pago-consolidado-detalle`, `anular-pago-consolidado` |

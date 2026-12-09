@@ -44,7 +44,7 @@
     <h2 class="cat-title">{{ buscando ? 'Resultados' : categoriaActivaNombre }}</h2>
     <p class="sf-muted empty" *ngIf="!tarjetasVisibles.length">No encontramos productos.</p>
 
-    <button class="prod-card" *ngFor="let c of tarjetasVisibles" (click)="abrir(c)">
+    <button class="prod-card" *ngFor="let c of tarjetasVisibles" (click)="abrir(c)" [class.agotado]="c.agotado" [disabled]="c.agotado">
       <div class="prod-photo" *ngIf="c.imageUrl | appImg as img" [style.background-image]="'url(' + img + ')'"></div>
       <div class="prod-info">
         <div class="prod-nombre">{{ c.titulo }}</div>
@@ -54,7 +54,8 @@
           {{ c.precioDesde | precio: monedas.seleccionada }}
         </div>
       </div>
-      <div class="prod-add" aria-hidden="true">+</div>
+      <div class="prod-add" aria-hidden="true" *ngIf="!c.agotado">+</div>
+      <div class="prod-agotado" *ngIf="c.agotado">{{ 'menu.agotado' | t }}</div>
     </button>
   </ng-container>
 </div>

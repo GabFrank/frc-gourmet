@@ -430,6 +430,23 @@ async function main() {
     }));
   }
 
+  // Pedido de tótem (PEDIDO_TOTEM, fase 2): turno 12 con factura.
+  {
+    const { Totem } = E('pedidos-online/totem.entity');
+    const { PedidoOnline } = E('pedidos-online/pedido-online.entity');
+    const { PedidoOnlineItem } = E('pedidos-online/pedido-online-item.entity');
+    const totem: any = await save(Totem, { nombre: 'TÓTEM ENTRADA', token: 'tk-dorado', tokenLlamador: 'tl-dorado', dispositivoId: 1, minutosExpira: 30 });
+    const ped: any = await save(PedidoOnline, {
+      numero: 'W-000012', tipoPedido: 'TOTEM', estado: 'RECIBIDO', canalOrigen: 'TOTEM', subtotal: 57000, total: 57000,
+      totemId: totem.id, turno: 12, fechaTurno: '2026-11-15', consumo: 'LOCAL', nombreCliente: 'T12 · ANA',
+      ruc: '80012345-6', razonSocial: 'EMPRESA SA',
+    });
+    await ds.getRepository(PedidoOnline).update(ped.id, { createdAt: new Date() } as any); // reloj congelado
+    await save(PedidoOnlineItem, { pedido: { id: ped.id }, productoId: hamburguesa.id, nombreProducto: 'HAMBURGUESA COMPLETA DE LA CASA', cantidad: 1, precioUnitario: 45000, subtotal: 45000 });
+    await save(PedidoOnlineItem, { pedido: { id: ped.id }, productoId: gaseosa.id, nombreProducto: 'GASEOSA 500ML', cantidad: 1, precioUnitario: 12000, subtotal: 12000 });
+    require('../electron/handlers/totem.handler').registrarMuestraTotem();
+  }
+
   docs.registerDocumentosTicketsHandlers(ds, () => usuarioActual);
 
   if (DISENO_BASE) {

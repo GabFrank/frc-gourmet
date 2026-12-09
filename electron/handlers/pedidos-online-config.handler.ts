@@ -92,6 +92,7 @@ function mapConfigPublic(cfg: TiendaOnlineConfig): any {
     permitePickup: cfg.permitePickup,
     permiteDelivery: cfg.permiteDelivery,
     permiteMesa: cfg.permiteMesa,
+    permiteTotem: cfg.permiteTotem,
     prepTimeMinutos: cfg.prepTimeMinutos,
     montoMinimoPedido: Number(cfg.montoMinimoPedido),
     // Client ID de Google OAuth (pantalla > env). Si está, el storefront muestra el botón.
@@ -422,6 +423,18 @@ export function registerPedidosOnlineConfigHandlers(
     if (tokenNuevo && !data.whatsappTokenBorrar && !almacenSeguroDisponible()) {
       return { success: false, error: 'almacen_seguro_no_disponible' };
     }
+    // Canal TOTEM (tótem de autoatención)
+    if (data.permiteTotem !== undefined) cfg.permiteTotem = !!data.permiteTotem;
+    // Fase 2 del tótem
+    if (data.totemSugeridos !== undefined) {
+      let lista: any = data.totemSugeridos;
+      if (typeof lista === 'string') { try { lista = JSON.parse(lista); } catch { lista = []; } }
+      const ids = (Array.isArray(lista) ? lista : [])
+        .map((x: any) => Number(x)).filter((n: number) => Number.isInteger(n) && n > 0);
+      cfg.totemSugeridos = ids.length ? JSON.stringify(Array.from(new Set(ids)).slice(0, 6)) : null;
+    }
+    if (data.ocultarSinStock !== undefined) cfg.ocultarSinStock = !!data.ocultarSinStock;
+    if (data.listoDesdeKds !== undefined) cfg.listoDesdeKds = !!data.listoDesdeKds;
     const saved = await repo.save(cfg);
     let tokenOk = true;
     if (data.whatsappTokenBorrar) tokenOk = await setWhatsappToken('');
