@@ -12,6 +12,9 @@ import { firstValueFrom } from 'rxjs';
 import { RepositoryService } from 'src/app/database/repository.service';
 import { ConfirmationDialogComponent } from 'src/app/shared/components/confirmation-dialog/confirmation-dialog.component';
 
+const PERIODO_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+
 @Component({
   selector: 'app-generar-liquidacion-dialog',
   standalone: true,
@@ -40,13 +43,9 @@ import { ConfirmationDialogComponent } from 'src/app/shared/components/confirmat
           </mat-select>
         </mat-form-field>
         <mat-form-field appearance="outline">
-          <mat-label>Mes de pago (AAAA-MM)</mat-label>
-          <input matInput formControlName="periodo" placeholder="2026-12" />
-        </mat-form-field>
-        <mat-form-field appearance="outline">
           <mat-label>Mes trabajado (AAAA-MM)</mat-label>
           <input matInput formControlName="periodoTrabajado" placeholder="2026-11" />
-          <mat-hint>Horas extra, bonos y multas de este mes</mat-hint>
+          <mat-hint>Se paga en {{ mesPago || '—' }}</mat-hint>
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>Moneda pago</mat-label>
@@ -87,13 +86,10 @@ export class GenerarLiquidacionDialogComponent implements OnInit {
     private dialog: MatDialog,
   ) {
     const now = new Date();
-    const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    const periodo = ym(now);
     // Por defecto se paga el mes anterior (el que se trabajó).
     const periodoTrabajado = ym(new Date(now.getFullYear(), now.getMonth() - 1, 1));
     this.form = this.fb.group({
       funcionarioId: [null, Validators.required],
-      periodo: [periodo, [Validators.required, Validators.pattern(/^\d{4}-(0[1-9]|1[0-2])$/)]],
       periodoTrabajado: [periodoTrabajado, [Validators.required, Validators.pattern(/^\d{4}-(0[1-9]|1[0-2])$/)]],
       incluirAguinaldo: [false],
       monedaPagoId: [null],
@@ -113,6 +109,18 @@ export class GenerarLiquidacionDialogComponent implements OnInit {
     }
   }
 
+  /** El mes de pago no se pide: es siempre el mes siguiente al trabajado. */
+  get mesPago(): string | null {
+    const pt = String(this.form.get('periodoTrabajado')?.value || '');
+    if (!PERIODO_RE.test(pt)) return null;
+    const [y, m] = pt.split('-').map(Number);
+    return ym(new Date(y, m, 1));
+  }
+
+  private payload(extra: any = {}): any {
+    return { ...this.form.value, periodo: this.mesPago, ...extra };
+  }
+
   cancel(): void { this.dialogRef.close(); }
 
   async submit(): Promise<void> {
@@ -121,7 +129,7 @@ export class GenerarLiquidacionDialogComponent implements OnInit {
     try {
       let liq: any;
       try {
-        liq = await firstValueFrom(this.repositoryService.generarLiquidacionBorrador(this.form.value));
+        liq = await firstValueFrom(this.repositoryService.generarLiquidacionBorrador(this.payload()));
       } catch (e: any) {
         const msg = String(e?.message || '');
         const i = msg.indexOf('CONFIRMAR_MES_LEGADO:');
@@ -136,7 +144,7 @@ export class GenerarLiquidacionDialogComponent implements OnInit {
           },
         });
         if (!(await firstValueFrom(ref.afterClosed()))) return;
-        liq = await firstValueFrom(this.repositoryService.generarLiquidacionBorrador({ ...this.form.value, confirmarMesLegado: true }));
+        liq = await firstValueFrom(this.repositoryService.generarLiquidacionBorrador(this.payload({ confirmarMesLegado: true })));
       }
       const adv: string[] = (liq as any)?.advertencias || [];
       this.snackBar.open(adv.length ? 'BORRADOR generado. ' + adv.join(' ') : 'Liquidacion BORRADOR generada', 'Cerrar', { duration: adv.length ? 15000 : 3000 });

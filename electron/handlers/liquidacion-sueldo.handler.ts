@@ -676,6 +676,10 @@ export function registerLiquidacionSueldoHandlers(
       }
 
       const { fechaInicio, fechaFin } = getPeriodoBounds(periodoTrabajado || periodo);
+      // Lo que se gana va por el mes trabajado; lo que se debe (cuotas de
+      // préstamo y de consumo a crédito) se descuenta hasta el fin del mes de
+      // pago, como antes del mes trabajado (PLAN-liquidacion-deudas-por-mes-pago).
+      const { fechaFin: fechaFinPago } = getPeriodoBounds(periodo);
       const monedaPago = monedaPagoId
         ? await queryRunner.manager.findOne(Moneda, { where: { id: monedaPagoId } })
         : funcionario.monedaSalario;
@@ -839,9 +843,9 @@ export function registerLiquidacionSueldoHandlers(
         const cuotasPeriodo = await cuotaRepo.createQueryBuilder('c')
           .where('c.cuenta_por_pagar_id = :pid', { pid: p.id })
           .andWhere('c.estado IN (:...estados)', { estados: [CuotaEstado.PENDIENTE, CuotaEstado.PARCIAL, CuotaEstado.VENCIDA] })
-          // Vencidas hasta el fin del periodo (sin piso): una cuota de un mes
+          // Vencidas hasta el fin del mes de pago (sin piso): una cuota de un mes
           // anterior que no se descontó no queda olvidada.
-          .andWhere('c.fechaVencimiento <= :ff', { ff: isoDate(fechaFin) })
+          .andWhere('c.fechaVencimiento <= :ff', { ff: isoDate(fechaFinPago) })
           // CPP cuota no tiene liquidacion_id: no tomar la que ya está en otra
           // liquidación sin pagar (una PAGADA ya la dejó PAGADA).
           .andWhere(`NOT EXISTS (SELECT 1 FROM liquidacion_items li INNER JOIN liquidaciones_sueldo l2 ON l2.id = li.liquidacion_id
@@ -967,7 +971,7 @@ export function registerLiquidacionSueldoHandlers(
           .andWhere('c.estado IN (:...ests)', {
             ests: [CuentaPorCobrarCuotaEstado.PENDIENTE, CuentaPorCobrarCuotaEstado.PARCIAL],
           })
-          .andWhere('c.fechaVencimiento <= :ff', { ff: isoDate(fechaFin) })
+          .andWhere('c.fechaVencimiento <= :ff', { ff: isoDate(fechaFinPago) })
           .andWhere('(c.liquidacion_id IS NULL OR c.liquidacion_id = :lid)', { lid: liq.id })
           .orderBy('c.fechaVencimiento', 'ASC')
           .addOrderBy('c.id', 'ASC')
