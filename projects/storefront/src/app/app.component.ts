@@ -1,12 +1,15 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, HostListener, inject, OnInit } from '@angular/core';
+import { filter } from 'rxjs/operators';
 import { CommonModule } from '@angular/common';
-import { RouterOutlet, RouterLink } from '@angular/router';
+import { NavigationEnd, Router, RouterOutlet, RouterLink } from '@angular/router';
 import { CartService } from './core/cart.service';
 import { AuthService } from './core/auth.service';
 import { ConfigService } from './core/config.service';
 import { MesaService } from './core/mesa.service';
 import { TotemService } from './core/totem.service';
 import { IconComponent } from './core/icon.component';
+import { destinoAtras } from './core/navegacion';
+import { MonedasService } from './core/monedas.service';
 import { TPipe } from './core/t.pipe';
 import { BANDERA_IDIOMA, NOMBRE_IDIOMA, Idioma } from './core/i18n';
 
@@ -17,10 +20,24 @@ import { BANDERA_IDIOMA, NOMBRE_IDIOMA, Idioma } from './core/i18n';
   template: `
     <ng-container *ngIf="!esLlamador">
     <header class="topbar">
+      <a *ngIf="atras" [routerLink]="atras" class="nav-link back" aria-label="Volver"><sf-icon name="back" [size]="21"></sf-icon></a>
       <a routerLink="/" class="brand">{{ config.config.nombreComercio || 'Pedí Online' }}</a>
       <nav class="nav">
         <button class="nav-link nav-login" *ngIf="totem.enTotem && !totem.bienvenida" (click)="totem.reiniciar()">{{ 'nav.empezar' | t }}</button>
         <ng-container *ngIf="!totem.enTotem">
+        <div class="moneda" *ngIf="monedas.hayOtras">
+          <button type="button" class="nav-link nav-moneda" (click)="menuMoneda = !menuMoneda; $event.stopPropagation()"
+                  [attr.aria-expanded]="menuMoneda" aria-haspopup="menu" aria-controls="menu-moneda"
+                  [attr.aria-label]="'Ver precios en ' + (monedas.seleccionada?.denominacion || '')">
+            {{ monedas.seleccionada?.simbolo }} <sf-icon name="chevron-down" [size]="14"></sf-icon>
+          </button>
+          <div class="moneda-menu" id="menu-moneda" *ngIf="menuMoneda" role="menu" aria-label="Ver precios en">
+            <button type="button" *ngFor="let m of monedas.monedas" role="menuitemradio" [attr.aria-checked]="m.id === monedas.seleccionada?.id"
+                    [class.activa]="m.id === monedas.seleccionada?.id" (click)="elegirMoneda(m)">
+              <span class="sim">{{ m.simbolo }}</span> {{ m.denominacion }}
+            </button>
+          </div>
+        </div>
         <a routerLink="/mis-pedidos" class="nav-link" *ngIf="auth.isAuthenticated" aria-label="Mis pedidos">
           <sf-icon name="receipt" [size]="21"></sf-icon>
         </a>
@@ -31,6 +48,9 @@ import { BANDERA_IDIOMA, NOMBRE_IDIOMA, Idioma } from './core/i18n';
         </ng-container>
       </nav>
     </header>
+    <div class="moneda-aviso" *ngIf="monedas.esOtra" role="status">
+      Precios aproximados en {{ monedas.seleccionada?.simbolo }} · se cobra en {{ monedas.principal?.simbolo }}
+    </div>
     <div class="mesa-banner" *ngIf="totem.enTotem && !totem.bienvenida && totem.consumo">
       {{ (totem.consumo === 'LLEVAR' ? 'banner.llevar' : 'banner.local') | t }} · {{ 'banner.pagas' | t }}
     </div>
@@ -85,11 +105,24 @@ import { BANDERA_IDIOMA, NOMBRE_IDIOMA, Idioma } from './core/i18n';
       background: var(--sf-surface);
       border-bottom: 1px solid var(--sf-divider);
     }
-    .brand { color: var(--sf-primary); text-decoration: none; font-weight: 800; font-size: 18px; letter-spacing: -.2px; }
+    .back { margin-left: -8px; margin-right: 4px; }
+    .brand { margin-right: auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--sf-primary); text-decoration: none; font-weight: 800; font-size: 18px; letter-spacing: -.2px; }
     .nav { display: flex; align-items: center; gap: 6px; }
     .nav-link { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 40px; text-decoration: none; color: var(--sf-text); border-radius: 50%; }
     .nav-link:hover { background: var(--sf-surface-alt); }
     .nav-link .ic { font-size: 19px; }
+    .moneda { position: relative; }
+    .nav-moneda { gap: 2px; padding: 0 10px; width: auto; border: none; background: none; font: inherit; font-weight: 700; cursor: pointer; border-radius: var(--sf-pill); }
+    .moneda-menu {
+      position: absolute; right: 0; top: 44px; z-index: 40; min-width: 170px; padding: 6px 0;
+      display: flex; flex-direction: column;
+      background: var(--sf-surface); border-radius: var(--sf-radius); box-shadow: var(--sf-shadow-raised);
+    }
+    .moneda-menu button { text-align: left; min-height: 44px; padding: 0 14px; border: none; background: none; font: inherit; cursor: pointer; font-size: 14px; color: var(--sf-text); }
+    .moneda-menu button:hover, .moneda-menu button:focus-visible { background: var(--sf-surface-alt); outline: none; }
+    .moneda-menu button.activa { color: var(--sf-primary); font-weight: 700; }
+    .moneda-menu .sim { display: inline-block; min-width: 34px; font-weight: 700; }
+    .moneda-aviso { padding: 6px 16px; font-size: 12px; text-align: center; color: var(--sf-text); background: var(--sf-warning-bg); }
     .nav-login { color: var(--sf-primary); font-weight: 600; width: auto; padding: 0 12px; border-radius: var(--sf-pill); }
     .mesa-banner {
       position: sticky; top: var(--sf-header-h); z-index: 29;
@@ -124,10 +157,29 @@ export class AppComponent implements OnInit {
   /** Pantalla de llamado (tele del mostrador): sin barra ni overlays del tótem. */
   esLlamador = typeof window !== 'undefined' && /\/llamador/.test(window.location.pathname);
 
+  private router = inject(Router);
+  monedas = inject(MonedasService);
+  menuMoneda = false;
+
+  elegirMoneda(m: any): void {
+    this.monedas.elegir(m);
+    this.menuMoneda = false;
+  }
+
+  /** El menú de moneda se cierra con Escape, con un clic afuera y al navegar. */
+  @HostListener('document:keydown.escape') cerrarMenuMonedaEsc(): void { this.menuMoneda = false; }
+  @HostListener('document:click') cerrarMenuMonedaFuera(): void { this.menuMoneda = false; }
+  /** Adónde vuelve la flecha de la barra; null en la carta y en las fichas (tienen la suya sobre la foto). */
+  atras: string | null = null;
+
   ngOnInit(): void {
     this.config.load();
     if (this.esLlamador) return;
+    this.monedas.cargar();
     this.totem.capturar();
     if (!this.totem.enTotem) this.mesa.capturar();
+    this.router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
+      .subscribe((e) => { this.atras = destinoAtras(e.urlAfterRedirects); this.menuMoneda = false; });
   }
 }
+

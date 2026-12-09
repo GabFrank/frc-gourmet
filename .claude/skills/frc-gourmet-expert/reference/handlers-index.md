@@ -142,7 +142,9 @@ Los handlers sensibles llaman `ensurePermission(dataSource, getCurrentUser, 'COD
 ## Handlers nuevos 2026-07
 
 - `facturacion.handler.ts` — timbrado/plantillas/facturas, numeración atómica. → [domains/facturacion.md](../domains/facturacion.md).
-- `pedidos-online-auth.handler.ts`, `pedidos-online-pedidos.handler.ts`, `pedidos-online-admin.handler.ts` (+ `config`/`menu`) — storefront público (`/pub/*`) + bandeja PdV. → [domains/pedidos-online.md](../domains/pedidos-online.md).
+- `pedidos-online-auth.handler.ts`, `pedidos-online-pedidos.handler.ts`, `pedidos-online-admin.handler.ts` (+ `config`/`menu`) — storefront público (`/pub/*`) + bandeja PdV. F9: `solicitar-cancelacion-pedido-online` / `modificar-pedido-online` (públicas, `pedido.cancelacion.solicitar` / `pedido.modificar`) y `resolver-cancelacion-pedido-online` (bandeja; aprobar reutiliza `cancelarPedido`, el camino del rechazo). → [domains/pedidos-online.md](../domains/pedidos-online.md).
+  - `get-monedas-tienda` = op pública `monedas.get` (F8): monedas activas con cotización (compraLocal, resuelta en el servidor), decimales y billetes. Utilidades del pago en `electron/utils/pago-pedido.utils.ts` (`validarPagoPedido`, `resumenPago`, `metodosAlRecibir`).
+  - `get-dashboard-zonas-delivery` (F7, `VENTAS_PDV`): KPIs, filas por zona (tienda y teléfono), puntos del mapa y `puedeConfigurar`. Motor: `enviosPorZonaYCanal` en `reportes-delivery.helper.ts` + `asignarEnviosAZonas` en `electron/utils/zonas-dashboard.utils.ts`. `guardar-zona-delivery` rechaza `tarifa_en_uso`.
 - `kds.handler.ts` — feed KDS, bump/recall/estado, broadcast de eventos. → [domains/cocina-impresion.md](../domains/cocina-impresion.md).
 - `gastos-caja.handler.ts`, `pdv-egresos.handler.ts` — utilitarios del cajón (GastoCaja / EgresoCaja: vale, compra). → [domains/ventas-pdv.md](../domains/ventas-pdv.md).
 - `asistencia-facial.handler.ts`, `face-models.handler.ts`, `empresa.handler.ts` — fichaje facial + geocerca. → [domains/rrhh-asistencia-facial.md](../domains/rrhh-asistencia-facial.md).
@@ -230,6 +232,7 @@ Permisos abreviados: `RRHH_FT_<X>`.
 | **cuentas-bancarias-destino.handler.ts** | 192 | Cuentas bancarias destino de proveedores (CRUD, 5 canales) |
 | **menu-config.handler.ts** | 82 | `get-menu-config`, `save-menu-config` |
 | **mesa-qr.handler.ts** | 116 | `generar-qr-mesa`, `get-qr-mesas`, `set-autoservicio-mesa` |
+| **totem.handler.ts** | ~540 | Canal TOTEM: `get-totems`, `guardar-totem`, `rotar-token-totem`, `get-totem-por-cobrar`, `reimprimir-ticket-totem`, `get-totem-online-por-token` / `get-totem-llamador` (públicas `totem.get` / `totem.llamador`); worker de pedidos vencidos. → [domains/pedidos-online.md](../domains/pedidos-online.md#canal-totem-tótem-de-autoatención-en-el-local) |
 | **musica.handler.ts** | 1063 | Música ambiental (63 canales `musica-*`; ver [domains/musica-ambiental.md](../domains/musica-ambiental.md)) |
 | **notificaciones-config.handler.ts** | 272 | Configuración, eventos y receptores de notificaciones (16 canales `*-notif-*`) |
 | **pago-consolidado.handler.ts** | 730 | `get-obligaciones-pendientes`, `registrar-pago-consolidado`, `get-pago-consolidado-detalle`, `anular-pago-consolidado` |
