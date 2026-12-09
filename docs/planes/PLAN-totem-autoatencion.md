@@ -101,12 +101,15 @@ Estos puntos reemplazan lo dicho arriba donde choquen:
 7. **Envío del pedido:** el reinicio por inactividad se suspende mientras se envía y en la pantalla del número; el botón se bloquea al tocar (sin doble envío) y cada envío lleva una `clave_idempotencia` (uuid) que el servidor deduplica 5 min; si la red falla, reintento con la misma clave y mensaje «Pedí ayuda en caja».
 8. **Llamador:** muestra solo el turno (sin nombre). El token del llamador es distinto del del tótem y se rota desde admin.
 
-## 9. Desvíos de la implementación (09/12, a aprobar por el propietario)
+## 9. Desvíos de la implementación (09/12, aprobados por el propietario)
+
+**OK del propietario (09/12, 05:44, panel):** «Sí, acepto los 5 para la fase 1» (puntos 1 a 5; 6 y 7 son de instalación y pruebas).
+
 Lo implementado sigue §8 (que reemplaza a §3.2 donde chocan: cocina al cobrar, expiración a los 30 min, caja obligatoria, red local, idempotencia, llamador solo con turnos). Además se aparta del plan en esto:
 1. **Puesto de caja en vez de `caja_id`.** `cajas` es una sesión que se abre y cierra cada día: atar el tótem a una sesión lo deja fuera de servicio al día siguiente. El tótem se ata al dispositivo (puesto) y usa la caja ABIERTA de ese puesto. Sin caja abierta → fuera de servicio y `totem_sin_caja` (igual que §8.2).
 2. **Permiso:** se reutiliza `PEDIDOS_ONLINE_CONFIGURAR` en vez de crear `PEDIDOS_ONLINE_TOTEMS` (quien configura la tienda online administra sus tótems).
 3. **Ticket fijo** en código (turno, nombre, consumo, ítems, total, RUC, «pagá en caja», validez en minutos, fecha). No entra todavía al diseñador de tickets (#374).
 4. **Sin lista aparte «Pedidos del tótem por cobrar».** El pedido entra a la bandeja de Pedidos Online como RECIBIDO con «T<turno> · Nombre»; la cajera lo acepta cuando el cliente se acerca a pagar: ahí se materializa en la caja del tótem como Delivery RETIRO, va a cocina y aparece en «Retiros en curso» con el turno, donde se cobra y factura. No hizo falta ampliar ningún filtro. Si nadie lo acepta, a los N minutos se cancela solo (no se cocinó nada).
-7. **Suite en SQLite**, como el resto de `test:all` (no en Postgres). La prueba de punta a punta (vista previa) también corre en SQLite.
 5. **Aviso de la expiración:** el ticket dice «VALIDO POR N MINUTOS» y la pantalla del número dice «pagá en caja … en los próximos N minutos».
 6. **Instalación:** como loopback no cuenta como red local, el tótem tiene que abrir la tienda por la IP de LAN del servidor (no `localhost` ni el túnel). Va en el checklist de instalación.
+7. **Suite en SQLite**, como el resto de `test:all` (no en Postgres). La prueba de punta a punta (vista previa) también corre en SQLite.
