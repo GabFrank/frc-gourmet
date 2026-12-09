@@ -361,6 +361,7 @@ import { PagoOnlineEvento } from './entities/pedidos-online/pago-online-evento.e
 import { ClasificacionItemsCompra1794356000000 } from './migrations/1794356000000-ClasificacionItemsCompra';
 import { CompraDetalleSnapshotCosto1794700000000 } from './migrations/1794700000000-CompraDetalleSnapshotCosto';
 import { MovimientoClienteLiquidacionItem1794800000000 } from './migrations/1794800000000-MovimientoClienteLiquidacionItem';
+import { TiendaPagoDinelco1794900000000 } from './migrations/1794900000000-TiendaPagoDinelco';
 import { TicketDisenos1795200000000 } from './migrations/1795200000000-TicketDisenos';
 import { AguinaldoSeparado1795300000000 } from './migrations/1795300000000-AguinaldoSeparado';
 import { CuentaCliente } from './entities/pedidos-online/cuenta-cliente.entity';
@@ -874,6 +875,7 @@ function getMigrations(driverType: 'sqlite' | 'postgres'): Function[] {
     CompraDetalleSnapshotCosto1794700000000,
     // Liquidación: cobro de CPC enlazado al ítem que lo descontó
     MovimientoClienteLiquidacionItem1794800000000,
+    TiendaPagoDinelco1794900000000,
     // Diseñador de tickets térmicos (diseños por tipo e impresora + historial)
     TicketDisenos1795200000000,
     AguinaldoSeparado1795300000000,
