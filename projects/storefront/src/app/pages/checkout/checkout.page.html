@@ -28,8 +28,8 @@
       </ng-container>
     </div>
     <div class="sf-card">
-      <label class="lbl">Notas del pedido (opcional)</label>
-      <input class="sf-input tt-input" [(ngModel)]="notas" placeholder="Ej: sin cebolla" autocomplete="off" />
+      <label class="lbl">{{ 'checkout.notas' | t }}</label>
+      <input class="sf-input tt-input" [(ngModel)]="notas" [placeholder]="'checkout.notasEj' | t" autocomplete="off" />
     </div>
     <div class="sf-card totales">
       <div class="row grand"><strong>{{ 'carrito.total' | t }}</strong><strong>{{ cart.subtotal | number:'1.0-2' }}</strong></div>
