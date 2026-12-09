@@ -342,4 +342,6 @@ MetodoPagoOnline = EFECTIVO | BANCARD | UPAY | PAGOPAR
 PagoModalidad = AL_RECIBIR | ONLINE                         // F8 (ONLINE = uPay)
 // F9: WhatsappProveedor (string en tienda_online_config.whatsapp_proveedor) = META | EVOLUTION; CANCELADO = lo pidió el cliente (aprobado o «modificar»), RECHAZADO = lo decidió el local
 METODOS_AL_RECIBIR = [EFECTIVO, TARJETA_POS, QR, PIX, TRANSFERENCIA]  // los que el local puede habilitar
+TipoPedidoOnline   += TOTEM   // tótem de autoatención: invitado con turno, paga siempre en caja
+CanalPedidoOnline  += TOTEM   // canalOrigen del pedido hecho en un tótem
 ```
