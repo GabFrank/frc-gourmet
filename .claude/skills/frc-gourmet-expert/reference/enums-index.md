@@ -163,6 +163,18 @@ ChequeEstado = EMITIDO | DIFERIDO | COBRADO | ANULADO
 ChequeraEstado = ACTIVA | AGOTADA | ANULADA
 ```
 
+### Banking — acreditaciones POS por medio (#320, oct 2026)
+
+| Enum | Valores |
+|---|---|
+| `MedioPos` | QR, DEBITO, CREDITO |
+| `TipoDiasAcreditacion` | HABILES, CORRIDOS |
+| `BasePlazoAcreditacion` | PROCESO, TRANSACCION |
+| `ModoAcreditacionPos` | NETO, BRUTO_COMISION_APARTE |
+| `ConciliacionPosEstado` | ACTIVA, DESHECHA |
+
+Tipos (no enums): `CompraItemDestino` = CMV \| GASTO_OPERATIVO \| REVENTA (#362); `ModoReversionCosto` = EXACTO \| RECALCULADO \| SIN_CAMBIO (#363); tickets: `modo` ESCPOS \| IMAGEN, `layout` FLUJO \| LIBRE (#374, `ticket-diseno.model.ts`).
+
 ## Cuentas
 
 ```typescript

@@ -4,6 +4,8 @@ export enum TipoPedidoOnline {
   PICKUP = 'PICKUP',
   DELIVERY = 'DELIVERY',
   MESA_QR = 'MESA_QR',
+  /** Tótem de autoatención del local: invitado con nombre, paga en caja con turno. */
+  TOTEM = 'TOTEM',
 }
 
 /**
@@ -27,6 +29,7 @@ export enum CanalPedidoOnline {
   WEB = 'WEB',
   QR_MESA = 'QR_MESA',
   WHATSAPP = 'WHATSAPP',
+  TOTEM = 'TOTEM',
 }
 
 export enum MetodoPagoOnline {
@@ -107,3 +110,8 @@ export function esMetodoPagoOnline(m: string | null | undefined): boolean {
 }
 /** Formas de pago de los cobros online (no se ofrecen a mano en el PdV). */
 export const FORMAS_PAGO_ONLINE: string[] = [FORMA_PAGO_UPAY, FORMA_PAGO_BANCARD, FORMA_PAGO_ICPAY, FORMA_PAGO_DINELCO];
+/** Consumo elegido en el tótem. */
+export enum ConsumoTotem {
+  LOCAL = 'LOCAL',
+  LLEVAR = 'LLEVAR',
+}

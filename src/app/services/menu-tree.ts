@@ -39,6 +39,7 @@ import { ListNotificacionesRrhhComponent } from 'src/app/pages/rrhh/notificacion
 import { ListPedidosOnlineComponent } from 'src/app/pages/ventas/pedidos-online/list-pedidos-online.component';
 import { ListCuentasTiendaComponent } from 'src/app/pages/ventas/pedidos-online/list-cuentas-tienda/list-cuentas-tienda.component';
 import { MesasQrComponent } from 'src/app/pages/ventas/pedidos-online/mesas-qr/mesas-qr.component';
+import { TotemsComponent } from 'src/app/pages/ventas/pedidos-online/totems/totems.component';
 import { ListPenalizacionesComponent } from 'src/app/pages/rrhh/penalizaciones/list-penalizaciones.component';
 import { ConfigFuncionesTareasComponent } from 'src/app/pages/rrhh/funciones-tareas/config-funciones-tareas/config-funciones-tareas.component';
 import { TableroFuncionesTareasComponent } from 'src/app/pages/rrhh/funciones-tareas/tablero-funciones-tareas/tablero-funciones-tareas.component';
@@ -103,6 +104,7 @@ import { AtajoConfigDialogComponent } from 'src/app/shared/components/atajo-conf
 import { ForceChangePasswordDialogComponent } from 'src/app/auth/force-change-password-dialog/force-change-password-dialog.component';
 import { PrinterSettingsComponent } from 'src/app/components/printer-settings/printer-settings.component';
 import { SectoresImpresorasSettingsComponent } from 'src/app/components/sectores-impresoras-settings/sectores-impresoras-settings.component';
+import { ListTicketDisenosComponent } from 'src/app/pages/configuracion/disenador-tickets/list-ticket-disenos/list-ticket-disenos.component';
 
 /**
  * ÁRBOL DE MENÚ — FUENTE ÚNICA DE VERDAD del sidenav Y del buscador global.
@@ -183,6 +185,9 @@ export const MENU_TREE: MenuNode[] = [
           { id: 'mesas-qr', label: 'QR de mesas', icon: 'qr_code_2', permiso: 'VENTAS_PDV',
             keywords: ['qr', 'mesa', 'mesas', 'autoservicio', 'tienda', 'lamina', 'imprimir'],
             action: { component: MesasQrComponent, title: 'QR de Mesas', tabId: 'mesas-qr-tab', data: NAV } },
+          { id: 'totems', label: 'Tótems de autoatención', icon: 'touch_app', permiso: 'PEDIDOS_ONLINE_CONFIGURAR', esConfig: true,
+            keywords: ['totem', 'tótem', 'kiosco', 'autoatencion', 'autoservicio', 'llamador', 'turno'],
+            action: { component: TotemsComponent, title: 'Tótems', tabId: 'totems-tab', data: NAV } },
           { id: 'tienda-online-config', label: 'Configuración', icon: 'storefront', permiso: 'PEDIDOS_ONLINE_CONFIGURAR', esConfig: true,
             keywords: ['tienda', 'online', 'config', 'configuracion', 'ajustes', 'config tienda online'],
             action: { component: TiendaOnlineConfigComponent, title: 'Config Tienda Online', tabId: 'tienda-online-config-tab', data: NAV } },
@@ -558,6 +563,9 @@ export const MENU_TREE: MenuNode[] = [
       { id: 'impresoras', label: 'Impresoras', icon: 'print', permiso: 'IMPRESORAS_GESTIONAR', esConfig: true,
         keywords: ['impresoras', 'impresora', 'tickets'],
         action: { mode: 'dialog', component: PrinterSettingsComponent, title: 'Impresoras', data: {}, dialogConfig: { width: '800px', maxHeight: '90vh' } } },
+      { id: 'disenador-tickets', label: 'Diseño de tickets', icon: 'receipt_long', permiso: 'TICKETS_DISENAR', esConfig: true,
+        keywords: ['tickets', 'diseño', 'comanda', 'plantilla'],
+        action: { component: ListTicketDisenosComponent, title: 'Diseño de tickets', tabId: 'disenador-tickets-tab', data: NAV } },
       { id: 'sectores-impresoras', label: 'Sectores e impresoras', icon: 'device_hub', permiso: 'SECTORES_IMPRESORAS_CONFIGURAR', esConfig: true,
         keywords: ['sectores', 'impresoras'],
         action: { mode: 'dialog', component: SectoresImpresorasSettingsComponent, title: 'Sectores e impresoras', data: {}, dialogConfig: { width: '1000px', maxHeight: '90vh' } } },

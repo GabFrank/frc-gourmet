@@ -11,6 +11,7 @@ import { buildPersonalizacionPorReceta } from '../utils/tienda-personalizacion-s
 import { registerPublicOperation } from '../server/public-routes';
 import { TiendaCategoria } from '../../src/app/database/entities/pedidos-online/tienda-categoria.entity';
 import { armarCategoriasTienda } from '../utils/tienda-categorias.utils';
+import { controlaAgotado, stockDisponiblePorProducto } from '../utils/stock-disponible.utils';
 
 /**
  * Handlers de PEDIDOS ONLINE — menú publicable (carta) para el storefront.
@@ -71,6 +72,13 @@ export function registerPedidosOnlineHandlers(
       ],
       order: { nombre: 'ASC' },
     });
+
+    // Fase 2 del tótem: con `ocultarSinStock`, la reventa sin stock sale «Agotado»
+    // (no desaparece, para que la carta no salte).
+    const cfgTienda = await getTiendaConfig(dataSource);
+    const stock = cfgTienda.ocultarSinStock
+      ? await stockDisponiblePorProducto(dataSource, (productos as any[]).filter(controlaAgotado).map((x) => x.id))
+      : new Map<number, number>();
 
     const categoriasMap = new Map<number | string, { id: number | string; nombre: string }>();
     const SIN_CAT = { id: 'SIN_CATEGORIA', nombre: 'OTROS' };
@@ -262,6 +270,7 @@ export function registerPedidosOnlineHandlers(
         moneda,
         adicionales,
         observaciones,
+        agotado: stock.has(p.id) ? (stock.get(p.id) as number) <= 0 : false,
       });
     }
 
@@ -285,7 +294,7 @@ export function registerPedidosOnlineHandlers(
     );
 
     // F6b: personalizar cada sabor (sacar / cambiar / adicionales), solo con el interruptor prendido.
-    const cfgTienda = await getTiendaConfig(dataSource);
+    // (cfgTienda ya se leyó arriba, para el agotado del tótem.)
     const personalizacionPorReceta = cfgTienda.personalizarSabores
       ? await buildPersonalizacionPorReceta(
           dataSource,

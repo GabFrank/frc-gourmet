@@ -36,6 +36,9 @@ import { materializarPedidoOnlineEnVenta } from './ventas.handler';
 import { accionClientePermitida, pedidoMesaPermitido } from '../utils/tienda-limites';
 import { ipPermitidaMesa } from '../utils/ip-lan.util';
 import { resolvePersonalizacionSabores, PersonalizacionInvalidaError } from '../utils/tienda-personalizacion-sabor.utils';
+import { ipEnRangosLan } from '../utils/ip-lan.util';
+import { controlaAgotado, stockDisponiblePorProducto } from '../utils/stock-disponible.utils';
+import { prepararPedidoTotem, siguienteTurno, imprimirTicketTotem, PedidoTotemPreparado } from './totem.handler';
 
 /**
  * Pedidos online — Fase 3: creación de pedido + zonas de delivery (superficie pública).
@@ -375,6 +378,10 @@ export function registerPedidosOnlinePedidosHandlers(
     if (pagaACuenta && (tipoPedido === TipoPedidoOnline.MESA_QR || !creditoHabilitadoEnTienda(cfg))) {
       return { success: false, error: 'metodo_pago_no_disponible' };
     }
+    // TOTEM (fase 1 y 2): se paga siempre en la caja. Ni online ni a cuenta desde el tótem.
+    if (tipoPedido === TipoPedidoOnline.TOTEM && (pagaOnline || pagaACuenta)) {
+      return { success: false, error: 'metodo_pago_no_disponible' };
+    }
     if (!pagaOnline && !pagaACuenta && tipoPedido !== TipoPedidoOnline.MESA_QR && !metodosAlRecibir(cfg).includes(metodoPagoIn)) {
       return { success: false, error: 'metodo_pago_no_disponible' };
     }
@@ -385,8 +392,19 @@ export function registerPedidosOnlinePedidosHandlers(
     let cuenta: CuentaCliente | null = null;
     let mesa: PdvMesa | null = null;
     let nombreClienteInvitado: string | null = null;
+    let totemCtx: PedidoTotemPreparado | null = null;
 
-    if (tipoPedido === TipoPedidoOnline.MESA_QR) {
+    if (tipoPedido === TipoPedidoOnline.TOTEM) {
+      // TOTEM: aparato fijo del local, invitado con nombre; paga en caja con turno.
+      const prep: any = await prepararPedidoTotem(dataSource, event, data, cfg);
+      if (prep.error) return { success: false, error: prep.error };
+      if (prep.existente) {
+        const ex = prep.existente as PedidoOnline;
+        return { success: true, numero: ex.numero, pedidoId: ex.id, turno: ex.turno, estado: ex.estado, total: Number(ex.total), repetido: true };
+      }
+      totemCtx = prep as PedidoTotemPreparado;
+      nombreClienteInvitado = totemCtx.nombre;
+    } else if (tipoPedido === TipoPedidoOnline.MESA_QR) {
       if (!cfg.permiteMesa) return { success: false, error: 'mesa_no_disponible' };
       const token = String(data?.mesaToken || '').trim();
       if (!token) return { success: false, error: 'falta_mesa_token' };
@@ -457,6 +475,8 @@ export function registerPedidosOnlinePedidosHandlers(
     let subtotal = 0;
     let monedaId: number | null = null;
     const itemsToSave: PedidoOnlineItem[] = [];
+    const stockCache = new Map<number, number>();
+    const demanda = new Map<number, number>();
 
     for (const it of itemsIn) {
       const producto = await productoRepo.findOne({
@@ -472,6 +492,22 @@ export function registerPedidosOnlinePedidosHandlers(
       if (!producto) return { success: false, error: `producto_inexistente:${it.productoId}` };
       if (!producto.activo || !producto.esVendible || !producto.disponibleOnline || producto.pausadoOnline) {
         return { success: false, error: `producto_no_disponible:${producto.nombre}` };
+      }
+      // Fase 2 del tótem: reventa sin stock suficiente para lo pedido (suma por
+      // producto, en unidad base). El stock no se reserva al pedir: dos tótems
+      // con la última unidad entran igual y la caja lo ve al cobrar.
+      if (cfg.ocultarSinStock && controlaAgotado(producto)) {
+        if (!stockCache.has(producto.id)) {
+          const m = await stockDisponiblePorProducto(dataSource, [producto.id]);
+          stockCache.set(producto.id, m.get(producto.id) ?? 0);
+        }
+        const pres = (producto.presentaciones || []).find((x: any) => x.id === Number(it.presentacionId));
+        const unidades = Math.max(1, Number(it.cantidad) || 1) * (Number((pres as any)?.cantidad) || 1);
+        const pedido = (demanda.get(producto.id) ?? 0) + unidades;
+        demanda.set(producto.id, pedido);
+        if (pedido > (stockCache.get(producto.id) as number)) {
+          return { success: false, error: `producto_no_disponible:${producto.nombre}` };
+        }
       }
 
       // Precio de la opción elegida (todos los tipos), recalculado server-side.
@@ -655,11 +691,24 @@ export function registerPedidosOnlinePedidosHandlers(
     if (idemKey && (cuenta || mesa)) pedido.idempotencyKey = idemKey;
     const seguimiento = !cuenta && mesa ? nuevoSeguimiento() : null;
     if (seguimiento) pedido.seguimientoTokenHash = seguimiento.hash;
+    if (totemCtx) {
+      pedido.totemId = totemCtx.totem.id;
+      pedido.fechaTurno = totemCtx.fechaTurno;
+      pedido.turno = await siguienteTurno(dataSource, totemCtx.totem.id, totemCtx.fechaTurno);
+      // El turno va adelante del nombre: así se ve en la bandeja, en la lista
+      // de retiros y en la venta, y la caja lo encuentra por número.
+      pedido.nombreCliente = `T${pedido.turno} · ${totemCtx.nombre}`;
+      pedido.consumo = totemCtx.consumo;
+      pedido.ruc = totemCtx.ruc;
+      pedido.razonSocial = totemCtx.razonSocial;
+      pedido.claveIdempotencia = totemCtx.clave;
+    }
     // Pago con tarjeta: espera la confirmación de uPay; no se acepta ni va a cocina antes (F4).
     // Aceptación automática: entra ACEPTADO directo; si no, RECIBIDO (revisión en PdV).
+    // TOTEM entra siempre RECIBIDO: la caja lo acepta al cobrarlo.
     if (pagaOnline) {
       pedido.estado = EstadoPedidoOnline.PENDIENTE_PAGO;
-    } else if (cfg.aceptacionAutomatica) {
+    } else if (cfg.aceptacionAutomatica && !totemCtx) {
       pedido.estado = EstadoPedidoOnline.ACEPTADO;
       pedido.fechaAceptado = new Date();
     } else {
@@ -668,9 +717,11 @@ export function registerPedidosOnlinePedidosHandlers(
     // El canal lo decide el servidor, no el cliente.
     pedido.canalOrigen = tipoPedido === TipoPedidoOnline.MESA_QR
       ? CanalPedidoOnline.QR_MESA
-      : CanalPedidoOnline.WEB;
-    // MESA_QR: el pago es SIEMPRE en la caja física; el método queda EFECTIVO.
-    pedido.metodoPago = tipoPedido === TipoPedidoOnline.MESA_QR
+      : tipoPedido === TipoPedidoOnline.TOTEM
+        ? CanalPedidoOnline.TOTEM
+        : CanalPedidoOnline.WEB;
+    // MESA_QR y TOTEM: el pago es SIEMPRE en la caja física; el método queda EFECTIVO.
+    pedido.metodoPago = tipoPedido === TipoPedidoOnline.MESA_QR || tipoPedido === TipoPedidoOnline.TOTEM
       ? MetodoPagoOnline.EFECTIVO
       : metodoPagoIn;
     // Con qué cuenta se cobra (null = la config de antes, sin cuentas cargadas).
@@ -725,6 +776,10 @@ export function registerPedidosOnlinePedidosHandlers(
           }
           if (intento >= 6) throw e;
           pedido.numero = await siguienteNumero(pedidoRepo());
+          if (totemCtx) {
+            pedido.turno = await siguienteTurno(dataSource, totemCtx.totem.id, totemCtx.fechaTurno);
+            pedido.nombreCliente = `T${pedido.turno} · ${totemCtx.nombre}`;
+          }
         }
       }
     };
@@ -756,9 +811,16 @@ export function registerPedidosOnlinePedidosHandlers(
     }
 
     let ventaId: number | null = null;
-    if (tipoPedido === TipoPedidoOnline.MESA_QR || cfg.aceptacionAutomatica) {
+    // - TOTEM: por defecto NO (va a cocina cuando la caja lo cobra); solo si el
+    //   tótem tiene `cocinaSinCobrar`, y siempre en la caja del tótem.
+    const autoMaterializar = totemCtx
+      ? totemCtx.totem.cocinaSinCobrar
+      : (tipoPedido === TipoPedidoOnline.MESA_QR || cfg.aceptacionAutomatica);
+    if (autoMaterializar) {
       try {
-        const mat = await materializarPedidoOnlineEnVenta(dataSource, saved.id);
+        const mat = await materializarPedidoOnlineEnVenta(
+          dataSource, saved.id, totemCtx ? { cajaId: totemCtx.cajaId } : undefined,
+        );
         ventaId = mat?.ventaId ?? null;
       } catch (e) {
         console.warn('[crear-pedido-online] auto-materialización falló:', (e as any)?.message || e);
@@ -774,10 +836,14 @@ export function registerPedidosOnlinePedidosHandlers(
       }
     }
 
+    // Ticket del cliente (best-effort: si la impresora falla, el turno igual se ve en pantalla).
+    if (totemCtx) await imprimirTicketTotem(dataSource, saved.id);
+
     return {
       success: true,
       numero: saved.numero,
       pedidoId: saved.id,
+      turno: saved.turno ?? null,
       // Si se materializó, el pedido ya está EN_PREPARACION (en cocina).
       estado: ventaId ? EstadoPedidoOnline.EN_PREPARACION : saved.estado,
       subtotal,

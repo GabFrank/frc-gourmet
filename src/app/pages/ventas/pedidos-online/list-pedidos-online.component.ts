@@ -48,6 +48,8 @@ import { textoErrorPedidoOnline, textoExcepcionPedidoOnline } from '../../../sha
 })
 export class ListPedidosOnlineComponent implements OnInit, OnDestroy {
   pedidos: any[] = [];
+  /** Tótem por cobrar: búsqueda por número de turno. */
+  buscarTurno = '';
   cargando = false;
   filtroEstado = 'ACTIVOS';
   confirmandoRechazoId: number | null = null;
@@ -65,6 +67,7 @@ export class ListPedidosOnlineComponent implements OnInit, OnDestroy {
     { value: 'ATENCION', label: 'Para atender' },
     { value: 'SOLICITUD_CANCELACION', label: 'Piden cancelar' },
     { value: 'PENDIENTE_PAGO', label: 'Esperando pago' },
+    { value: 'TOTEM_POR_COBRAR', label: 'Tótem por cobrar' },
     { value: 'RECIBIDO', label: 'Recibidos' },
     { value: 'ACEPTADO', label: 'Aceptados' },
     { value: 'EN_PREPARACION', label: 'En preparación' },
@@ -136,6 +139,10 @@ export class ListPedidosOnlineComponent implements OnInit, OnDestroy {
   }
 
   cargar(silencioso = false): void {
+    if (this.filtroEstado === 'TOTEM_POR_COBRAR') {
+      this.cargarTotemPorCobrar(silencioso);
+      return;
+    }
     if (!silencioso) this.cargando = true;
     const filtros: any = {};
     if (this.filtroEstado === 'ACTIVOS') {
@@ -174,6 +181,29 @@ export class ListPedidosOnlineComponent implements OnInit, OnDestroy {
         this.cargando = false;
       },
     });
+  }
+
+  /**
+   * Tótem fase 2: pedidos TOTEM sin cobrar del día, por turno, con los minutos
+   * de espera (en rojo desde los 10). El detalle viene de la bandeja de siempre.
+   */
+  private async cargarTotemPorCobrar(silencioso: boolean): Promise<void> {
+    if (!silencioso) this.cargando = true;
+    try {
+      const lista: any[] = (await (window as any).api.callIpc('get-totem-por-cobrar')) || [];
+      const detalle: any[] = await new Promise((ok) => this.repo.getPedidosOnlineAdmin({ estado: 'RECIBIDO' })
+        .subscribe({ next: (r) => ok(r || []), error: () => ok([]) }));
+      const porId = new Map(detalle.map((d) => [d.id, d]));
+      this.pedidos = lista.map((x) => ({ ...(porId.get(x.id) || {}), ...x, estado: 'RECIBIDO', tipoPedido: 'TOTEM', tipoTexto: this.tipoLabel('TOTEM'), pagoTexto: '' }));
+    } finally {
+      this.cargando = false;
+    }
+  }
+
+  get pedidosVisibles(): any[] {
+    if (this.filtroEstado !== 'TOTEM_POR_COBRAR') return this.pedidos;
+    const q = this.buscarTurno.trim();
+    return q ? this.pedidos.filter((p) => String(p.turno) === q) : this.pedidos;
   }
 
   /**
@@ -217,7 +247,7 @@ export class ListPedidosOnlineComponent implements OnInit, OnDestroy {
   }
 
   tipoLabel(tipo: string): string {
-    return ({ PICKUP: 'Retiro', DELIVERY: 'Delivery', MESA_QR: 'Mesa (QR)' } as Record<string, string>)[tipo] || tipo;
+    return ({ PICKUP: 'Retiro', DELIVERY: 'Delivery', MESA_QR: 'Mesa (QR)', TOTEM: 'Tótem' } as Record<string, string>)[tipo] || tipo;
   }
 
   pagoLabel(m: string): string {

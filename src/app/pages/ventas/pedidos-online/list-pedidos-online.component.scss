@@ -181,3 +181,8 @@ button.btn-peligro:not([disabled]) {
   color: var(--error-color);
   border-color: var(--error-color);
 }
+// Tótem fase 2: «Tótem por cobrar», en rojo desde los 10 minutos.
+.turno-totem { margin-right: 8px; font-size: 20px; font-weight: 800; }
+.espera { margin-left: 8px; font-size: 13px; font-weight: 700; color: var(--text-secondary); }
+.espera.demorado { color: var(--error-color); }
+.pedido-card.totem-demorado { border: 2px solid var(--error-color); }

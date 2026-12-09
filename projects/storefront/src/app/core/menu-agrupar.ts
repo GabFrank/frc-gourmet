@@ -12,6 +12,8 @@ export interface MenuCard {
   monedaSimbolo: string;
   desde: boolean;
   categoriaId: number | string;
+  /** Tótem fase 2: sin stock (con «ocultar sin stock» prendido). */
+  agotado?: boolean;
 }
 
 /** Arma qué tarjetas muestra cada categoría. Exportada para probarla sin el componente. */
