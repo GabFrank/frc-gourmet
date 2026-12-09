@@ -100,6 +100,32 @@ export class PedidoOnline extends BaseModel {
   @Column({ name: 'mesa_id', type: 'int', nullable: true })
   mesaId?: number;
 
+  // ── Canal TOTEM (docs/planes/PLAN-totem-autoatencion.md) ──
+  @Column({ name: 'totem_id', type: 'int', nullable: true })
+  totemId?: number | null;
+
+  /** Turno corto (1–999) por tótem y día de negocio; es el número del ticket. */
+  @Column({ type: 'int', nullable: true })
+  turno?: number | null;
+
+  /** Día de negocio del turno (AAAA-MM-DD, fecha de apertura de la caja del tótem). */
+  @Column({ name: 'fecha_turno', type: 'varchar', length: 10, nullable: true })
+  fechaTurno?: string | null;
+
+  /** LOCAL | LLEVAR. */
+  @Column({ type: 'varchar', length: 10, nullable: true })
+  consumo?: string | null;
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  ruc?: string | null;
+
+  @Column({ name: 'razon_social', type: 'varchar', length: 150, nullable: true })
+  razonSocial?: string | null;
+
+  /** Clave que manda el cliente para no duplicar el pedido si reintenta. */
+  @Column({ name: 'clave_idempotencia', type: 'varchar', length: 64, nullable: true })
+  claveIdempotencia?: string | null;
+
   @Column({ name: 'motivo_rechazo', type: 'varchar', length: 255, nullable: true })
   motivoRechazo?: string;
 

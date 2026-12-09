@@ -100,6 +100,7 @@ import { registerPedidosOnlinePedidosHandlers } from '../handlers/pedidos-online
 import { registerPedidosOnlineAdminHandlers } from '../handlers/pedidos-online-admin.handler';
 import { registerPedidosOnlineConfigHandlers } from '../handlers/pedidos-online-config.handler';
 import { registerMesaQrHandlers } from '../handlers/mesa-qr.handler';
+import { registerTotemHandlers, startTotemExpiryWorker } from '../handlers/totem.handler';
 import { registerBackupHandlers } from '../handlers/backup.handler';
 import { registerDbConfigHandlers } from '../handlers/db-config.handler';
 import { registerAppModeHandlers } from '../handlers/app-mode.handler';
@@ -211,6 +212,8 @@ export function registerAllAppHandlers(opts: RegisterAllOptions): void {
   registerPedidosOnlineAdminHandlers(dataSource, getCurrentUser); // bandeja de pedidos en el PdV
   registerPedidosOnlineConfigHandlers(dataSource, getCurrentUser); // config de tienda online
   registerMesaQrHandlers(dataSource, getCurrentUser); // QR de mesa (MESA_QR autoservicio)
+  registerTotemHandlers(dataSource, getCurrentUser); // Tótem de autoatención (canal TOTEM)
+  startTotemExpiryWorker(dataSource);
 
   // Backup & Restore
   registerBackupHandlers(dataSource, getCurrentUser);

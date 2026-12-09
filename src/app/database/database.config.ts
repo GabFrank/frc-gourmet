@@ -346,6 +346,7 @@ import { CompraDetalleSnapshotCosto1794700000000 } from './migrations/1794700000
 import { MovimientoClienteLiquidacionItem1794800000000 } from './migrations/1794800000000-MovimientoClienteLiquidacionItem';
 import { TicketDisenos1795200000000 } from './migrations/1795200000000-TicketDisenos';
 import { AguinaldoSeparado1795300000000 } from './migrations/1795300000000-AguinaldoSeparado';
+import { TotemAutoatencion1795400000000 } from './migrations/1795400000000-TotemAutoatencion';
 import { CuentaCliente } from './entities/pedidos-online/cuenta-cliente.entity';
 import { CodigoOtp } from './entities/pedidos-online/codigo-otp.entity';
 import { ZonaDelivery } from './entities/pedidos-online/zona-delivery.entity';
@@ -353,6 +354,7 @@ import { PedidoOnline } from './entities/pedidos-online/pedido-online.entity';
 import { PedidoOnlineItem } from './entities/pedidos-online/pedido-online-item.entity';
 import { CustomerRefreshToken } from './entities/pedidos-online/customer-refresh-token.entity';
 import { TiendaOnlineConfig } from './entities/pedidos-online/tienda-online-config.entity';
+import { Totem } from './entities/pedidos-online/totem.entity';
 // Atajo (accesos rápidos) entities
 import { PdvAtajoGrupo } from './entities/ventas/pdv-atajo-grupo.entity';
 import { PdvAtajoItem } from './entities/ventas/pdv-atajo-item.entity';
@@ -464,6 +466,7 @@ function getEntitiesList(): any[] {
       PedidoOnlineItem,
       CustomerRefreshToken,
       TiendaOnlineConfig,
+      Totem,
       // Shared
       Adjunto,
       // Notificaciones (Email + WhatsApp)
@@ -836,6 +839,7 @@ function getMigrations(driverType: 'sqlite' | 'postgres'): Function[] {
     // Diseñador de tickets térmicos (diseños por tipo e impresora + historial)
     TicketDisenos1795200000000,
     AguinaldoSeparado1795300000000,
+    TotemAutoatencion1795400000000,
   ];
 }
 

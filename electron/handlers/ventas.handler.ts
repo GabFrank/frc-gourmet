@@ -75,6 +75,7 @@ import { computeResumenCaja } from '../utils/resumen-caja.utils';
 import { condicionCanal, esCanalValido } from '../utils/canal-venta.utils';
 import { limiteFechaSqlite } from '../utils/db-query';
 import { Caja, CajaEstado } from '../../src/app/database/entities/financiero/caja.entity';
+import { Totem } from '../../src/app/database/entities/pedidos-online/totem.entity';
 import { PedidoOnline } from '../../src/app/database/entities/pedidos-online/pedido-online.entity';
 import { EstadoPedidoOnline, TipoPedidoOnline } from '../../src/app/database/entities/pedidos-online/pedido-online.enums';
 import { CobroParcial } from '../../src/app/database/entities/ventas/cobro-parcial.entity';
@@ -262,6 +263,11 @@ export async function materializarPedidoOnlineEnVenta(
 
     // Caja: la del parámetro o la única caja abierta.
     let cajaId: number | undefined = opts?.cajaId ? Number(opts.cajaId) : undefined;
+    // TOTEM: sin caja explícita, la del tótem (nunca «la única abierta»).
+    if (!cajaId && pedido.totemId) {
+      const totem = await dataSource.getRepository(Totem).findOne({ where: { id: pedido.totemId } });
+      if (totem?.cajaId) cajaId = totem.cajaId;
+    }
 
     // El único camino que manda un `cajaId` explícito es `aceptar-pedido-online`,
     // donde lo elige el operador y puede estar rancio. Si esa caja ya se cerró
@@ -386,7 +392,9 @@ export async function materializarPedidoOnlineEnVenta(
       // El PICKUP entra como `Delivery` en modo RETIRO, sin dirección ni costo
       // de envío. Es la misma fila de la lista que un reparto, con las tres
       // columnas que dependen de que alguien lo lleve vacías.
-      const esRetiro = pedido.tipoPedido === TipoPedidoOnline.PICKUP;
+      // TOTEM se retira en el mostrador igual que un PICKUP.
+      const esRetiro = pedido.tipoPedido === TipoPedidoOnline.PICKUP
+        || pedido.tipoPedido === TipoPedidoOnline.TOTEM;
       if (esRetiro || pedido.tipoPedido === TipoPedidoOnline.DELIVERY) {
         const delivery = await crearDeliveryEnTx(qr.manager, dataSource, {
           nombre: pedido.nombreCliente,

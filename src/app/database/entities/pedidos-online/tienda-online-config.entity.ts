@@ -34,6 +34,10 @@ export class TiendaOnlineConfig extends BaseModel {
   @Column({ name: 'permite_mesa', type: 'boolean', default: false })
   permiteMesa!: boolean;
 
+  /** Habilita el canal TOTEM (tótem de autoatención). Apagado por defecto. */
+  @Column({ name: 'permite_totem', type: 'boolean', default: false })
+  permiteTotem!: boolean;
+
   /**
    * Exige que el pedido MESA_QR provenga de la red del local. El alpha está
    * expuesto a internet (app.frc-gourmet.com), así que se valida el IP de origen

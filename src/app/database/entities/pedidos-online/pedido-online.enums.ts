@@ -4,6 +4,8 @@ export enum TipoPedidoOnline {
   PICKUP = 'PICKUP',
   DELIVERY = 'DELIVERY',
   MESA_QR = 'MESA_QR',
+  /** Tótem de autoatención del local: invitado con nombre, paga en caja con turno. */
+  TOTEM = 'TOTEM',
 }
 
 /**
@@ -25,6 +27,7 @@ export enum CanalPedidoOnline {
   WEB = 'WEB',
   QR_MESA = 'QR_MESA',
   WHATSAPP = 'WHATSAPP',
+  TOTEM = 'TOTEM',
 }
 
 export enum MetodoPagoOnline {
@@ -32,4 +35,10 @@ export enum MetodoPagoOnline {
   BANCARD = 'BANCARD',
   UPAY = 'UPAY',
   PAGOPAR = 'PAGOPAR',
+}
+
+/** Consumo elegido en el tótem. */
+export enum ConsumoTotem {
+  LOCAL = 'LOCAL',
+  LLEVAR = 'LLEVAR',
 }
