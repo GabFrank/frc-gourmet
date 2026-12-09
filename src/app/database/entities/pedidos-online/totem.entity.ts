@@ -10,8 +10,10 @@ import { BaseModel } from '../base.entity';
  *   resuelve por el token, nunca por id.
  * - `tokenLlamador`: token aparte para la pantalla de llamado (se rota sin
  *   reconfigurar el tótem).
- * - `cajaId`: obligatoria. El pedido se cobra y materializa en esa caja; si no
- *   está ABIERTA el tótem queda fuera de servicio (no hay «única caja abierta»).
+ * - `dispositivoId`: obligatorio. El pedido se cobra y materializa en la caja
+ *   ABIERTA de ese puesto (la caja cambia cada turno; el puesto no). Si el puesto
+ *   no tiene caja abierta, el tótem queda fuera de servicio (no hay «única caja
+ *   abierta»).
  * - `cocinaSinCobrar`: false (default) = el pedido va a cocina recién al cobrar.
  * - `minutosExpira`: los pedidos sin cobrar se cancelan solos pasado ese tiempo.
  *
@@ -33,8 +35,8 @@ export class Totem extends BaseModel {
   @Column({ type: 'boolean', default: true })
   activo!: boolean;
 
-  @Column({ name: 'caja_id', type: 'int' })
-  cajaId!: number;
+  @Column({ name: 'dispositivo_id', type: 'int' })
+  dispositivoId!: number;
 
   @Column({ name: 'printer_id', type: 'int', nullable: true })
   printerId?: number | null;

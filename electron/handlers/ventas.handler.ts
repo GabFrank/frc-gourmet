@@ -76,6 +76,7 @@ import { condicionCanal, esCanalValido } from '../utils/canal-venta.utils';
 import { limiteFechaSqlite } from '../utils/db-query';
 import { Caja, CajaEstado } from '../../src/app/database/entities/financiero/caja.entity';
 import { Totem } from '../../src/app/database/entities/pedidos-online/totem.entity';
+import { cajaAbiertaDelTotem } from './totem.handler';
 import { PedidoOnline } from '../../src/app/database/entities/pedidos-online/pedido-online.entity';
 import { EstadoPedidoOnline, TipoPedidoOnline } from '../../src/app/database/entities/pedidos-online/pedido-online.enums';
 import { CobroParcial } from '../../src/app/database/entities/ventas/cobro-parcial.entity';
@@ -266,7 +267,9 @@ export async function materializarPedidoOnlineEnVenta(
     // TOTEM: sin caja explícita, la del tótem (nunca «la única abierta»).
     if (!cajaId && pedido.totemId) {
       const totem = await dataSource.getRepository(Totem).findOne({ where: { id: pedido.totemId } });
-      if (totem?.cajaId) cajaId = totem.cajaId;
+      const cajaTotem = totem ? await cajaAbiertaDelTotem(dataSource, totem) : null;
+      if (!cajaTotem) throw new Error('No se pudo crear la venta: el puesto del tótem no tiene una caja abierta.');
+      cajaId = cajaTotem.id;
     }
 
     // El único camino que manda un `cajaId` explícito es `aceptar-pedido-online`,

@@ -11,6 +11,7 @@ import {
   ConsumoTotem,
 } from '../../src/app/database/entities/pedidos-online/pedido-online.enums';
 import { Caja, CajaEstado } from '../../src/app/database/entities/financiero/caja.entity';
+import { Dispositivo } from '../../src/app/database/entities/financiero/dispositivo.entity';
 import { Printer } from '../../src/app/database/entities/printer.entity';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
 import { ensurePermission } from '../utils/auth.utils';
@@ -71,12 +72,18 @@ export async function disponibilidadTotem(
   if (!totem || !totem.activo) return { disponible: false, motivo: 'totem_inactivo', caja: null };
   if (!c.permiteTotem) return { disponible: false, motivo: 'totem_no_disponible', caja: null };
   if (!estaAbierta(c)) return { disponible: false, motivo: 'tienda_cerrada', caja: null };
-  const caja = await dataSource.getRepository(Caja).findOne({
-    where: { id: totem.cajaId },
-    select: { id: true, estado: true, fechaApertura: true } as any,
-  });
-  if (!caja || caja.estado !== CajaEstado.ABIERTO) return { disponible: false, motivo: 'totem_sin_caja', caja: null };
+  const caja = await cajaAbiertaDelTotem(dataSource, totem);
+  if (!caja) return { disponible: false, motivo: 'totem_sin_caja', caja: null };
   return { disponible: true, motivo: null, caja };
+}
+
+/** La caja ABIERTA del puesto del tótem (la más reciente), o null. */
+export async function cajaAbiertaDelTotem(dataSource: DataSource, totem: Totem): Promise<Caja | null> {
+  return dataSource.getRepository(Caja).findOne({
+    where: { dispositivo: { id: totem.dispositivoId }, estado: CajaEstado.ABIERTO } as any,
+    select: { id: true, estado: true, fechaApertura: true } as any,
+    order: { fechaApertura: 'DESC' },
+  });
 }
 
 /** Rate-limit por IP en memoria (se reinicia con el servidor: alcanza para el local). */
@@ -102,6 +109,7 @@ export interface PedidoTotemPreparado {
   razonSocial: string | null;
   clave: string | null;
   fechaTurno: string;
+  cajaId: number;
   existente?: PedidoOnline;
 }
 
@@ -177,6 +185,7 @@ export async function prepararPedidoTotem(
     razonSocial,
     clave,
     fechaTurno: fechaLocal(new Date(disp.caja!.fechaApertura)),
+    cajaId: disp.caja!.id,
   };
 }
 
@@ -279,7 +288,7 @@ function mapTotemAdmin(t: Totem, baseUrl?: string) {
     id: t.id,
     nombre: t.nombre,
     activo: t.activo,
-    cajaId: t.cajaId,
+    dispositivoId: t.dispositivoId,
     printerId: t.printerId ?? null,
     consumoLocal: t.consumoLocal,
     paraLlevar: t.paraLlevar,
@@ -312,17 +321,17 @@ export function registerTotemHandlers(dataSource: DataSource, getCurrentUser: ()
     await ensurePermission(dataSource, getCurrentUser, PERM);
     const nombre = String(data?.nombre || '').trim().toUpperCase().slice(0, 80);
     if (!nombre) return { success: false, error: 'falta_nombre' };
-    const cajaId = Number(data?.cajaId) || 0;
-    if (!cajaId) return { success: false, error: 'falta_caja' };
-    const caja = await dataSource.getRepository(Caja).findOne({ where: { id: cajaId }, select: { id: true } as any });
-    if (!caja) return { success: false, error: 'caja_no_encontrada' };
+    const dispositivoId = Number(data?.dispositivoId) || 0;
+    if (!dispositivoId) return { success: false, error: 'falta_caja' };
+    const dispositivo = await dataSource.getRepository(Dispositivo).findOne({ where: { id: dispositivoId }, select: { id: true } as any });
+    if (!dispositivo) return { success: false, error: 'caja_no_encontrada' };
     let t: Totem | null = data?.id ? await repo().findOne({ where: { id: Number(data.id) } }) : null;
     const nuevo = !t;
     if (!t) {
       t = repo().create({ token: generarToken(), tokenLlamador: generarToken() });
     }
     t.nombre = nombre;
-    t.cajaId = cajaId;
+    t.dispositivoId = dispositivoId;
     t.printerId = data?.printerId ? Number(data.printerId) : null;
     t.activo = data?.activo !== undefined ? !!data.activo : (t.activo ?? true);
     t.consumoLocal = data?.consumoLocal !== undefined ? !!data.consumoLocal : (t.consumoLocal ?? true);

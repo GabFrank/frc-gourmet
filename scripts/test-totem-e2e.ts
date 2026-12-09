@@ -91,7 +91,8 @@ async function main() {
   const ayer = new Date(Date.now() - 20 * 3600_000);
   const caja1 = await save(Caja, { estado: 'ABIERTO', fechaApertura: ayer, dispositivo: disp1, conteoApertura: await save(Conteo, {}), activo: true });
   const caja2 = await save(Caja, { estado: 'ABIERTO', fechaApertura: new Date(), dispositivo: disp2, conteoApertura: await save(Conteo, {}), activo: true });
-  const cajaCerrada = await save(Caja, { estado: 'CERRADO', fechaApertura: ayer, dispositivo: disp1, conteoApertura: await save(Conteo, {}), activo: true });
+  const disp3 = await save(Dispositivo, { nombre: 'CAJA3', activo: true });
+  const cajaCerrada = await save(Caja, { estado: 'CERRADO', fechaApertura: ayer, dispositivo: disp3, conteoApertura: await save(Conteo, {}), activo: true });
 
   const familia = await save(Familia, { nombre: 'GENERAL', activo: true });
   const subfamilia = await save(Subfamilia, { nombre: 'GENERAL', activo: true, familia });
@@ -113,12 +114,12 @@ async function main() {
   registerTotemHandlers(ds, () => admin);
 
   console.log('\n[B] administración de tótems');
-  const g = await invokeHandlerWithContext('guardar-totem', {}, { nombre: 'Tótem entrada', cajaId: caja1.id, baseUrl: 'https://x.com' });
-  ok(g?.success && g.totem.cajaId === caja1.id && /tienda\?totem=/.test(g.totem.urlTotem), 'crea tótem con caja y URL', g);
+  const g = await invokeHandlerWithContext('guardar-totem', {}, { nombre: 'Tótem entrada', dispositivoId: disp1.id, baseUrl: 'https://x.com' });
+  ok(g?.success && g.totem.dispositivoId === disp1.id && /tienda\?totem=/.test(g.totem.urlTotem), 'crea tótem con caja y URL', g);
   const t1 = await R(Totem).findOne({ where: { id: g.totem.id } });
   ok(t1.nombre === 'TÓTEM ENTRADA' && t1.token.length >= 30 && t1.tokenLlamador !== t1.token, 'tokens opacos y distintos');
   ok((await invokeHandlerWithContext('guardar-totem', {}, { nombre: 'X' }))?.error === 'falta_caja', 'sin caja → error');
-  ok((await invokeHandlerWithContext('guardar-totem', {}, { nombre: 'X', cajaId: caja1.id, consumoLocal: false, paraLlevar: false }))?.error === 'falta_consumo', 'sin consumo → error');
+  ok((await invokeHandlerWithContext('guardar-totem', {}, { nombre: 'X', dispositivoId: disp1.id, consumoLocal: false, paraLlevar: false }))?.error === 'falta_consumo', 'sin consumo → error');
   const rot = await invokeHandlerWithContext('rotar-token-totem', {}, t1.id, { cual: 'LLAMADOR' });
   const t1b = await R(Totem).findOne({ where: { id: t1.id } });
   ok(rot?.success && t1b.tokenLlamador !== t1.tokenLlamador && t1b.token === t1.token, 'rotar llamador no cambia el token del tótem');
@@ -177,7 +178,7 @@ async function main() {
   console.log('\n[E] cobrar: materializa en la caja del tótem como RETIRO');
   const mat = await materializarPedidoOnlineEnVenta(ds, r1.pedidoId);
   const v1 = await R(Venta).findOne({ where: { id: mat.ventaId }, relations: ['caja', 'delivery', 'mesa'] });
-  ok(v1?.caja?.id === caja1.id, 'con 2 cajas abiertas usa la caja del tótem', v1?.caja?.id);
+  ok(v1?.caja?.id === caja1.id, 'con 2 cajas abiertas usa la caja abierta del puesto del tótem', v1?.caja?.id);
   ok(!v1?.mesa && v1?.delivery?.modo === 'RETIRO', 'venta sin mesa, en la lista de retiros (RETIRO)', v1?.delivery?.modo);
   ok(v1?.nombreCliente === 'T1 · ANA PÉREZ', 'la venta muestra el turno', v1?.nombreCliente);
   ok((await R(VentaItem).count({ where: { venta: { id: mat.ventaId } } })) === 1, 'ítems copiados a la venta');
@@ -194,7 +195,7 @@ async function main() {
   ok((await invokeHandlerWithContext('get-totem-llamador', {}, t1b.token))?.error === 'llamador_invalido', 'el token del tótem no abre el llamador');
 
   console.log('\n[G] cocinaSinCobrar y caja cerrada');
-  const g2 = await invokeHandlerWithContext('guardar-totem', {}, { nombre: 'Tótem 2', cajaId: caja2.id, cocinaSinCobrar: true, consumoLocal: false });
+  const g2 = await invokeHandlerWithContext('guardar-totem', {}, { nombre: 'Tótem 2', dispositivoId: disp2.id, cocinaSinCobrar: true, consumoLocal: false });
   const t2 = await R(Totem).findOne({ where: { id: g2.totem.id } });
   r = await call(base({ totemToken: t2.token, consumo: 'LOCAL' }), { clientIp: '192.168.1.51' });
   ok(r?.error === 'consumo_no_permitido', 'consumo no permitido por el tótem', r);
@@ -202,13 +203,17 @@ async function main() {
   ok(r3?.success && !!r3.ventaId && r3.turno === 1, 'cocinaSinCobrar → va a cocina al pedir, turno propio del tótem', r3);
   const v3 = await R(Venta).findOne({ where: { id: r3.ventaId }, relations: ['caja'] });
   ok(v3?.caja?.id === caja2.id, 'en la caja de ese tótem');
-  const g3 = await invokeHandlerWithContext('guardar-totem', {}, { nombre: 'Tótem 3', cajaId: cajaCerrada.id });
+  const g3 = await invokeHandlerWithContext('guardar-totem', {}, { nombre: 'Tótem 3', dispositivoId: disp3.id });
   const t3 = await R(Totem).findOne({ where: { id: g3.totem.id } });
   const ctx3 = await invokeHandlerWithContext('get-totem-online-por-token', {}, t3.token);
   ok(ctx3?.success && ctx3.disponible === false && ctx3.motivo === 'totem_sin_caja', 'caja cerrada → fuera de servicio', ctx3);
   r = await call(base({ totemToken: t3.token }), { clientIp: '192.168.1.52' });
   ok(r?.error === 'totem_sin_caja', 'caja cerrada → no toma pedidos', r);
-  await invokeHandlerWithContext('guardar-totem', {}, { id: t1.id, nombre: 'Tótem entrada', cajaId: caja1.id, activo: false });
+  // Al día siguiente se abre otra caja en el mismo puesto: el tótem vuelve solo.
+  await save(Caja, { estado: 'ABIERTO', fechaApertura: new Date(), dispositivo: disp3, conteoApertura: await save(Conteo, {}), activo: true });
+  const ctx3b = await invokeHandlerWithContext('get-totem-online-por-token', {}, t3.token);
+  ok(ctx3b.disponible === true, 'nueva caja abierta en el puesto → el tótem vuelve a estar disponible', ctx3b);
+  await invokeHandlerWithContext('guardar-totem', {}, { id: t1.id, nombre: 'Tótem entrada', dispositivoId: disp1.id, activo: false });
   const ctx1 = await invokeHandlerWithContext('get-totem-online-por-token', {}, t1.token);
   ok(ctx1.disponible === false && ctx1.motivo === 'totem_inactivo', 'tótem apagado → fuera de servicio');
 

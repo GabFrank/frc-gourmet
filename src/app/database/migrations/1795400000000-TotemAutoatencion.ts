@@ -37,7 +37,7 @@ export class TotemAutoatencion1795400000000 implements MigrationInterface {
         "token" varchar(64) NOT NULL,
         "token_llamador" varchar(64) NOT NULL,
         "activo" ${boolT},
-        "caja_id" integer NOT NULL,
+        "dispositivo_id" integer NOT NULL,
         "printer_id" integer NULL REFERENCES "printers"("id") ON DELETE SET NULL,
         "consumo_local" ${boolT},
         "para_llevar" ${boolT},

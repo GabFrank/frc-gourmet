@@ -514,7 +514,7 @@ export function registerPedidosOnlinePedidosHandlers(
     if (autoMaterializar) {
       try {
         const mat = await materializarPedidoOnlineEnVenta(
-          dataSource, saved.id, totemCtx ? { cajaId: totemCtx.totem.cajaId } : undefined,
+          dataSource, saved.id, totemCtx ? { cajaId: totemCtx.cajaId } : undefined,
         );
         ventaId = mat?.ventaId ?? null;
       } catch (e) {
