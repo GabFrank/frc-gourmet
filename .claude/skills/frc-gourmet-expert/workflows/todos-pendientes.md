@@ -1,8 +1,23 @@
 # TODOs pendientes del proyecto
 
-Snapshot **2026-05-06**, **auditado 2026-06-08**, **revisado 2026-06-28**, **reauditado integral 2026-07-26** (240 commits desde 2026-06-28) contra el código. Verificar `git log` y memorias antes de afirmar que algo sigue pendiente.
+Snapshot **2026-05-06**, **auditado 2026-06-08**, **revisado 2026-06-28**, **reauditado integral 2026-07-26** (240 commits desde 2026-06-28) contra el código, **actualizado 2026-12-01** con los PRs de oct–nov. Verificar `git log` y memorias antes de afirmar que algo sigue pendiente.
 
 > 📌 **El orden de ataque está en `## Plan de implementación priorizado (P0→P5)` al final.** Lo de arriba es el catálogo detallado.
+
+## Revisado 2026-12-01 — completado en oct–nov 2026
+
+- [x] Multas y premios (DR) + Funciones y tareas (FT) — PR #313 y #318. → [domains/rrhh-disciplina.md](../domains/rrhh-disciplina.md), [domains/rrhh-funciones-tareas.md](../domains/rrhh-funciones-tareas.md).
+- [x] Acreditaciones POS por medio de pago y conciliación — PR #321.
+- [x] Fichas de cantina — PR #327.
+- [x] Clasificación de ítems de compra (CMV / gasto operativo / reventa) — PR #362.
+- [x] Revertir costo promedio al anular compra — PR #363.
+- [x] Saldos atómicos y saldos no editables (bancos, clientes, caja mayor) — PR #349, #352, #361, #364.
+- [x] Usuario efectivo en handlers, `/api/rpc` fail-closed, rutas públicas como «Sistema / Online» — PR #356, #358, #365.
+- [x] Liquidación: descuento de consumos a crédito vencidos y cierre de lo descontado a mano — `8da4a316`.
+- [x] Operaciones de datos con simulación: `cancelar-cpc-lote` (#367), `fusionar-clientes` (#368).
+- [x] Diseñador de tickets térmicos (13 documentos) — PR #374.
+
+**Abiertos en GitHub al 2026-12-01 (no mergeados):** #370 tienda online (espera piloto cobrando y facturando en la copia de Don Franco), #372 pago con dinelco (falta credencial de producción), #373 tarjeta guardada dinelco (falta prueba en entorno real). Implementaciones pausadas por el propietario desde el 18/11/2026 salvo pedido puntual.
 
 ## Reauditado 2026-07-26 — TODOs que YA se completaron
 
@@ -233,7 +248,7 @@ Detalles → [../domains/pedidos-online.md](../domains/pedidos-online.md) secci�
 - [ ] **Cobrar cuota préstamo func. desde dialog Egresos** (acceso rápido).
 - [x] ~~Cobro de CPC desde el diálogo de Ingresos~~ — hecho 2026-08: la tarjeta *Cobrar a Cliente* abre el wizard consolidado (`concepto = COBRO_CLIENTE`), multi-cuota, multi-moneda y con descuento.
 - [ ] **Ofrecer el cobro multi-cuota desde `cuenta-por-cobrar-detalle` y `cliente-detalle`** con `origenIdsPreseleccionados` (el wizard ya soporta ese dato). Hoy esas dos pantallas siguen cobrando de a una cuota por `cobrar-cuota-dialog`, que es donde un cajero parado en la ficha del cliente naturalmente intenta cobrarle todo junto.
-- [ ] **Lock pesimista en `cobrar-cpc-cuota`** (el camino viejo, que usa la PWA). El cobro consolidado sí lockea cuota → CPC → cliente; el viejo no, así que dos cobros simultáneos del mismo cliente por caminos distintos pueden pisarse `saldoActual` en modo server.
+- [ ] **Lock pesimista en `cobrar-cpc-cuota`** (el camino viejo, que usa la PWA). El cobro consolidado sí lockea cuota → CPC → cliente; el viejo no. Desde #349 el `saldoActual` del cliente ya no se pisa (ajuste atómico); lo que queda expuesto es el estado de cuota/CPC.
 
 ## Comisiones
 
@@ -597,10 +612,8 @@ implementando:
   Postgres** y la suite se saltea con exit 0. Falta un job dedicado (o un service
   container) que la haga bloqueante; si no, borrar `withAperturaCajaLock` o el
   índice deja todo en verde.
-- **El guard «sólo quien abrió la caja puede cerrarla» usa `getCurrentUser()`** y
-  no `getEffectiveUser`, así que en modo servidor/PWA compara contra el usuario del
-  desktop. Hay que moverlo **junto** con el `createdBy` de `create-caja`, que se
-  estampa con la misma función. Detalle en `reference/known-bugs.md`.
+- ~~**El guard «sólo quien abrió la caja puede cerrarla» usa `getCurrentUser()`**~~ —
+  **resuelto por #341/PR #356** (todos los handlers reciben el usuario efectivo).
 
 Y dos riesgos de la auditoría que quedaron **abiertos a propósito**, por si alguien
 los vuelve a encontrar:

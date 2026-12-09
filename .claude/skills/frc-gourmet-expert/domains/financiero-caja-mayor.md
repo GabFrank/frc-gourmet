@@ -962,6 +962,13 @@ Manual de pruebas: [`docs/testing/TESTING-CHECKLIST-OPERACIONES-FINANCIERAS.md`]
 - `abrir-caja-desde-conteo-dialog/` — abrir caja reutilizando el conteo del egreso inicial.
 - Sub-carpetas: `gastos/`, `entradas-varias/`, `retiros/`, `operaciones-financieras/`, `bancos/`, `cheques/`, `pos/`, `cuentas-por-pagar/`, `cuentas-por-cobrar/`.
 
+## Editar y cerrar una Caja Mayor (#350, PR #364, nov 2026)
+
+- `update-caja-mayor` sólo acepta `nombre` (mayúsculas, obligatorio, ≤100) y `descripcion` (≤255). Si llegan `estado`, `fechaApertura`, `fechaCierre`, `responsable`, `activo`, `saldos`, `movimientos` o un `id` distinto → `CAMPO_NO_EDITABLE: …`. Escribe con `repo.update`. Un cliente viejo que manda sólo `{estado:'CERRADA', fechaCierre}` se deriva al cierre validado.
+- `cerrar-caja-mayor`: errores `CAJA_MAYOR_INACTIVA` y `CAJA_MAYOR_YA_CERRADA`; UPDATE condicional (`WHERE estado=ABIERTA AND activo`) → de dos cierres simultáneos gana uno, y sólo ése dispara la notificación y el evento FT `CAJA_CERRADA`. Las dos pantallas cierran con `cerrarCajaMayor(id)`.
+- `create-caja-mayor` sólo toma `nombre`, `descripcion` y `responsable` (si existe); ignora id, estado, fechas y saldos.
+- Todo con `FINANCIERO_CAJA_GESTIONAR`. Test: `test:caja-mayor-update`. Los saldos de cuentas bancarias que mueve Caja Mayor van por ajuste atómico (#349).
+
 ## Handler
 
 `electron/handlers/caja-mayor.handler.ts` (~2870 líneas, ~130 KB) — el más grande del proyecto. **53 canales.** Cubre (orden aproximado):

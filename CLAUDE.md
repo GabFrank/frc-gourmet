@@ -35,7 +35,7 @@ The app uses Electron's IPC with context isolation. Data flows through 4 layers:
 
 **To add a new entity/feature**, you must touch all 4 layers + register the entity in `database.config.ts` **and add a migration** (see Database below). See `.cursor/rules/create-new-entities.mdc` for the full checklist.
 
-Handler registration happens in `main.ts` after DB initialization. Each handler receives the `DataSource` and optionally `getCurrentUser`. Every `ipcMain.handle` is also captured in a `handlerRegistry` (via a monkey-patch in `handler-registry.ts`) so the Fastify `/api/rpc` route can invoke the same handlers in server mode.
+Handler registration happens in `registerAllAppHandlers()` (`electron/utils/register-all-handlers.ts`, called from `main.ts` after DB initialization and by the e2e tests). Each handler receives the `DataSource` and optionally `getCurrentUser` — which since #356 is `() => getEffectiveUser(rawGetCurrentUser)`: the user of the HTTP request when there is one (server mode / PWA), otherwise the desktop user. Never read the raw global user inside a handler. Data-changing balances (`cuentas_bancarias.saldo`, `clientes.saldo_actual`) go only through `electron/utils/saldo-atomico.utils.ts` (#349). Every `ipcMain.handle` is also captured in a `handlerRegistry` (via a monkey-patch in `handler-registry.ts`) so the Fastify `/api/rpc` route can invoke the same handlers in server mode.
 
 ### Database
 
@@ -60,7 +60,7 @@ Handler registration happens in `main.ts` after DB initialization. Each handler 
 
 ### Entity Domains
 
-Entities live under `src/app/database/entities/<domain>/` (~157 entities). Main domains:
+Entities live under `src/app/database/entities/<domain>/` (~230 entities, 231 `.entity.ts` files as of Dec 2026). Main domains:
 
 - **productos/** — Familia → Subfamilia → Producto → Presentacion → PrecioVenta/PrecioCosto; Receta (+ ingredientes, fases, materiales, presentaciones), Sabor/SaborPizza/EnsambladoPizza, Combo, Promocion, Observacion, Adicional, Produccion, StockMovimiento.
 - **financiero/** — Moneda/MonedaBillete/MonedaCambio, Caja/Conteo, Dispositivo, TipoPrecio; **Caja Mayor** (saldos, movimientos, gastos, retiros); **Bancos** (CuentaBancaria, Cheque, MaquinaPos/AcreditacionPos); **CPP/CPC** (CuentaPorPagar/Cobrar + cuotas).

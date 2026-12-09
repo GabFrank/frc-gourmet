@@ -1,6 +1,6 @@
 # Radiografía Completa del Sistema FRC Gourmet
 
-> Actualizado: 2026-06-28 (rama `docs/actualizacion-integral`). Verificado contra el código de `develop`.
+> Actualizado: 2026-06-28 (rama `docs/actualizacion-integral`). Conteos de entidades, handlers y canales re-verificados el 2026-12-01 contra `develop` (b2458e9f, alpha.190+).
 
 ## 1. Visión General
 
@@ -49,9 +49,9 @@ Seguridad: CORS, rate-limit, `auth-middleware.ts` valida JWT salvo en rutas púb
 
 ---
 
-## 2. Mapa de Entidades (157 archivos `.entity.ts`)
+## 2. Mapa de Entidades (231 archivos `.entity.ts`)
 
-Hay **157 archivos `.entity.ts`** en `src/app/database/entities/`: 155 entidades de dominio + `printer.entity.ts` (raíz) + `base.entity.ts` (la clase abstracta `BaseModel`, no es una tabla). Las 157 referencias `.entity` están registradas en `getEntitiesList()` de `database.config.ts`.
+Hay **231 archivos `.entity.ts`** en `src/app/database/entities/`: 229 entidades de dominio + `printer.entity.ts` (raíz) + `base.entity.ts` (la clase abstracta `BaseModel`, no es una tabla). `getEntitiesList()` de `database.config.ts` registra 230 (todas menos `base`).
 
 Todas las entidades extienden `BaseModel`: `id`, `createdAt`, `updatedAt`, `createdBy`, `updatedBy`.
 
@@ -61,16 +61,20 @@ Todas las entidades extienden `BaseModel`: `id`, `createdAt`, `updatedAt`, `crea
 
 | Dominio | Entidades | Contenido principal |
 |---------|-----------|---------------------|
+| **rrhh** | 63 | Funcionario, Cargo, Turno, Asistencia, HoraExtra, Vacación, Aguinaldo, Bono, Penalización, Vale, Liquidaciones (sueldo/final/comisión), Comisiones, Feriado, configuración y notificaciones de RRHH. Incluye `rrhh/disciplina/` (19, multas/premios/encuestas `dr_*`) y `rrhh/funciones-tareas/` (9, `ft_*`) |
+| **financiero** | 43 | Moneda, TipoPrecio, Dispositivo, Caja (conteos), Caja Mayor (movimientos/saldos), Gasto, EntradaVaria, OperacionFinanciera, CPC/CPP (cuotas), Banco (cuenta/movimiento/cheque/chequera), POS (máquina, `MaquinaPosRegla`, `ConciliacionPos`, acreditación), cobro consolidado, cuentas bancarias destino |
 | **productos** | 33 | Familia → Subfamilia → Producto → Presentacion → Precio(Venta/Costo); Receta (fases, ingredientes, intercambiables, materiales), Sabor, Combo, Promoción, Adicional, Observación, StockMovimiento, Producción, pizza (tamaño/sabor/ensamblado), ConfiguracionMonetaria, ConversionMoneda |
-| **financiero** | 35 | Moneda (billetes/cambio), TipoPrecio, Dispositivo, Caja (conteos), Caja Mayor (movimientos/saldos), Gasto, EntradaVaria, OperacionFinanciera, Cuenta por Cobrar/Pagar (cuotas), Banco (cuenta/movimiento/cheque/chequera), POS (máquina/acreditación), cobro consolidado |
-| **rrhh** | 34 | Funcionario, Cargo, Turno, Asistencia, HoraExtra, Vacación, Aguinaldo, Bono, Penalización, Vale, Liquidaciones (sueldo/final/comisión), Comisiones (reglas/equipos/requisitos), Feriado, configuración y notificaciones de RRHH. Además `rrhh/funciones-tareas/` (9 entidades `ft_*`, Funciones y Tareas; no incluidas en la cifra) |
-| **ventas** | 24 | Venta/VentaItem (+ adicional/ingrediente-modificación/observación/sabor), PdV (grupo/categoría/ítem/config/atajos), Mesa, Sector, Comanda/ComandaItem, Delivery/PrecioDelivery, Reserva, KdsPantalla, SectorImpresora, ProductoSector |
-| **compras** | 12 | Proveedor, ProveedorProducto, Compra/CompraDetalle/CompraCuota/CompraCategoria, Pago/PagoDetalle, FormaPago, OCR (alias producto/proveedor, documento importado) |
+| **ventas** | 26 | Venta/VentaItem (+ adicional/ingrediente-modificación/observación/sabor), PdV (grupo/categoría/ítem/config/atajos), Mesa, Sector, Comanda/ComandaItem, Delivery/PrecioDelivery, Reserva, KdsPantalla, SectorImpresora, ProductoSector, fichas de cantina |
+| **compras** | 13 | Proveedor, ProveedorProducto, Compra/CompraDetalle/CompraCuota/CompraCategoria, `CompraItemClase` (clasificación #362), Pago/PagoDetalle, FormaPago, OCR (alias, documento importado) |
+| **musica** | 11 | Música ambiental: tracks, estilos, semillas, planes/bloques de programación, vetos, feedback |
 | **personas** | 9 | Persona, Usuario, Role, Permission, RolePermission, UsuarioRole, Cliente, TipoCliente, Convenio |
-| **auth** | 2 | LoginSession, RefreshToken |
+| **pedidos-online** | 7 | PedidoOnline/Item, CuentaCliente, CodigoOtp, CustomerRefreshToken, TiendaOnlineConfig, ZonaDelivery |
+| **facturacion** | 6 | Timbrado/TimbradoDetalle, Factura/FacturaItem, FacturacionConfig, FacturaPlantilla |
+| **notificaciones** | 5 | Evento, Configuración, Suscripción, Receptor y Log de notificaciones |
+| **auth** | 4 | LoginSession, RefreshToken, DeviceAuthCode, PasswordResetToken |
+| **sistema** | 4 | Empresa, MenuConfig, `TicketDiseno` y `TicketDisenoHistorial` (diseñador de tickets #374) |
 | **ia** | 2 | IaPromptConfig, IaPromptSugerencia |
 | **personalizacion** | 2 | DashboardShortcut, OnboardingTaskOverride |
-| **sistema** | 1 | Empresa |
 | **shared** | 1 | Adjunto |
 | **raíz** | 1 | Printer (impresoras) |
 
@@ -99,9 +103,9 @@ Servicios involucrados: `SaboresVariacionesService` (estado), `SaboresService` (
 
 ---
 
-## 3. Handlers IPC (54 archivos)
+## 3. Handlers IPC (84 archivos)
 
-Hay **72 handlers** en `electron/handlers/*.handler.ts` que registran ~776 canales `ipcMain.handle()` en total. La registración ocurre en `main.ts` (raíz) tras la inicialización de la DB; cada handler recibe el `DataSource` y, opcionalmente, `getCurrentUser`. Cada canal se registra además en un `handlerRegistry` global que el servidor Fastify expone vía `/api/rpc`.
+Hay **84 handlers** en `electron/handlers/*.handler.ts` que registran ~1050 canales `ipcMain.handle()` en total. La registración ocurre en `main.ts` (raíz) tras la inicialización de la DB; cada handler recibe el `DataSource` y, opcionalmente, `getCurrentUser`. Cada canal se registra además en un `handlerRegistry` global que el servidor Fastify expone vía `/api/rpc`.
 
 Handlers por área (lista no exhaustiva de canales):
 
@@ -144,12 +148,12 @@ App Angular separada en **`projects/mobile`**, servida por el nodo `server` y co
 
 | Métrica | Cantidad |
 |---------|----------|
-| Archivos `.entity.ts` | 157 (155 dominio + Printer + BaseModel) |
-| Handlers IPC (archivos) | 54 |
-| Canales IPC (`ipcMain.handle`) | ~776 |
-| Migraciones TypeORM | 24 |
-| Permisos sembrados | 94 |
-| Servicios Angular (`src/app/services`) | 19 |
+| Archivos `.entity.ts` | 231 (incluye Printer y BaseModel) |
+| Handlers IPC (archivos) | 84 |
+| Canales IPC (`ipcMain.handle`) | ~1050 |
+| Migraciones TypeORM | 92 |
+| Permisos sembrados | ~137 códigos distintos en `SEED_PERMISOS` |
+| Servicios Angular (`src/app/services`) | 26 |
 | Modos de operación | 3 (standalone / server / client) + PWA mobile |
 | Driver de BD | SQLite o PostgreSQL |
 

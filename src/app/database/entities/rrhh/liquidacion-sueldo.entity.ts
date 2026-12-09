@@ -13,7 +13,14 @@ export class LiquidacionSueldo extends BaseModel {
   funcionario!: Funcionario;
 
   @Column()
-  periodo!: string; // 'YYYY-MM'
+  periodo!: string; // 'YYYY-MM' — mes de pago
+
+  /**
+   * Mes trabajado ('YYYY-MM'). NULL en las liquidaciones anteriores a este
+   * campo: ahí horas extra, bonos y penalizaciones se toman por `periodo`.
+   */
+  @Column({ name: 'periodo_trabajado', type: 'varchar', length: 7, nullable: true })
+  periodoTrabajado?: string | null;
 
   @Column({ name: 'fecha_inicio', type: 'date' })
   fechaInicio!: Date;

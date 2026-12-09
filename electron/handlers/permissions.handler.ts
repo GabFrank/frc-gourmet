@@ -33,6 +33,9 @@ const SEED_PERMISOS: Array<{ codigo: string; descripcion: string; modulo: string
   // RRHH - Penalizaciones / Bonos
   { codigo: 'RRHH_PENALIZACION_REGISTRAR', descripcion: 'Registrar penalizaciones', modulo: 'RRHH' },
   { codigo: 'RRHH_BONO_OTORGAR', descripcion: 'Otorgar bonos manuales', modulo: 'RRHH' },
+  // RRHH - Aguinaldo
+  { codigo: 'RRHH_AGUINALDO_APROBAR', descripcion: 'Aprobar aguinaldos (desde el mes de aguinaldo)', modulo: 'RRHH' },
+  { codigo: 'RRHH_AGUINALDO_PAGAR', descripcion: 'Pagar y anular el pago de aguinaldos', modulo: 'RRHH' },
   // RRHH - Configuración
   { codigo: 'RRHH_CONFIG_EDITAR', descripcion: 'Editar configuración RRHH (IPS, vacaciones, etc.)', modulo: 'RRHH' },
   // Comisiones
@@ -158,6 +161,7 @@ const SEED_PERMISOS: Array<{ codigo: string; descripcion: string; modulo: string
   // Sistema / Configuracion
   { codigo: 'EMPRESA_CONFIGURAR', descripcion: 'Configurar datos de la empresa (nombre, RUC, logo, timbrado)', modulo: 'SISTEMA' },
   { codigo: 'IMPRESORAS_GESTIONAR', descripcion: 'Gestionar impresoras del sistema', modulo: 'SISTEMA' },
+  { codigo: 'TICKETS_DISENAR', descripcion: 'Diseñar los tickets térmicos (crear, editar, activar y restaurar fábrica)', modulo: 'SISTEMA' },
   { codigo: 'SECTORES_IMPRESORAS_CONFIGURAR', descripcion: 'Asignar impresoras a sectores (M2M con rol comanda/ticket/precuenta)', modulo: 'SISTEMA' },
   { codigo: 'DISPOSITIVOS_GESTIONAR', descripcion: 'Gestionar dispositivos y puntos de venta', modulo: 'SISTEMA' },
   { codigo: 'SISTEMA_BACKUP', descripcion: 'Crear y restaurar backups de la base de datos', modulo: 'SISTEMA' },

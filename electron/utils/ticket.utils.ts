@@ -47,6 +47,7 @@ export type TicketLine =
   | { type: 'cut' }
   | { type: 'qr'; data: string; size?: number }       // size 1..8 (default 6)
   | { type: 'image'; path: string }                   // path absoluto local
+  | { type: 'imageBuffer'; png: Buffer }              // ticket entero rasterizado (diseñador, modo IMAGEN)
   | { type: 'beep' };
 
 export interface TicketSpec {
@@ -196,6 +197,11 @@ async function getEmpresaCached(dataSource: DataSource): Promise<Empresa | null>
   }
   _empresaCache = { data: empresa, expires: now + 60_000 };
   return empresa;
+}
+
+/** La empresa del encabezado (misma caché), para el contexto del diseñador. */
+export async function getEmpresaParaTicket(dataSource: DataSource): Promise<Empresa | null> {
+  return getEmpresaCached(dataSource);
 }
 
 export interface TicketHeaderOpts {
@@ -428,6 +434,14 @@ async function applyLine(tp: ThermalPrinter, line: TicketLine, width: number): P
     }
     case 'beep': {
       tp.beep();
+      break;
+    }
+    case 'imageBuffer': {
+      // A diferencia de `image`, acá el error se propaga: el ticket entero es
+      // la imagen, y tragarlo imprimiría un papel en blanco.
+      tp.alignCenter();
+      await tp.printImageBuffer(line.png);
+      tp.alignLeft();
       break;
     }
   }
