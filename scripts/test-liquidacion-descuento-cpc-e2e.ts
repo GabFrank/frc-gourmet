@@ -260,6 +260,44 @@ async function main() {
   ok(approx((await get(Cliente, cliF.id)).saldoActual, 1100000), 'anular: saldo vuelve a 1.100.000', (await get(Cliente, cliF.id)).saldoActual);
   ok((await ds.getRepository(MovimientoCliente).count({ where: { liquidacionItemId: itConv.id } })) === 0, 'anular borra los movimientos enlazados');
 
+  // ===== G =====
+  console.log('\n[G] Con mes trabajado: préstamos y consumos se cortan por el fin del mes de pago');
+  const G = await nuevoFunc('GISELA', 3000000);
+  const cliG: any = await nuevoCliente(G.persona, 0);
+  const gNov: any = await consumo(cliG, '2026-11-10', 30000);
+  const gDic: any = await consumo(cliG, '2026-12-05', 20000);     // vence en el mes de pago: entra
+  const gEne: any = await consumo(cliG, '2027-01-03', 10000);     // después del mes de pago: no
+  const cppG: any = await save(CuentaPorPagar, { descripcion: 'MOTO', tipo: 'PRESTAMO_FUNCIONARIO', funcionario: G.func, montoTotal: 1500000, montoPagado: 0, moneda: pyg, fechaInicio: '2026-11-01', cantidadCuotas: 3, estado: 'ACTIVO' });
+  const pNov: any = await save(CuentaPorPagarCuota, { cuentaPorPagar: cppG, numero: 1, fechaVencimiento: '2026-11-15', monto: 500000, montoPagado: 0, estado: 'PENDIENTE' });
+  const pDic: any = await save(CuentaPorPagarCuota, { cuentaPorPagar: cppG, numero: 2, fechaVencimiento: '2026-12-20', monto: 500000, montoPagado: 0, estado: 'PENDIENTE' });
+  const pEne: any = await save(CuentaPorPagarCuota, { cuentaPorPagar: cppG, numero: 3, fechaVencimiento: '2027-01-20', monto: 500000, montoPagado: 0, estado: 'PENDIENTE' });
+  const liqG = await call('generar-liquidacion-borrador', { funcionarioId: G.func.id, periodo: '2026-12', periodoTrabajado: '2026-11', monedaPagoId: pyg.id });
+  ok(new Date(liqG.fechaInicio).toISOString().startsWith('2026-11'), 'la liquidación sigue siendo de noviembre (mes trabajado)', liqG.fechaInicio);
+  const refsG = async (tipo: string) => (await items(liqG.id)).filter((i) => i.referenciaTipo === tipo).map((i) => i.referenciaId).sort((a, b) => a - b);
+  ok(JSON.stringify(await refsG('CPP_CUOTA')) === JSON.stringify([pNov.id, pDic.id].sort((a, b) => a - b)), 'préstamo: entran nov y dic (mes de pago), no ene', await refsG('CPP_CUOTA'));
+  ok(JSON.stringify(await refsG('CPC_CUOTA')) === JSON.stringify([gNov.id, gDic.id].sort((a, b) => a - b)), 'consumos: entran nov y dic (mes de pago), no ene', await refsG('CPC_CUOTA'));
+  // Regenerar no duplica
+  await call('generar-liquidacion-borrador', { funcionarioId: G.func.id, periodo: '2026-12', periodoTrabajado: '2026-11', monedaPagoId: pyg.id });
+  ok((await refsG('CPP_CUOTA')).length === 2 && (await refsG('CPC_CUOTA')).length === 2, 'regenerar no duplica préstamo ni consumos');
+  await call('aprobar-liquidacion-sueldo', liqG.id);
+  await call('pagar-liquidacion-sueldo', liqG.id, pagoCaja);
+  ok((await get(CuentaPorPagarCuota, pNov.id)).estado === 'PAGADA' && (await get(CuentaPorPagarCuota, pDic.id)).estado === 'PAGADA', 'pagar deja PAGADAS las cuotas de préstamo de nov y dic');
+  ok((await get(CuentaPorPagarCuota, pEne.id)).estado === 'PENDIENTE', 'la cuota de enero sigue pendiente');
+  ok((await get(CuentaPorCobrarCuota, gNov.id)).estado === 'COBRADO' && (await get(CuentaPorCobrarCuota, gDic.id)).estado === 'COBRADO', 'pagar cobra los consumos de nov y dic');
+  // El mes siguiente (pago 2027-01, trabajado 2026-12) no vuelve a descontar lo ya pagado
+  const liqG2 = await call('generar-liquidacion-borrador', { funcionarioId: G.func.id, periodo: '2027-01', periodoTrabajado: '2026-12', monedaPagoId: pyg.id });
+  const itG2 = (await items(liqG2.id));
+  ok(JSON.stringify(itG2.filter((i) => i.referenciaTipo === 'CPP_CUOTA').map((i) => i.referenciaId)) === JSON.stringify([pEne.id]), 'mes siguiente: solo la cuota de enero', itG2.map((i) => i.referenciaId));
+  ok(JSON.stringify(itG2.filter((i) => i.referenciaTipo === 'CPC_CUOTA').map((i) => i.referenciaId)) === JSON.stringify([gEne.id]), 'mes siguiente: solo el consumo de enero');
+  // Sin mes trabajado: igual que antes (corte = fin del período)
+  const H2 = await nuevoFunc('HUGO', 3000000);
+  const cliH2: any = await nuevoCliente(H2.persona, 0);
+  const hNov: any = await consumo(cliH2, '2026-11-20', 15000);
+  await consumo(cliH2, '2026-12-02', 15000);
+  const liqH2 = await call('generar-liquidacion-borrador', { funcionarioId: H2.func.id, periodo: '2026-11', monedaPagoId: pyg.id });
+  const refsH2 = (await items(liqH2.id)).filter((i) => i.referenciaTipo === 'CPC_CUOTA').map((i) => i.referenciaId);
+  ok(JSON.stringify(refsH2) === JSON.stringify([hNov.id]), 'sin mes trabajado: corta en el fin del período, como antes', refsH2);
+
   await ds.destroy();
   console.log(`\n[liquidacion-descuento-cpc] Resultado: ${passed} OK, ${failed} FALLARON.`);
   process.exit(failed === 0 ? 0 : 1);
