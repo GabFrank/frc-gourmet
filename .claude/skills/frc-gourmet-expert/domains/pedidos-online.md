@@ -13,6 +13,8 @@ Hermano de `mobile` en el monorepo: `angular.json` → `projects: ['frc-gourmet'
 
 **El cliente final NUNCA toca `/api/rpc`** (que puede invocar ~800 handlers con JWT de staff). Toda operación pública pasa por `POST /pub/rpc {op, params}` acotado por una **whitelist explícita** (`PUBLIC_OPERATIONS` en `electron/server/public-routes.ts`); un `op` no whitelisteado → **403**. Rate limit propio 120/min. Cada op se registra con `registerPublicOperation('menu.get', {channel, requiresAuth})`.
 
+**A nombre de quién corre (#365, nov 2026):** cada op de `/pub/rpc` se ejecuta dentro de `comoSistemaOnline()`, con el usuario de servicio `SISTEMA_ONLINE` (inactivo, sin roles; ver [auth-permissions.md](../architecture/auth-permissions.md#usuario-sistema--online-en-rutas-públicas-365-nov-2026)). Lo creado por clientes queda `created_by = SISTEMA_ONLINE` y un `ensurePermission` dentro de una op pública falla en lugar de heredar los permisos de la consola. Sin ese usuario resoluble → 503 `servicio_no_disponible`.
+
 Hoy son **15 ops**: `menu.get`, `tienda.config`, `zonas.get`, `mesa.get`, `pedido.crear`/`pedido.mis`/`pedido.estado` y las 9 de `auth.*`. Se registran desde los propios handlers (`pedidos-online.handler.ts:271`, `pedidos-online-config.handler.ts:126`, `pedidos-online-pedidos.handler.ts:518-524`, `pedidos-online-auth.handler.ts:319-327`).
 
 También: `/pub/health`, `/pub/producto-image/*` (fotos de menú estáticas, `server.ts:165`), y `/tienda/` (SPA `dist/storefront` con fallback, registrada **antes** del static de mobile en `/`).

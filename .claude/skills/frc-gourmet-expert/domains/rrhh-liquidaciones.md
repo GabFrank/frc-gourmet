@@ -182,6 +182,18 @@ materializa como registros normales que el paso 3 ya toma. Modelo completo en
   `update/anular-penalizacion` ni `anular-bono` (`FORBIDDEN`); `get-bonos` (y
   `get-penalizaciones`) exigen permiso de RRHH.
 
+### Consumos a crédito (CPC) en la liquidación — cambios nov 2026 (`8da4a316`)
+
+Plan: `docs/planes/PLAN-liquidacion-descuento-cpc.md`. Antes, el paso 11 de `generar-liquidacion-borrador` sólo tomaba cuotas CPC con vencimiento **dentro** del período y de **una** ficha de cliente: en Don Franco (cada consumo = CPC de 1 cuota que vence el mismo día) casi nunca descontaba nada y RRHH cargaba descuentos a mano que dejaban las CPC abiertas.
+
+- **Paso 11 (CPC):** toma todas las fichas de cliente de la persona (`find`, no `findOne`) y cuotas `PENDIENTE|PARCIAL` con `fechaVencimiento <= fechaFin` (sin piso), CPC `ACTIVO`, libres (`liquidacion_id` null o esta). Excluye las ya puestas a mano en esta liquidación.
+- **Paso 6 (cuotas de préstamo CPP):** también `<= fechaFin`; guard NOT EXISTS de un ítem `CPP_CUOTA` en otra liquidación BORRADOR/APROBADA.
+- **`agregar-item-liquidacion`** (`RRHH_LIQUIDACION_GENERAR`): `CREDITO_CONSUMO` ya **no se carga a mano libre** (error); va con `data.cpcCuotaIds: number[]` → un ítem DESCUENTO `manual`, `referenciaTipo:'CPC_CUOTA'` por cuota, y enlaza `cuota.liquidacionId`. Eliminar el ítem libera la cuota; regenerar el borrador re-enlaza las manuales.
+- **`get-cpc-cuotas-abiertas-funcionario [funcionarioId, liquidacionId?]`** (lectura): alimenta el diálogo «Agregar consumos a crédito» (`consumos-credito-dialog`) del detalle de liquidación.
+- **`cobrar-cpc-por-liquidacion [{ liquidacionId, itemId, cuotas:[{cuotaId, monto?}], observacion? }]`** (`RRHH_LIQUIDACION_PAGAR`, transacción única): cierra CPC ya descontadas a mano en una liquidación **PAGADA** contra un ítem DESCUENTO manual sin referencia, con tope = monto del ítem. Cobra la cuota (COBRADO/PARCIAL), baja `saldoActual` del cliente y crea `MovimientoCliente PAGO`; **no mueve Caja Mayor** (el dinero ya quedó neteado en el EGRESO_SALARIO). Parcial deja la cuota sin enlace para la próxima liquidación.
+- **Trazabilidad:** columna nullable `movimiento_cliente.liquidacion_item_id` (migración `MovimientoClienteLiquidacionItem`), seteada también en los cobros normales al pagar. Anular una liquidación PAGADA revierte esos movimientos.
+- Test: `scripts/test-liquidacion-descuento-cpc-e2e.ts`.
+
 ## Liquidación Final (egreso)
 
 ```typescript

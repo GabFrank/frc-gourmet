@@ -94,6 +94,16 @@ CANCELADO
 
 **Sin IVA separado**: `costoUnitarioPresentacion` es el valor que el usuario ingresa (con o sin IVA según política de entrada). No hay columnas de impuesto.
 
+### Clasificación de ítems de compra (PR #362, nov 2026)
+
+Plan: `docs/planes/PLAN-clasificacion-items-compras.md` (página del propietario «plan-clasificacion-compras-gourmet»).
+- **`CompraItemClase`** (`compra_item_clase`: nombre, destino, controlaStockPorDefecto, orden, activo); la semilla trae 7 clases. `destino` es el tipo `CompraItemDestino` = `CMV` | `GASTO_OPERATIVO` | `REVENTA` (constante `COMPRA_ITEM_DESTINOS`).
+- `clase_id` en `producto`, `subfamilia` y `compras_detalles`. **Clase efectiva**: la de la línea → la del producto → la de la subfamilia; se fija al crear la línea (`claseParaLineaNueva`, `electron/utils/compra-clase.utils.ts`).
+- `CompraDetalle` suma además `aliasId`, `textoOriginal` (500), `precioCostoId` y `precioCostoPrevioId` (snapshot para revertir costo, #363). `OcrAliasProducto` suma `marca`, `contenido`, `codigoProveedor`, `activo`.
+- **Canales** (`compra-clases.handler.ts`): `get-compra-item-clases` (sin permiso, lectura abierta a propósito), `create-/update-compra-item-clase` y `upsert-alias-producto` (`COMPRAS_GESTIONAR`), `get-alias-productos-proveedor` (`COMPRAS_VER`), `get-reporte-compras-por-clase` (`COMPRAS_DASHBOARD_VER`).
+- **Reporte por clase:** subtotal prorrateado de compras FINALIZADO/ACTIVO, borradores aparte, filas «Sin clasificar» y «Sin detalle». No incluye gastos de caja. Bloque nuevo en el dashboard de compras.
+- **UI:** Compras → Configuración → «Clases de ítem» (`COMPRAS_VER`); columna Clase por línea en el detalle de la compra. Migración `1794356000000-ClasificacionItemsCompra`. Test: `test:clasificacion-compras`.
+
 ### CompraCategoria
 
 Jerárquica (padre self-ref): "Mercadería", "Servicios", "Gastos Operativos". Permite filtrar listado y reportar.
@@ -193,7 +203,7 @@ CuentaPorPagarCuota {
 2. **CPP**: estado → CANCELADO. Cuotas PENDIENTE → CANCELADA.
 3. **Caja Mayor**: buscar `CajaMayorMovimiento.compraId = this.id` y crear contra-movimiento ANULACION restituyendo saldo.
 4. **Stock**: por cada detalle con `controlaStock=true`, crear `StockMovimiento.AJUSTE_NEGATIVO` para revertir el ingreso.
-5. **PrecioCosto NO se revierte automáticamente** — el nuevo PrecioCosto activo queda. Si se quiere ajustar manualmente, intervención humana.
+5. **El costo se revierte** (#189, PR #363, nov 2026): **EXACTO** si fue la última compra que movió el costo (reactiva el `PrecioCosto` previo guardado en `compras_detalles.precio_costo_previo_id`); **RECALCULADO** si hubo compras posteriores o la línea no tiene snapshot (rehace el promedio ponderado con las compras vigentes); **SIN_CAMBIO** con aviso si el costo activo es manual o de receta. Devuelve `{success, costos:[{productoId, modo, costoAnterior, costoNuevo, aviso?}]}` (tipo `ModoReversionCosto`). En Postgres, `bloquearProductosParaCosto` (FOR NO KEY UPDATE) al finalizar y al anular. Helpers en `electron/utils/costo-compra.utils.ts`; migración `1794700000000-CompraDetalleSnapshotCosto`. Las compras anuladas antes del fix no se tocaron. Test: `test:costo-anular-compra`.
 
 ## Flujo: pagar compras (desde 2026-08, wizard único)
 

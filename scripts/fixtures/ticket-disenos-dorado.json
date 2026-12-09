@@ -1,0 +1,5090 @@
+{
+  "descripcion": "Golden snapshot de los 13 tickets térmicos. Regenerar con: npm run test:ticket-disenos-dorado -- --grabar",
+  "reloj": "2026-11-15T15:30:00-03:00",
+  "zona": "America/Asuncion",
+  "capturas": {
+    "01-comanda@48": {
+      "doc": "01-comanda",
+      "ancho": 48,
+      "impresora": "TERMICA 80MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 1,
+            "sectorId": 1,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          },
+          {
+            "itemId": 2,
+            "sectorId": 1,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          },
+          {
+            "itemId": 4,
+            "sectorId": 1,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          },
+          {
+            "itemId": 1,
+            "sectorId": 1,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          },
+          {
+            "itemId": 2,
+            "sectorId": 1,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          },
+          {
+            "itemId": 4,
+            "sectorId": 1,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 48,
+          "cutAtEnd": true,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "** COMANDA - COCINA **",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "MESA",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "7",
+              "align": "C",
+              "bold": true,
+              "size": "big"
+            },
+            {
+              "type": "text",
+              "text": "COMANDA",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "C-12",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "TICKET #1",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "1  x  HAMBURGUESA COMPLETA DE LA CASA",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "   ADD EXTRA QUESO",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "   ADD 2x TOCINO",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "   >> SIN CEBOLLA"
+            },
+            {
+              "type": "text",
+              "text": "   >> BIEN COCIDA, POR FAVOR; CORTAR AL MEDIO"
+            },
+            {
+              "type": "blank",
+              "count": 1
+            },
+            {
+              "type": "text",
+              "text": "2  x  GASEOSA 500ML",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "blank",
+              "count": 1
+            },
+            {
+              "type": "text",
+              "text": "1  x  PAPAS FRITAS GRANDES",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "blank",
+              "count": 1
+            },
+            {
+              "type": "separator",
+              "char": "="
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n             ** COMANDA - COCINA **\n            15/11/2026, 03:30 p. m.\n================================================\n                      MESA\n                       7\n                    COMANDA\n                      C-12\n                   TICKET #1\n================================================\n1  x  HAMBURGUESA COMPLETA DE LA CASA\n   ADD EXTRA QUESO\n   ADD 2x TOCINO\n   >> SIN CEBOLLA\n   >> BIEN COCIDA, POR FAVOR; CORTAR AL MEDIO\n\n2  x  GASEOSA 500ML\n\n1  x  PAPAS FRITAS GRANDES\n\n================================================\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIQAqKiBDT01BTkRBIC0gQ09DSU5BICoqChtFABthARshADE1LzExLzIwMjYsIDAzOjMwIHAuIG0uChthAD09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQEbIQBNRVNBChthARtFARshMDcKG0UAGyEAG2EBGyEAQ09NQU5EQQobYQEbRQEbIRBDLTEyChtFABshABthARtFARshEFRJQ0tFVCAjMQobRQAbIQAbYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KG2EAG0UBGyEQMSAgeCAgSEFNQlVSR1VFU0EgQ09NUExFVEEgREUgTEEgQ0FTQQobRQAbIQAbYQAbRQEbIRAgICBBREQgRVhUUkEgUVVFU08KG0UAGyEAG2EAG0UBGyEQICAgQUREIDJ4IFRPQ0lOTwobRQAbIQAbYQAbIQAgICA+PiBTSU4gQ0VCT0xMQQobYQAbIQAgICA+PiBCSUVOIENPQ0lEQSwgUE9SIEZBVk9SOyBDT1JUQVIgQUwgTUVESU8KChthABtFARshEDIgIHggIEdBU0VPU0EgNTAwTUwKG0UAGyEAChthABtFARshEDEgIHggIFBBUEFTIEZSSVRBUyBHUkFOREVTChtFABshAAobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KCgoKCgoKHVYAG0A=",
+      "escposSha256": "4ab78582f340d2ba97f52dc4058cc2b740988f0b0d88e43bce8c6b66a524c81c"
+    },
+    "01-comanda@32": {
+      "doc": "01-comanda",
+      "ancho": 32,
+      "impresora": "TERMICA 58MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 1,
+            "sectorId": 1,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          },
+          {
+            "itemId": 2,
+            "sectorId": 1,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          },
+          {
+            "itemId": 4,
+            "sectorId": 1,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          },
+          {
+            "itemId": 1,
+            "sectorId": 1,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          },
+          {
+            "itemId": 2,
+            "sectorId": 1,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          },
+          {
+            "itemId": 4,
+            "sectorId": 1,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 32,
+          "cutAtEnd": true,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "** COMANDA - COCINA **",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "MESA",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "7",
+              "align": "C",
+              "bold": true,
+              "size": "big"
+            },
+            {
+              "type": "text",
+              "text": "COMANDA",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "C-12",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "TICKET #1",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "1  x  HAMBURGUESA COMPLETA DE LA CASA",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "   ADD EXTRA QUESO",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "   ADD 2x TOCINO",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "   >> SIN CEBOLLA"
+            },
+            {
+              "type": "text",
+              "text": "   >> BIEN COCIDA, POR FAVOR; CORTAR AL MEDIO"
+            },
+            {
+              "type": "blank",
+              "count": 1
+            },
+            {
+              "type": "text",
+              "text": "2  x  GASEOSA 500ML",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "blank",
+              "count": 1
+            },
+            {
+              "type": "text",
+              "text": "1  x  PAPAS FRITAS GRANDES",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "blank",
+              "count": 1
+            },
+            {
+              "type": "separator",
+              "char": "="
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n     ** COMANDA - COCINA **\n    15/11/2026, 03:30 p. m.\n================================\n              MESA\n               7\n            COMANDA\n              C-12\n           TICKET #1\n================================\n1  x  HAMBURGUESA COMPLETA DE LA CASA\n   ADD EXTRA QUESO\n   ADD 2x TOCINO\n   >> SIN CEBOLLA\n   >> BIEN COCIDA, POR FAVOR; CORTAR AL MEDIO\n\n2  x  GASEOSA 500ML\n\n1  x  PAPAS FRITAS GRANDES\n\n================================\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIQAqKiBDT01BTkRBIC0gQ09DSU5BICoqChtFABthARshADE1LzExLzIwMjYsIDAzOjMwIHAuIG0uChthAD09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ChthARshAE1FU0EKG2EBG0UBGyEwNwobRQAbIQAbYQEbIQBDT01BTkRBChthARtFARshEEMtMTIKG0UAGyEAG2EBG0UBGyEQVElDS0VUICMxChtFABshABthAD09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ChthABtFARshEDEgIHggIEhBTUJVUkdVRVNBIENPTVBMRVRBIERFIExBCiBDQVNBChtFABshABthABtFARshECAgIEFERCBFWFRSQSBRVUVTTwobRQAbIQAbYQAbRQEbIRAgICBBREQgMnggVE9DSU5PChtFABshABthABshACAgID4+IFNJTiBDRUJPTExBChthABshACAgID4+IEJJRU4gQ09DSURBLCBQT1IgRkFWT1I7IENPClJUQVIgQUwgTUVESU8KChthABtFARshEDIgIHggIEdBU0VPU0EgNTAwTUwKG0UAGyEAChthABtFARshEDEgIHggIFBBUEFTIEZSSVRBUyBHUkFOREVTChtFABshAAobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQoKCgoKCgodVgAbQA==",
+      "escposSha256": "cdb64a6774115427f4c5a5fb962076468403d02f1c8032643fa8f268d7f07524"
+    },
+    "02-ticket-venta@48": {
+      "doc": "02-ticket-venta",
+      "ancho": 48,
+      "impresora": "TERMICA 80MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 2,
+            "sectorId": null,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 48,
+          "cutAtEnd": true,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Timbrado: 12345678",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Pto. Exp.: 001-001",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "COMPROBANTE DE VENTA",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "N° 2",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 12:45 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "CLIENTE",
+              "value": "JUAN CARLOS PÉREZ",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "CANT",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "DESCRIPCION",
+                  "width": 30,
+                  "align": "L"
+                },
+                {
+                  "text": "TOTAL",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "1  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "HAMBURGUESA COMPLETA DE LA CASA",
+                  "width": 30,
+                  "align": "L"
+                },
+                {
+                  "text": "58.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  + EXTRA QUESO",
+                  "width": 42,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  + 2x TOCINO",
+                  "width": 42,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  SIN CEBOLLA",
+                  "width": 42,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  BIEN COCIDA, POR FAVOR; CORTAR AL MEDIO",
+                  "width": 42,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "2  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "GASEOSA 500ML",
+                  "width": 30,
+                  "align": "L"
+                },
+                {
+                  "text": "20.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "1  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "PAPAS FRITAS GRANDES",
+                  "width": 30,
+                  "align": "L"
+                },
+                {
+                  "text": "18.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "SUBTOTAL",
+              "value": "Gs. 100.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "DESCUENTO",
+              "value": "Gs. -9.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL",
+              "value": "Gs. 91.000",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL DOLAR",
+              "value": "12,13",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "FORMA PAGO",
+              "value": "EFECTIVO",
+              "bold": false
+            },
+            {
+              "type": "blank",
+              "count": 1
+            },
+            {
+              "type": "text",
+              "text": "GRACIAS POR SU COMPRA",
+              "align": "C",
+              "bold": true
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n                FRC GOURMET S.A.\n                RUC: 80012345-6\n         Av. Mcal. López 1234, Asunción\n                Tel: 021 555 123\n               Timbrado: 12345678\n               Pto. Exp.: 001-001\n================================================\n              COMPROBANTE DE VENTA\n                      N° 2\n            15/11/2026, 12:45 p. m.\n------------------------------------------------\nCLIENTE                        JUAN CARLOS PÉREZ\n------------------------------------------------\nCANT  DESCRIPCION                          TOTAL\n------------------------------------------------\n1  x  HAMBURGUESA COMPLETA DE LA CAS      58.000\n        + EXTRA QUESO                           \n        + 2x TOCINO                             \n        SIN CEBOLLA                             \n        BIEN COCIDA, POR FAVOR; CORTAR AL MEDIO \n2  x  GASEOSA 500ML                       20.000\n1  x  PAPAS FRITAS GRANDES                18.000\n------------------------------------------------\nSUBTOTAL                             Gs. 100.000\nDESCUENTO                             Gs. -9.000\nTOTAL                                 Gs. 91.000\n------------------------------------------------\nTOTAL DOLAR                                12,13\nFORMA PAGO                              EFECTIVO\n\n             GRACIAS POR SU COMPRA\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQEbIQBUaW1icmFkbzogMTIzNDU2NzgKG2EBGyEAUHRvLiBFeHAuOiAwMDEtMDAxChthAD09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQEbRQEbIQBDT01QUk9CQU5URSBERSBWRU5UQQobRQAbYQEbIQBO+CAyChthARshADE1LzExLzIwMjYsIDEyOjQ1IHAuIG0uChthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQobYQBDTElFTlRFICAgICAgICAgICAgICAgICAgICAgICAgSlVBTiBDQVJMT1MgUJBSRVoKG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthAENBTlQgIERFU0NSSVBDSU9OICAgICAgICAgICAgICAgICAgICAgICAgICBUT1RBTAobYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAMSAgeCAgSEFNQlVSR1VFU0EgQ09NUExFVEEgREUgTEEgQ0FTICAgICAgNTguMDAwChthACAgICAgICAgKyBFWFRSQSBRVUVTTyAgICAgICAgICAgICAgICAgICAgICAgICAgIAobYQAgICAgICAgICsgMnggVE9DSU5PICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKG2EAICAgICAgICBTSU4gQ0VCT0xMQSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgChthACAgICAgICAgQklFTiBDT0NJREEsIFBPUiBGQVZPUjsgQ09SVEFSIEFMIE1FRElPIAobYQAyICB4ICBHQVNFT1NBIDUwME1MICAgICAgICAgICAgICAgICAgICAgICAyMC4wMDAKG2EAMSAgeCAgUEFQQVMgRlJJVEFTIEdSQU5ERVMgICAgICAgICAgICAgICAgMTguMDAwChthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQobYQBTVUJUT1RBTCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgR3MuIDEwMC4wMDAKG2EAREVTQ1VFTlRPICAgICAgICAgICAgICAgICAgICAgICAgICAgICBHcy4gLTkuMDAwChthABtFAVRPVEFMICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgR3MuIDkxLjAwMAobRQAbYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAG0UBVE9UQUwgRE9MQVIgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIDEyLDEzChtFABthAEZPUk1BIFBBR08gICAgICAgICAgICAgICAgICAgICAgICAgICAgICBFRkVDVElWTwoKG2EBG0UBGyEAR1JBQ0lBUyBQT1IgU1UgQ09NUFJBChtFAAoKCgoKCh1WABtA",
+      "escposSha256": "da3730c40c34a04b0afad21201e162250d6d5eb3c83e54d7b0b36f0893e34ba2"
+    },
+    "02-ticket-venta@32": {
+      "doc": "02-ticket-venta",
+      "ancho": 32,
+      "impresora": "TERMICA 58MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 2,
+            "sectorId": null,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 32,
+          "cutAtEnd": true,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Timbrado: 12345678",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Pto. Exp.: 001-001",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "COMPROBANTE DE VENTA",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "N° 2",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 12:45 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "CLIENTE",
+              "value": "JUAN CARLOS PÉREZ",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "CANT",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "DESCRIPCION",
+                  "width": 14,
+                  "align": "L"
+                },
+                {
+                  "text": "TOTAL",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "1  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "HAMBURGUESA COMPLETA DE LA CASA",
+                  "width": 14,
+                  "align": "L"
+                },
+                {
+                  "text": "58.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  + EXTRA QUESO",
+                  "width": 26,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  + 2x TOCINO",
+                  "width": 26,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  SIN CEBOLLA",
+                  "width": 26,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  BIEN COCIDA, POR FAVOR;",
+                  "width": 26,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  CORTAR AL MEDIO",
+                  "width": 26,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "2  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "GASEOSA 500ML",
+                  "width": 14,
+                  "align": "L"
+                },
+                {
+                  "text": "20.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "1  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "PAPAS FRITAS GRANDES",
+                  "width": 14,
+                  "align": "L"
+                },
+                {
+                  "text": "18.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "SUBTOTAL",
+              "value": "Gs. 100.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "DESCUENTO",
+              "value": "Gs. -9.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL",
+              "value": "Gs. 91.000",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL DOLAR",
+              "value": "12,13",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "FORMA PAGO",
+              "value": "EFECTIVO",
+              "bold": false
+            },
+            {
+              "type": "blank",
+              "count": 1
+            },
+            {
+              "type": "text",
+              "text": "GRACIAS POR SU COMPRA",
+              "align": "C",
+              "bold": true
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n        FRC GOURMET S.A.\n        RUC: 80012345-6\n Av. Mcal. López 1234, Asunción\n        Tel: 021 555 123\n       Timbrado: 12345678\n       Pto. Exp.: 001-001\n================================\n      COMPROBANTE DE VENTA\n              N° 2\n    15/11/2026, 12:45 p. m.\n--------------------------------\nCLIENTE        JUAN CARLOS PÉREZ\n--------------------------------\nCANT  DESCRIPCION          TOTAL\n--------------------------------\n1  x  HAMBURGUESA CO      58.000\n        + EXTRA QUESO           \n        + 2x TOCINO             \n        SIN CEBOLLA             \n        BIEN COCIDA, POR FAVOR; \n        CORTAR AL MEDIO         \n2  x  GASEOSA 500ML       20.000\n1  x  PAPAS FRITAS G      18.000\n--------------------------------\nSUBTOTAL             Gs. 100.000\nDESCUENTO             Gs. -9.000\nTOTAL                 Gs. 91.000\n--------------------------------\nTOTAL DOLAR                12,13\nFORMA PAGO              EFECTIVO\n\n     GRACIAS POR SU COMPRA\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQEbIQBUaW1icmFkbzogMTIzNDU2NzgKG2EBGyEAUHRvLiBFeHAuOiAwMDEtMDAxChthAD09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ChthARtFARshAENPTVBST0JBTlRFIERFIFZFTlRBChtFABthARshAE74IDIKG2EBGyEAMTUvMTEvMjAyNiwgMTI6NDUgcC4gbS4KG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAQ0xJRU5URSAgICAgICAgSlVBTiBDQVJMT1MgUJBSRVoKG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAQ0FOVCAgREVTQ1JJUENJT04gICAgICAgICAgVE9UQUwKG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAMSAgeCAgSEFNQlVSR1VFU0EgQ08gICAgICA1OC4wMDAKG2EAICAgICAgICArIEVYVFJBIFFVRVNPICAgICAgICAgICAKG2EAICAgICAgICArIDJ4IFRPQ0lOTyAgICAgICAgICAgICAKG2EAICAgICAgICBTSU4gQ0VCT0xMQSAgICAgICAgICAgICAKG2EAICAgICAgICBCSUVOIENPQ0lEQSwgUE9SIEZBVk9SOyAKG2EAICAgICAgICBDT1JUQVIgQUwgTUVESU8gICAgICAgICAKG2EAMiAgeCAgR0FTRU9TQSA1MDBNTCAgICAgICAyMC4wMDAKG2EAMSAgeCAgUEFQQVMgRlJJVEFTIEcgICAgICAxOC4wMDAKG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAU1VCVE9UQUwgICAgICAgICAgICAgR3MuIDEwMC4wMDAKG2EAREVTQ1VFTlRPICAgICAgICAgICAgIEdzLiAtOS4wMDAKG2EAG0UBVE9UQUwgICAgICAgICAgICAgICAgIEdzLiA5MS4wMDAKG0UAG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAG0UBVE9UQUwgRE9MQVIgICAgICAgICAgICAgICAgMTIsMTMKG0UAG2EARk9STUEgUEFHTyAgICAgICAgICAgICAgRUZFQ1RJVk8KChthARtFARshAEdSQUNJQVMgUE9SIFNVIENPTVBSQQobRQAKCgoKCgodVgAbQA==",
+      "escposSha256": "2fa429d19ce448c07cbe2626e40387fcaa25e144bbfabe36f6c927d7edac3557"
+    },
+    "03-precuenta@48": {
+      "doc": "03-precuenta",
+      "ancho": 48,
+      "impresora": "TERMICA 80MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 1,
+            "sectorId": null,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 48,
+          "cutAtEnd": true,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "MESA",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "7",
+              "align": "C",
+              "bold": true,
+              "size": "big"
+            },
+            {
+              "type": "text",
+              "text": "COMANDA",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "C-12",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "N° 1",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "CANT",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "DESCRIPCION",
+                  "width": 30,
+                  "align": "L"
+                },
+                {
+                  "text": "TOTAL",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "1  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "HAMBURGUESA COMPLETA DE LA CASA",
+                  "width": 30,
+                  "align": "L"
+                },
+                {
+                  "text": "58.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  + EXTRA QUESO",
+                  "width": 42,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  + 2x TOCINO",
+                  "width": 42,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  SIN CEBOLLA",
+                  "width": 42,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  BIEN COCIDA, POR FAVOR; CORTAR AL MEDIO",
+                  "width": 42,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "2  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "GASEOSA 500ML",
+                  "width": 30,
+                  "align": "L"
+                },
+                {
+                  "text": "20.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "1  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "PAPAS FRITAS GRANDES",
+                  "width": 30,
+                  "align": "L"
+                },
+                {
+                  "text": "18.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "SUBTOTAL",
+              "value": "Gs. 100.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "DESCUENTO",
+              "value": "Gs. -4.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL",
+              "value": "Gs. 96.000",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "PAGADO",
+              "value": "Gs. 87.500",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "SALDO",
+              "value": "Gs. 8.500",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "SALDO DOLAR",
+              "value": "1,13",
+              "bold": true
+            },
+            {
+              "type": "blank",
+              "count": 1
+            },
+            {
+              "type": "text",
+              "text": "*** NO ES COMPROBANTE FISCAL ***",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n                FRC GOURMET S.A.\n                RUC: 80012345-6\n         Av. Mcal. López 1234, Asunción\n                Tel: 021 555 123\n================================================\n                      MESA\n                       7\n                    COMANDA\n                      C-12\n================================================\n                      N° 1\n            15/11/2026, 03:30 p. m.\n------------------------------------------------\n------------------------------------------------\nCANT  DESCRIPCION                          TOTAL\n------------------------------------------------\n1  x  HAMBURGUESA COMPLETA DE LA CAS      58.000\n        + EXTRA QUESO                           \n        + 2x TOCINO                             \n        SIN CEBOLLA                             \n        BIEN COCIDA, POR FAVOR; CORTAR AL MEDIO \n2  x  GASEOSA 500ML                       20.000\n1  x  PAPAS FRITAS GRANDES                18.000\n------------------------------------------------\nSUBTOTAL                             Gs. 100.000\nDESCUENTO                             Gs. -4.000\nTOTAL                                 Gs. 96.000\nPAGADO                                Gs. 87.500\nSALDO                                  Gs. 8.500\n------------------------------------------------\nSALDO DOLAR                                 1,13\n\n        *** NO ES COMPROBANTE FISCAL ***\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KG2EBGyEATUVTQQobYQEbRQEbITA3ChtFABshABthARshAENPTUFOREEKG2EBG0UBGyEQQy0xMgobRQAbIQAbYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KG2EBGyEATvggMQobYQEbIQAxNS8xMS8yMDI2LCAwMzozMCBwLiBtLgobYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthAENBTlQgIERFU0NSSVBDSU9OICAgICAgICAgICAgICAgICAgICAgICAgICBUT1RBTAobYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAMSAgeCAgSEFNQlVSR1VFU0EgQ09NUExFVEEgREUgTEEgQ0FTICAgICAgNTguMDAwChthACAgICAgICAgKyBFWFRSQSBRVUVTTyAgICAgICAgICAgICAgICAgICAgICAgICAgIAobYQAgICAgICAgICsgMnggVE9DSU5PICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKG2EAICAgICAgICBTSU4gQ0VCT0xMQSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgChthACAgICAgICAgQklFTiBDT0NJREEsIFBPUiBGQVZPUjsgQ09SVEFSIEFMIE1FRElPIAobYQAyICB4ICBHQVNFT1NBIDUwME1MICAgICAgICAgICAgICAgICAgICAgICAyMC4wMDAKG2EAMSAgeCAgUEFQQVMgRlJJVEFTIEdSQU5ERVMgICAgICAgICAgICAgICAgMTguMDAwChthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQobYQBTVUJUT1RBTCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgR3MuIDEwMC4wMDAKG2EAREVTQ1VFTlRPICAgICAgICAgICAgICAgICAgICAgICAgICAgICBHcy4gLTQuMDAwChthABtFAVRPVEFMICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgR3MuIDk2LjAwMAobRQAbYQBQQUdBRE8gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIEdzLiA4Ny41MDAKG2EAG0UBU0FMRE8gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgR3MuIDguNTAwChtFABthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQobYQAbRQFTQUxETyBET0xBUiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIDEsMTMKG0UAChthARshACoqKiBOTyBFUyBDT01QUk9CQU5URSBGSVNDQUwgKioqCgoKCgoKCh1WABtA",
+      "escposSha256": "af93b55c0b45cd092e940e617e0e97ec1536dba7cdfc576da6690cead465a008"
+    },
+    "03-precuenta@32": {
+      "doc": "03-precuenta",
+      "ancho": 32,
+      "impresora": "TERMICA 58MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 1,
+            "sectorId": null,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 32,
+          "cutAtEnd": true,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "MESA",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "7",
+              "align": "C",
+              "bold": true,
+              "size": "big"
+            },
+            {
+              "type": "text",
+              "text": "COMANDA",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "C-12",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "N° 1",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "CANT",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "DESCRIPCION",
+                  "width": 14,
+                  "align": "L"
+                },
+                {
+                  "text": "TOTAL",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "1  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "HAMBURGUESA COMPLETA DE LA CASA",
+                  "width": 14,
+                  "align": "L"
+                },
+                {
+                  "text": "58.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  + EXTRA QUESO",
+                  "width": 26,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  + 2x TOCINO",
+                  "width": 26,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  SIN CEBOLLA",
+                  "width": 26,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  BIEN COCIDA, POR FAVOR;",
+                  "width": 26,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  CORTAR AL MEDIO",
+                  "width": 26,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "2  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "GASEOSA 500ML",
+                  "width": 14,
+                  "align": "L"
+                },
+                {
+                  "text": "20.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "1  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "PAPAS FRITAS GRANDES",
+                  "width": 14,
+                  "align": "L"
+                },
+                {
+                  "text": "18.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "SUBTOTAL",
+              "value": "Gs. 100.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "DESCUENTO",
+              "value": "Gs. -4.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL",
+              "value": "Gs. 96.000",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "PAGADO",
+              "value": "Gs. 87.500",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "SALDO",
+              "value": "Gs. 8.500",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "SALDO DOLAR",
+              "value": "1,13",
+              "bold": true
+            },
+            {
+              "type": "blank",
+              "count": 1
+            },
+            {
+              "type": "text",
+              "text": "*** NO ES COMPROBANTE FISCAL ***",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n        FRC GOURMET S.A.\n        RUC: 80012345-6\n Av. Mcal. López 1234, Asunción\n        Tel: 021 555 123\n================================\n              MESA\n               7\n            COMANDA\n              C-12\n================================\n              N° 1\n    15/11/2026, 03:30 p. m.\n--------------------------------\n--------------------------------\nCANT  DESCRIPCION          TOTAL\n--------------------------------\n1  x  HAMBURGUESA CO      58.000\n        + EXTRA QUESO           \n        + 2x TOCINO             \n        SIN CEBOLLA             \n        BIEN COCIDA, POR FAVOR; \n        CORTAR AL MEDIO         \n2  x  GASEOSA 500ML       20.000\n1  x  PAPAS FRITAS G      18.000\n--------------------------------\nSUBTOTAL             Gs. 100.000\nDESCUENTO             Gs. -4.000\nTOTAL                 Gs. 96.000\nPAGADO                Gs. 87.500\nSALDO                  Gs. 8.500\n--------------------------------\nSALDO DOLAR                 1,13\n\n*** NO ES COMPROBANTE FISCAL ***\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQEbIQBNRVNBChthARtFARshMDcKG0UAGyEAG2EBGyEAQ09NQU5EQQobYQEbRQEbIRBDLTEyChtFABshABthAD09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ChthARshAE74IDEKG2EBGyEAMTUvMTEvMjAyNiwgMDM6MzAgcC4gbS4KG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAQ0FOVCAgREVTQ1JJUENJT04gICAgICAgICAgVE9UQUwKG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAMSAgeCAgSEFNQlVSR1VFU0EgQ08gICAgICA1OC4wMDAKG2EAICAgICAgICArIEVYVFJBIFFVRVNPICAgICAgICAgICAKG2EAICAgICAgICArIDJ4IFRPQ0lOTyAgICAgICAgICAgICAKG2EAICAgICAgICBTSU4gQ0VCT0xMQSAgICAgICAgICAgICAKG2EAICAgICAgICBCSUVOIENPQ0lEQSwgUE9SIEZBVk9SOyAKG2EAICAgICAgICBDT1JUQVIgQUwgTUVESU8gICAgICAgICAKG2EAMiAgeCAgR0FTRU9TQSA1MDBNTCAgICAgICAyMC4wMDAKG2EAMSAgeCAgUEFQQVMgRlJJVEFTIEcgICAgICAxOC4wMDAKG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAU1VCVE9UQUwgICAgICAgICAgICAgR3MuIDEwMC4wMDAKG2EAREVTQ1VFTlRPICAgICAgICAgICAgIEdzLiAtNC4wMDAKG2EAG0UBVE9UQUwgICAgICAgICAgICAgICAgIEdzLiA5Ni4wMDAKG0UAG2EAUEFHQURPICAgICAgICAgICAgICAgIEdzLiA4Ny41MDAKG2EAG0UBU0FMRE8gICAgICAgICAgICAgICAgICBHcy4gOC41MDAKG0UAG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAG0UBU0FMRE8gRE9MQVIgICAgICAgICAgICAgICAgIDEsMTMKG0UAChthARshACoqKiBOTyBFUyBDT01QUk9CQU5URSBGSVNDQUwgKioqCgoKCgoKCh1WABtA",
+      "escposSha256": "5d9d02a1e8080c9280806473b6c7823fab652f20b6e82c4190d2f96e62a84eaa"
+    },
+    "04-delivery@48": {
+      "doc": "04-delivery",
+      "ancho": 48,
+      "impresora": "TERMICA 80MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 1,
+            "sectorId": null,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 48,
+          "cutAtEnd": true,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "DELIVERY",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "N° 1 - VENTA #4",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 01:20 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "kv",
+              "key": "CLIENTE",
+              "value": "ANA BENITEZ",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "TEL",
+              "value": "0981 123 456",
+              "bold": false
+            },
+            {
+              "type": "text",
+              "text": "DIRECCION:",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "CALLE PALMA 456 C/ ALBERDI, EDIFICIO AZUL, PISO 3"
+            },
+            {
+              "type": "text",
+              "text": "OBSERVACION:",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "TOCAR TIMBRE 3B"
+            },
+            {
+              "type": "kv",
+              "key": "ZONA",
+              "value": "ZONA CENTRO",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "CANT",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "DESCRIPCION",
+                  "width": 30,
+                  "align": "L"
+                },
+                {
+                  "text": "TOTAL",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "1  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "HAMBURGUESA COMPLETA DE LA CASA",
+                  "width": 30,
+                  "align": "L"
+                },
+                {
+                  "text": "58.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  + EXTRA QUESO",
+                  "width": 42,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  + 2x TOCINO",
+                  "width": 42,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  SIN CEBOLLA",
+                  "width": 42,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  BIEN COCIDA, POR FAVOR; CORTAR AL MEDIO",
+                  "width": 42,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "2  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "GASEOSA 500ML",
+                  "width": 30,
+                  "align": "L"
+                },
+                {
+                  "text": "20.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "1  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "PAPAS FRITAS GRANDES",
+                  "width": 30,
+                  "align": "L"
+                },
+                {
+                  "text": "18.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "SUBTOTAL",
+              "value": "Gs. 100.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "DESCUENTO",
+              "value": "Gs. -4.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "ENVIO",
+              "value": "Gs. 10.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL",
+              "value": "Gs. 106.000",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL DOLAR",
+              "value": "14,13",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "text",
+              "text": "PAGOS REGISTRADOS",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "EFECTIVO",
+              "value": "$ 4,00",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL",
+              "value": "Gs. 106.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "YA PAGADO",
+              "value": "Gs. -30.000",
+              "bold": false
+            },
+            {
+              "type": "text",
+              "text": "SALDO A COBRAR",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "Gs. 76.000",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "kv",
+              "key": "SALDO DOLAR",
+              "value": "10,13",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "blank",
+              "count": 1
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n                FRC GOURMET S.A.\n                RUC: 80012345-6\n         Av. Mcal. López 1234, Asunción\n                Tel: 021 555 123\n================================================\n                    DELIVERY\n                N° 1 - VENTA #4\n            15/11/2026, 01:20 p. m.\n================================================\nCLIENTE                              ANA BENITEZ\nTEL                                 0981 123 456\nDIRECCION:\nCALLE PALMA 456 C/ ALBERDI, EDIFICIO AZUL, PISO 3\nOBSERVACION:\nTOCAR TIMBRE 3B\nZONA                                 ZONA CENTRO\n------------------------------------------------\nCANT  DESCRIPCION                          TOTAL\n------------------------------------------------\n1  x  HAMBURGUESA COMPLETA DE LA CAS      58.000\n        + EXTRA QUESO                           \n        + 2x TOCINO                             \n        SIN CEBOLLA                             \n        BIEN COCIDA, POR FAVOR; CORTAR AL MEDIO \n2  x  GASEOSA 500ML                       20.000\n1  x  PAPAS FRITAS GRANDES                18.000\n------------------------------------------------\nSUBTOTAL                             Gs. 100.000\nDESCUENTO                             Gs. -4.000\nENVIO                                 Gs. 10.000\nTOTAL                                Gs. 106.000\n------------------------------------------------\nTOTAL DOLAR                                14,13\n------------------------------------------------\nPAGOS REGISTRADOS\nEFECTIVO                                  $ 4,00\n================================================\nTOTAL                                Gs. 106.000\nYA PAGADO                            Gs. -30.000\n                 SALDO A COBRAR\n                   Gs. 76.000\nSALDO DOLAR                                10,13\n================================================\n\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KG2EBG0UBGyEQREVMSVZFUlkKG0UAGyEAG2EBGyEATvggMSAtIFZFTlRBICM0ChthARshADE1LzExLzIwMjYsIDAxOjIwIHAuIG0uChthAD09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQBDTElFTlRFICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgQU5BIEJFTklURVoKG2EAVEVMICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMDk4MSAxMjMgNDU2ChthABtFARshAERJUkVDQ0lPTjoKG0UAG2EAGyEAQ0FMTEUgUEFMTUEgNDU2IEMvIEFMQkVSREksIEVESUZJQ0lPIEFaVUwsIFBJU08gCjMKG2EAG0UBGyEAT0JTRVJWQUNJT046ChtFABthABshAFRPQ0FSIFRJTUJSRSAzQgobYQBaT05BICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgWk9OQSBDRU5UUk8KG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthAENBTlQgIERFU0NSSVBDSU9OICAgICAgICAgICAgICAgICAgICAgICAgICBUT1RBTAobYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAMSAgeCAgSEFNQlVSR1VFU0EgQ09NUExFVEEgREUgTEEgQ0FTICAgICAgNTguMDAwChthACAgICAgICAgKyBFWFRSQSBRVUVTTyAgICAgICAgICAgICAgICAgICAgICAgICAgIAobYQAgICAgICAgICsgMnggVE9DSU5PICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKG2EAICAgICAgICBTSU4gQ0VCT0xMQSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgChthACAgICAgICAgQklFTiBDT0NJREEsIFBPUiBGQVZPUjsgQ09SVEFSIEFMIE1FRElPIAobYQAyICB4ICBHQVNFT1NBIDUwME1MICAgICAgICAgICAgICAgICAgICAgICAyMC4wMDAKG2EAMSAgeCAgUEFQQVMgRlJJVEFTIEdSQU5ERVMgICAgICAgICAgICAgICAgMTguMDAwChthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQobYQBTVUJUT1RBTCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgR3MuIDEwMC4wMDAKG2EAREVTQ1VFTlRPICAgICAgICAgICAgICAgICAgICAgICAgICAgICBHcy4gLTQuMDAwChthAEVOVklPICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgR3MuIDEwLjAwMAobYQAbRQFUT1RBTCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgR3MuIDEwNi4wMDAKG0UAG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthAFRPVEFMIERPTEFSICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAxNCwxMwobYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAG0UBGyEAUEFHT1MgUkVHSVNUUkFET1MKG0UAG2EARUZFQ1RJVk8gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgJCA0LDAwChthAD09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQBUT1RBTCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgR3MuIDEwNi4wMDAKG2EAWUEgUEFHQURPICAgICAgICAgICAgICAgICAgICAgICAgICAgIEdzLiAtMzAuMDAwChthARtFARshAFNBTERPIEEgQ09CUkFSChtFABthARtFARshEEdzLiA3Ni4wMDAKG0UAGyEAG2EAU0FMRE8gRE9MQVIgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIDEwLDEzChthAD09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQoKCgoKCgoKHVYAG0A=",
+      "escposSha256": "9a47a2a61148d02ebb3b5049b3497aca9e7b9c7b3319477093bab3c634b8d7c7"
+    },
+    "04-delivery@32": {
+      "doc": "04-delivery",
+      "ancho": 32,
+      "impresora": "TERMICA 58MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 1,
+            "sectorId": null,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 32,
+          "cutAtEnd": true,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "DELIVERY",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "N° 1 - VENTA #4",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 01:20 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "kv",
+              "key": "CLIENTE",
+              "value": "ANA BENITEZ",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "TEL",
+              "value": "0981 123 456",
+              "bold": false
+            },
+            {
+              "type": "text",
+              "text": "DIRECCION:",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "CALLE PALMA 456 C/ ALBERDI, EDIFICIO AZUL, PISO 3"
+            },
+            {
+              "type": "text",
+              "text": "OBSERVACION:",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "TOCAR TIMBRE 3B"
+            },
+            {
+              "type": "kv",
+              "key": "ZONA",
+              "value": "ZONA CENTRO",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "CANT",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "DESCRIPCION",
+                  "width": 14,
+                  "align": "L"
+                },
+                {
+                  "text": "TOTAL",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "1  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "HAMBURGUESA COMPLETA DE LA CASA",
+                  "width": 14,
+                  "align": "L"
+                },
+                {
+                  "text": "58.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  + EXTRA QUESO",
+                  "width": 26,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  + 2x TOCINO",
+                  "width": 26,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  SIN CEBOLLA",
+                  "width": 26,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  BIEN COCIDA, POR FAVOR;",
+                  "width": 26,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "  CORTAR AL MEDIO",
+                  "width": 26,
+                  "align": "L"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "2  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "GASEOSA 500ML",
+                  "width": 14,
+                  "align": "L"
+                },
+                {
+                  "text": "20.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "1  x  ",
+                  "width": 6,
+                  "align": "L"
+                },
+                {
+                  "text": "PAPAS FRITAS GRANDES",
+                  "width": 14,
+                  "align": "L"
+                },
+                {
+                  "text": "18.000",
+                  "width": 12,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "SUBTOTAL",
+              "value": "Gs. 100.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "DESCUENTO",
+              "value": "Gs. -4.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "ENVIO",
+              "value": "Gs. 10.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL",
+              "value": "Gs. 106.000",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL DOLAR",
+              "value": "14,13",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "text",
+              "text": "PAGOS REGISTRADOS",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "EFECTIVO",
+              "value": "$ 4,00",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL",
+              "value": "Gs. 106.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "YA PAGADO",
+              "value": "Gs. -30.000",
+              "bold": false
+            },
+            {
+              "type": "text",
+              "text": "SALDO A COBRAR",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "Gs. 76.000",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "kv",
+              "key": "SALDO DOLAR",
+              "value": "10,13",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "blank",
+              "count": 1
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n        FRC GOURMET S.A.\n        RUC: 80012345-6\n Av. Mcal. López 1234, Asunción\n        Tel: 021 555 123\n================================\n            DELIVERY\n        N° 1 - VENTA #4\n    15/11/2026, 01:20 p. m.\n================================\nCLIENTE              ANA BENITEZ\nTEL                 0981 123 456\nDIRECCION:\nCALLE PALMA 456 C/ ALBERDI, EDIFICIO AZUL, PISO 3\nOBSERVACION:\nTOCAR TIMBRE 3B\nZONA                 ZONA CENTRO\n--------------------------------\nCANT  DESCRIPCION          TOTAL\n--------------------------------\n1  x  HAMBURGUESA CO      58.000\n        + EXTRA QUESO           \n        + 2x TOCINO             \n        SIN CEBOLLA             \n        BIEN COCIDA, POR FAVOR; \n        CORTAR AL MEDIO         \n2  x  GASEOSA 500ML       20.000\n1  x  PAPAS FRITAS G      18.000\n--------------------------------\nSUBTOTAL             Gs. 100.000\nDESCUENTO             Gs. -4.000\nENVIO                 Gs. 10.000\nTOTAL                Gs. 106.000\n--------------------------------\nTOTAL DOLAR                14,13\n--------------------------------\nPAGOS REGISTRADOS\nEFECTIVO                  $ 4,00\n================================\nTOTAL                Gs. 106.000\nYA PAGADO            Gs. -30.000\n         SALDO A COBRAR\n           Gs. 76.000\nSALDO DOLAR                10,13\n================================\n\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQEbRQEbIRBERUxJVkVSWQobRQAbIQAbYQEbIQBO+CAxIC0gVkVOVEEgIzQKG2EBGyEAMTUvMTEvMjAyNiwgMDE6MjAgcC4gbS4KG2EAPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KG2EAQ0xJRU5URSAgICAgICAgICAgICAgQU5BIEJFTklURVoKG2EAVEVMICAgICAgICAgICAgICAgICAwOTgxIDEyMyA0NTYKG2EAG0UBGyEARElSRUNDSU9OOgobRQAbYQAbIQBDQUxMRSBQQUxNQSA0NTYgQy8gQUxCRVJESSwgRURJRgpJQ0lPIEFaVUwsIFBJU08gMwobYQAbRQEbIQBPQlNFUlZBQ0lPTjoKG0UAG2EAGyEAVE9DQVIgVElNQlJFIDNCChthAFpPTkEgICAgICAgICAgICAgICAgIFpPTkEgQ0VOVFJPChthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthAENBTlQgIERFU0NSSVBDSU9OICAgICAgICAgIFRPVEFMChthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthADEgIHggIEhBTUJVUkdVRVNBIENPICAgICAgNTguMDAwChthACAgICAgICAgKyBFWFRSQSBRVUVTTyAgICAgICAgICAgChthACAgICAgICAgKyAyeCBUT0NJTk8gICAgICAgICAgICAgChthACAgICAgICAgU0lOIENFQk9MTEEgICAgICAgICAgICAgChthACAgICAgICAgQklFTiBDT0NJREEsIFBPUiBGQVZPUjsgChthACAgICAgICAgQ09SVEFSIEFMIE1FRElPICAgICAgICAgChthADIgIHggIEdBU0VPU0EgNTAwTUwgICAgICAgMjAuMDAwChthADEgIHggIFBBUEFTIEZSSVRBUyBHICAgICAgMTguMDAwChthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthAFNVQlRPVEFMICAgICAgICAgICAgIEdzLiAxMDAuMDAwChthAERFU0NVRU5UTyAgICAgICAgICAgICBHcy4gLTQuMDAwChthAEVOVklPICAgICAgICAgICAgICAgICBHcy4gMTAuMDAwChthABtFAVRPVEFMICAgICAgICAgICAgICAgIEdzLiAxMDYuMDAwChtFABthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthAFRPVEFMIERPTEFSICAgICAgICAgICAgICAgIDE0LDEzChthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthABtFARshAFBBR09TIFJFR0lTVFJBRE9TChtFABthAEVGRUNUSVZPICAgICAgICAgICAgICAgICAgJCA0LDAwChthAD09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ChthAFRPVEFMICAgICAgICAgICAgICAgIEdzLiAxMDYuMDAwChthAFlBIFBBR0FETyAgICAgICAgICAgIEdzLiAtMzAuMDAwChthARtFARshAFNBTERPIEEgQ09CUkFSChtFABthARtFARshEEdzLiA3Ni4wMDAKG0UAGyEAG2EAU0FMRE8gRE9MQVIgICAgICAgICAgICAgICAgMTAsMTMKG2EAPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KCgoKCgoKCh1WABtA",
+      "escposSha256": "56e8c2574f22400a16d64a34a915f89c01fb68078dc96d8739b0d896bf679428"
+    },
+    "05-fichas@48": {
+      "doc": "05-fichas",
+      "ancho": 48,
+      "impresora": "TERMICA 80MM",
+      "via": "fichas",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 14,
+            "sectorId": null,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          },
+          {
+            "itemId": 14,
+            "sectorId": null,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          },
+          {
+            "itemId": 15,
+            "sectorId": null,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 48,
+          "cutAtEnd": true,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FIESTA DE LA PRIMAVERA 2026",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "CERVEZA PILSEN",
+              "align": "C",
+              "bold": true,
+              "size": "big"
+            },
+            {
+              "type": "text",
+              "text": "BIEN FRIA",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Gs. 15.000",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "FICHA 1/3",
+              "value": "VENTA #5",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "CAJA 1",
+              "value": "15/11/2026, 02:05 p. m.",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "COD",
+              "value": "5-1-R1",
+              "bold": false
+            },
+            {
+              "type": "text",
+              "text": "** REIMPRESION **",
+              "align": "C",
+              "bold": true
+            }
+          ]
+        },
+        {
+          "printerWidth": 48,
+          "cutAtEnd": true,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FIESTA DE LA PRIMAVERA 2026",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "CERVEZA PILSEN",
+              "align": "C",
+              "bold": true,
+              "size": "big"
+            },
+            {
+              "type": "text",
+              "text": "BIEN FRIA",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Gs. 15.000",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "FICHA 2/3",
+              "value": "VENTA #5",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "CAJA 1",
+              "value": "15/11/2026, 02:05 p. m.",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "COD",
+              "value": "5-2-R1",
+              "bold": false
+            },
+            {
+              "type": "text",
+              "text": "** REIMPRESION **",
+              "align": "C",
+              "bold": true
+            }
+          ]
+        },
+        {
+          "printerWidth": 48,
+          "cutAtEnd": true,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FIESTA DE LA PRIMAVERA 2026",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "1  x",
+              "align": "C",
+              "bold": true,
+              "size": "big"
+            },
+            {
+              "type": "text",
+              "text": "BALDE 6 CERVEZAS",
+              "align": "C",
+              "bold": true,
+              "size": "big"
+            },
+            {
+              "type": "text",
+              "text": "Gs. 75.000",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "FICHA 3/3",
+              "value": "VENTA #5",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "CAJA 1",
+              "value": "15/11/2026, 02:05 p. m.",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "COD",
+              "value": "5-3-R1",
+              "bold": false
+            },
+            {
+              "type": "text",
+              "text": "** REIMPRESION **",
+              "align": "C",
+              "bold": true
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n          FIESTA DE LA PRIMAVERA 2026\n================================================\n                 CERVEZA PILSEN\n                   BIEN FRIA\n                   Gs. 15.000\n------------------------------------------------\nFICHA 1/3                               VENTA #5\nCAJA 1                   15/11/2026, 02:05 p. m.\nCOD                                       5-1-R1\n               ** REIMPRESION **\n\n\n\n\n\n\n\n\n\n          FIESTA DE LA PRIMAVERA 2026\n================================================\n                 CERVEZA PILSEN\n                   BIEN FRIA\n                   Gs. 15.000\n------------------------------------------------\nFICHA 2/3                               VENTA #5\nCAJA 1                   15/11/2026, 02:05 p. m.\nCOD                                       5-2-R1\n               ** REIMPRESION **\n\n\n\n\n\n\n\n\n\n          FIESTA DE LA PRIMAVERA 2026\n================================================\n                      1  x\n                BALDE 6 CERVEZAS\n                   Gs. 75.000\n------------------------------------------------\nFICHA 3/3                               VENTA #5\nCAJA 1                   15/11/2026, 02:05 p. m.\nCOD                                       5-3-R1\n               ** REIMPRESION **\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGSUVTVEEgREUgTEEgUFJJTUFWRVJBIDIwMjYKG0UAGyEAG2EAPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ChthARtFARshMENFUlZFWkEgUElMU0VOChtFABshABthARshAEJJRU4gRlJJQQobYQEbRQEbIQBHcy4gMTUuMDAwChtFABthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQobYQAbRQFGSUNIQSAxLzMgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgVkVOVEEgIzUKG0UAG2EAQ0FKQSAxICAgICAgICAgICAgICAgICAgIDE1LzExLzIwMjYsIDAyOjA1IHAuIG0uChthAENPRCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIDUtMS1SMQobYQEbRQEbIQAqKiBSRUlNUFJFU0lPTiAqKgobRQAKCgoKCgodVgAbQAoKG2EBG0UBGyEQRklFU1RBIERFIExBIFBSSU1BVkVSQSAyMDI2ChtFABshABthAD09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQEbRQEbITBDRVJWRVpBIFBJTFNFTgobRQAbIQAbYQEbIQBCSUVOIEZSSUEKG2EBG0UBGyEAR3MuIDE1LjAwMAobRQAbYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAG0UBRklDSEEgMi8zICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIFZFTlRBICM1ChtFABthAENBSkEgMSAgICAgICAgICAgICAgICAgICAxNS8xMS8yMDI2LCAwMjowNSBwLiBtLgobYQBDT0QgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA1LTItUjEKG2EBG0UBGyEAKiogUkVJTVBSRVNJT04gKioKG0UACgoKCgoKHVYAG0AKChthARtFARshEEZJRVNUQSBERSBMQSBQUklNQVZFUkEgMjAyNgobRQAbIQAbYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KG2EBG0UBGyEwMSAgeAobRQAbIQAbYQEbRQEbITBCQUxERSA2IENFUlZFWkFTChtFABshABthARtFARshAEdzLiA3NS4wMDAKG0UAG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthABtFAUZJQ0hBIDMvMyAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBWRU5UQSAjNQobRQAbYQBDQUpBIDEgICAgICAgICAgICAgICAgICAgMTUvMTEvMjAyNiwgMDI6MDUgcC4gbS4KG2EAQ09EICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgNS0zLVIxChthARtFARshACoqIFJFSU1QUkVTSU9OICoqChtFAAoKCgoKCh1WABtA",
+      "escposSha256": "6dd40238d9ab7b45f3846b51547ec08e590106f6264652d9b952930ac3becba2"
+    },
+    "05-fichas@32": {
+      "doc": "05-fichas",
+      "ancho": 32,
+      "impresora": "TERMICA 58MM",
+      "via": "fichas",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 14,
+            "sectorId": null,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          },
+          {
+            "itemId": 14,
+            "sectorId": null,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          },
+          {
+            "itemId": 15,
+            "sectorId": null,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 32,
+          "cutAtEnd": true,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FIESTA DE LA PRIMAVERA 2026",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "CERVEZA PILSEN",
+              "align": "C",
+              "bold": true,
+              "size": "big"
+            },
+            {
+              "type": "text",
+              "text": "BIEN FRIA",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Gs. 15.000",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "FICHA 1/3",
+              "value": "VENTA #5",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "CAJA 1",
+              "value": "15/11/2026, 02:05 p. m.",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "COD",
+              "value": "5-1-R2",
+              "bold": false
+            },
+            {
+              "type": "text",
+              "text": "** REIMPRESION **",
+              "align": "C",
+              "bold": true
+            }
+          ]
+        },
+        {
+          "printerWidth": 32,
+          "cutAtEnd": true,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FIESTA DE LA PRIMAVERA 2026",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "CERVEZA PILSEN",
+              "align": "C",
+              "bold": true,
+              "size": "big"
+            },
+            {
+              "type": "text",
+              "text": "BIEN FRIA",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Gs. 15.000",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "FICHA 2/3",
+              "value": "VENTA #5",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "CAJA 1",
+              "value": "15/11/2026, 02:05 p. m.",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "COD",
+              "value": "5-2-R2",
+              "bold": false
+            },
+            {
+              "type": "text",
+              "text": "** REIMPRESION **",
+              "align": "C",
+              "bold": true
+            }
+          ]
+        },
+        {
+          "printerWidth": 32,
+          "cutAtEnd": true,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FIESTA DE LA PRIMAVERA 2026",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "1  x",
+              "align": "C",
+              "bold": true,
+              "size": "big"
+            },
+            {
+              "type": "text",
+              "text": "BALDE 6 CERVEZAS",
+              "align": "C",
+              "bold": true,
+              "size": "big"
+            },
+            {
+              "type": "text",
+              "text": "Gs. 75.000",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "FICHA 3/3",
+              "value": "VENTA #5",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "CAJA 1",
+              "value": "15/11/2026, 02:05 p. m.",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "COD",
+              "value": "5-3-R2",
+              "bold": false
+            },
+            {
+              "type": "text",
+              "text": "** REIMPRESION **",
+              "align": "C",
+              "bold": true
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n  FIESTA DE LA PRIMAVERA 2026\n================================\n         CERVEZA PILSEN\n           BIEN FRIA\n           Gs. 15.000\n--------------------------------\nFICHA 1/3               VENTA #5\nCAJA 1   15/11/2026, 02:05 p. m.\nCOD                       5-1-R2\n       ** REIMPRESION **\n\n\n\n\n\n\n\n\n\n  FIESTA DE LA PRIMAVERA 2026\n================================\n         CERVEZA PILSEN\n           BIEN FRIA\n           Gs. 15.000\n--------------------------------\nFICHA 2/3               VENTA #5\nCAJA 1   15/11/2026, 02:05 p. m.\nCOD                       5-2-R2\n       ** REIMPRESION **\n\n\n\n\n\n\n\n\n\n  FIESTA DE LA PRIMAVERA 2026\n================================\n              1  x\n        BALDE 6 CERVEZAS\n           Gs. 75.000\n--------------------------------\nFICHA 3/3               VENTA #5\nCAJA 1   15/11/2026, 02:05 p. m.\nCOD                       5-3-R2\n       ** REIMPRESION **\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGSUVTVEEgREUgTEEgUFJJTUFWRVJBIDIwMjYKG0UAGyEAG2EAPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KG2EBG0UBGyEwQ0VSVkVaQSBQSUxTRU4KG0UAGyEAG2EBGyEAQklFTiBGUklBChthARtFARshAEdzLiAxNS4wMDAKG0UAG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAG0UBRklDSEEgMS8zICAgICAgICAgICAgICAgVkVOVEEgIzUKG0UAG2EAQ0FKQSAxICAgMTUvMTEvMjAyNiwgMDI6MDUgcC4gbS4KG2EAQ09EICAgICAgICAgICAgICAgICAgICAgICA1LTEtUjIKG2EBG0UBGyEAKiogUkVJTVBSRVNJT04gKioKG0UACgoKCgoKHVYAG0AKChthARtFARshEEZJRVNUQSBERSBMQSBQUklNQVZFUkEgMjAyNgobRQAbIQAbYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQEbRQEbITBDRVJWRVpBIFBJTFNFTgobRQAbIQAbYQEbIQBCSUVOIEZSSUEKG2EBG0UBGyEAR3MuIDE1LjAwMAobRQAbYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQobYQAbRQFGSUNIQSAyLzMgICAgICAgICAgICAgICBWRU5UQSAjNQobRQAbYQBDQUpBIDEgICAxNS8xMS8yMDI2LCAwMjowNSBwLiBtLgobYQBDT0QgICAgICAgICAgICAgICAgICAgICAgIDUtMi1SMgobYQEbRQEbIQAqKiBSRUlNUFJFU0lPTiAqKgobRQAKCgoKCgodVgAbQAoKG2EBG0UBGyEQRklFU1RBIERFIExBIFBSSU1BVkVSQSAyMDI2ChtFABshABthAD09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ChthARtFARshMDEgIHgKG0UAGyEAG2EBG0UBGyEwQkFMREUgNiBDRVJWRVpBUwobRQAbIQAbYQEbRQEbIQBHcy4gNzUuMDAwChtFABthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthABtFAUZJQ0hBIDMvMyAgICAgICAgICAgICAgIFZFTlRBICM1ChtFABthAENBSkEgMSAgIDE1LzExLzIwMjYsIDAyOjA1IHAuIG0uChthAENPRCAgICAgICAgICAgICAgICAgICAgICAgNS0zLVIyChthARtFARshACoqIFJFSU1QUkVTSU9OICoqChtFAAoKCgoKCh1WABtA",
+      "escposSha256": "b36ff9839a023146f74bf6fff879e86af6ae164b01c1b55cf2bd1ec0cbaf1f30"
+    },
+    "06-cierre-caja@48": {
+      "doc": "06-cierre-caja",
+      "ancho": 48,
+      "impresora": "TERMICA 80MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 1,
+            "sectorId": null,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 48,
+          "cutAtEnd": null,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "CIERRE DE CAJA",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "kv",
+              "key": "CAJA N°",
+              "value": "1",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "DISPOSITIVO",
+              "value": "CAJA PRINCIPAL",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "CAJERO",
+              "value": "MARIA",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "APERTURA",
+              "value": "15/11/2026, 08:00 a. m.",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "CIERRE",
+              "value": "15/11/2026, 03:00 p. m.",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "TIEMPO ABIERTO",
+              "value": "7h 0m",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "N° VENTAS",
+              "value": "3",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "text",
+              "text": "VENTAS POR FORMA DE PAGO",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "EFECTIVO",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "  Gs.",
+              "value": "175.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "  $",
+              "value": "10,00",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "TARJETA DEBITO",
+              "value": "Gs. 36.000",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "."
+            },
+            {
+              "type": "text",
+              "text": "TOTAL VENTAS",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "  Gs.",
+              "value": "202.000",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "  $",
+              "value": "10,00",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "text",
+              "text": "DESCUENTOS / AUMENTOS",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL DESCUENTOS",
+              "value": "Gs. 5.000",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "text",
+              "text": "GASTOS",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "HIELO PARA LA BARRA",
+              "value": "Gs. 15.000",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "."
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL GASTOS",
+              "value": "Gs. 15.000",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "text",
+              "text": "RETIROS",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "RETIRO N° 1 - MARIA"
+            },
+            {
+              "type": "kv",
+              "key": "  GUARANI",
+              "value": "Gs. 200.000",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "."
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL RETIROS",
+              "value": "Gs. 200.000",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "ARQUEO DE CAJA",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "."
+            },
+            {
+              "type": "text",
+              "text": "GS.",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "  MONTO APERTURA",
+              "value": "Gs. 500.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "  MONTO CIERRE",
+              "value": "Gs. 650.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "  ESPERADO",
+              "value": "Gs. 451.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "  DIFERENCIA",
+              "value": "Gs. 199.000",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "."
+            },
+            {
+              "type": "text",
+              "text": "$",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "  MONTO APERTURA",
+              "value": "$ 40,00",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "  MONTO CIERRE",
+              "value": "$ 60,00",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "  ESPERADO",
+              "value": "$ 50,00",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "  DIFERENCIA",
+              "value": "$ 10,00",
+              "bold": true
+            },
+            {
+              "type": "blank",
+              "count": 2
+            },
+            {
+              "type": "text",
+              "text": "______________________________",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "FIRMA CAJERO",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n                FRC GOURMET S.A.\n                RUC: 80012345-6\n         Av. Mcal. López 1234, Asunción\n                Tel: 021 555 123\n================================================\n                 CIERRE DE CAJA\n            15/11/2026, 03:30 p. m.\n================================================\nCAJA N°                                        1\nDISPOSITIVO                       CAJA PRINCIPAL\nCAJERO                                     MARIA\nAPERTURA                 15/11/2026, 08:00 a. m.\nCIERRE                   15/11/2026, 03:00 p. m.\nTIEMPO ABIERTO                             7h 0m\nN° VENTAS                                      3\n------------------------------------------------\n            VENTAS POR FORMA DE PAGO\nEFECTIVO\n  Gs.                                    175.000\n  $                                        10,00\nTARJETA DEBITO                        Gs. 36.000\n................................................\nTOTAL VENTAS\n  Gs.                                    202.000\n  $                                        10,00\n------------------------------------------------\n             DESCUENTOS / AUMENTOS\nTOTAL DESCUENTOS                       Gs. 5.000\n------------------------------------------------\n                     GASTOS\nHIELO PARA LA BARRA                   Gs. 15.000\n................................................\nTOTAL GASTOS                          Gs. 15.000\n------------------------------------------------\n                    RETIROS\nRETIRO N° 1 - MARIA\n  GUARANI                            Gs. 200.000\n................................................\nTOTAL RETIROS                        Gs. 200.000\n================================================\n                 ARQUEO DE CAJA\n................................................\nGS.\n  MONTO APERTURA                     Gs. 500.000\n  MONTO CIERRE                       Gs. 650.000\n  ESPERADO                           Gs. 451.000\n  DIFERENCIA                         Gs. 199.000\n................................................\n$\n  MONTO APERTURA                         $ 40,00\n  MONTO CIERRE                           $ 60,00\n  ESPERADO                               $ 50,00\n  DIFERENCIA                             $ 10,00\n\n\n         ______________________________\n                  FIRMA CAJERO\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KG2EBG0UBGyEQQ0lFUlJFIERFIENBSkEKG0UAGyEAG2EBGyEAMTUvMTEvMjAyNiwgMDM6MzAgcC4gbS4KG2EAPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ChthAENBSkEgTvggICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMQobYQBESVNQT1NJVElWTyAgICAgICAgICAgICAgICAgICAgICAgQ0FKQSBQUklOQ0lQQUwKG2EAQ0FKRVJPICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIE1BUklBChthAEFQRVJUVVJBICAgICAgICAgICAgICAgICAxNS8xMS8yMDI2LCAwODowMCBhLiBtLgobYQBDSUVSUkUgICAgICAgICAgICAgICAgICAgMTUvMTEvMjAyNiwgMDM6MDAgcC4gbS4KG2EAVElFTVBPIEFCSUVSVE8gICAgICAgICAgICAgICAgICAgICAgICAgICAgIDdoIDBtChthAE74IFZFTlRBUyAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMwobYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EBG0UBGyEAVkVOVEFTIFBPUiBGT1JNQSBERSBQQUdPChtFABthABshAEVGRUNUSVZPChthACAgR3MuICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMTc1LjAwMAobYQAgICQgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMTAsMDAKG2EAVEFSSkVUQSBERUJJVE8gICAgICAgICAgICAgICAgICAgICAgICBHcy4gMzYuMDAwChthAC4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLgobYQAbRQEbIQBUT1RBTCBWRU5UQVMKG0UAG2EAG0UBICBHcy4gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAyMDIuMDAwChtFABthABtFASAgJCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAxMCwwMAobRQAbYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EBG0UBGyEAREVTQ1VFTlRPUyAvIEFVTUVOVE9TChtFABthAFRPVEFMIERFU0NVRU5UT1MgICAgICAgICAgICAgICAgICAgICAgIEdzLiA1LjAwMAobYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EBG0UBGyEAR0FTVE9TChtFABthAEhJRUxPIFBBUkEgTEEgQkFSUkEgICAgICAgICAgICAgICAgICAgR3MuIDE1LjAwMAobYQAuLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4KG2EAG0UBVE9UQUwgR0FTVE9TICAgICAgICAgICAgICAgICAgICAgICAgICBHcy4gMTUuMDAwChtFABthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQobYQEbRQEbIQBSRVRJUk9TChtFABthABshAFJFVElSTyBO+CAxIC0gTUFSSUEKG2EAICBHVUFSQU5JICAgICAgICAgICAgICAgICAgICAgICAgICAgIEdzLiAyMDAuMDAwChthAC4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLgobYQAbRQFUT1RBTCBSRVRJUk9TICAgICAgICAgICAgICAgICAgICAgICAgR3MuIDIwMC4wMDAKG0UAG2EAPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ChthARtFARshAEFSUVVFTyBERSBDQUpBChtFABthAC4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLgobYQAbRQEbIQBHUy4KG0UAG2EAICBNT05UTyBBUEVSVFVSQSAgICAgICAgICAgICAgICAgICAgIEdzLiA1MDAuMDAwChthACAgTU9OVE8gQ0lFUlJFICAgICAgICAgICAgICAgICAgICAgICBHcy4gNjUwLjAwMAobYQAgIEVTUEVSQURPICAgICAgICAgICAgICAgICAgICAgICAgICAgR3MuIDQ1MS4wMDAKG2EAG0UBICBESUZFUkVOQ0lBICAgICAgICAgICAgICAgICAgICAgICAgIEdzLiAxOTkuMDAwChtFABthAC4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLgobYQAbRQEbIQAkChtFABthACAgTU9OVE8gQVBFUlRVUkEgICAgICAgICAgICAgICAgICAgICAgICAgJCA0MCwwMAobYQAgIE1PTlRPIENJRVJSRSAgICAgICAgICAgICAgICAgICAgICAgICAgICQgNjAsMDAKG2EAICBFU1BFUkFETyAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAkIDUwLDAwChthABtFASAgRElGRVJFTkNJQSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgJCAxMCwwMAobRQAKChthARshAF9fX19fX19fX19fX19fX19fX19fX19fX19fX19fXwobYQEbIQBGSVJNQSBDQUpFUk8KCgoKCgoKHVYAG0A=",
+      "escposSha256": "1373dfe724aa52dbc593cf8171090b60494c20729b0aa0aba77b5e65864481a7"
+    },
+    "06-cierre-caja@32": {
+      "doc": "06-cierre-caja",
+      "ancho": 32,
+      "impresora": "TERMICA 58MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 1,
+            "sectorId": null,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 32,
+          "cutAtEnd": null,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "CIERRE DE CAJA",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "kv",
+              "key": "CAJA N°",
+              "value": "1",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "DISPOSITIVO",
+              "value": "CAJA PRINCIPAL",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "CAJERO",
+              "value": "MARIA",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "APERTURA",
+              "value": "15/11/2026, 08:00 a. m.",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "CIERRE",
+              "value": "15/11/2026, 03:00 p. m.",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "TIEMPO ABIERTO",
+              "value": "7h 0m",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "N° VENTAS",
+              "value": "3",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "text",
+              "text": "VENTAS POR FORMA DE PAGO",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "EFECTIVO",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "  Gs.",
+              "value": "175.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "  $",
+              "value": "10,00",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "TARJETA DEBITO",
+              "value": "Gs. 36.000",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "."
+            },
+            {
+              "type": "text",
+              "text": "TOTAL VENTAS",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "  Gs.",
+              "value": "202.000",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "  $",
+              "value": "10,00",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "text",
+              "text": "DESCUENTOS / AUMENTOS",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL DESCUENTOS",
+              "value": "Gs. 5.000",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "text",
+              "text": "GASTOS",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "HIELO PARA LA BARR",
+              "value": "Gs. 15.000",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "."
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL GASTOS",
+              "value": "Gs. 15.000",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "text",
+              "text": "RETIROS",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "RETIRO N° 1 - MARIA"
+            },
+            {
+              "type": "kv",
+              "key": "  GUARANI",
+              "value": "Gs. 200.000",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "."
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL RETIROS",
+              "value": "Gs. 200.000",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "ARQUEO DE CAJA",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "."
+            },
+            {
+              "type": "text",
+              "text": "GS.",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "  MONTO APERTURA",
+              "value": "Gs. 500.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "  MONTO CIERRE",
+              "value": "Gs. 650.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "  ESPERADO",
+              "value": "Gs. 451.000",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "  DIFERENCIA",
+              "value": "Gs. 199.000",
+              "bold": true
+            },
+            {
+              "type": "separator",
+              "char": "."
+            },
+            {
+              "type": "text",
+              "text": "$",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "  MONTO APERTURA",
+              "value": "$ 40,00",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "  MONTO CIERRE",
+              "value": "$ 60,00",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "  ESPERADO",
+              "value": "$ 50,00",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "  DIFERENCIA",
+              "value": "$ 10,00",
+              "bold": true
+            },
+            {
+              "type": "blank",
+              "count": 2
+            },
+            {
+              "type": "text",
+              "text": "____________________________",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "FIRMA CAJERO",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n        FRC GOURMET S.A.\n        RUC: 80012345-6\n Av. Mcal. López 1234, Asunción\n        Tel: 021 555 123\n================================\n         CIERRE DE CAJA\n    15/11/2026, 03:30 p. m.\n================================\nCAJA N°                        1\nDISPOSITIVO       CAJA PRINCIPAL\nCAJERO                     MARIA\nAPERTURA 15/11/2026, 08:00 a. m.\nCIERRE   15/11/2026, 03:00 p. m.\nTIEMPO ABIERTO             7h 0m\nN° VENTAS                      3\n--------------------------------\n    VENTAS POR FORMA DE PAGO\nEFECTIVO\n  Gs.                    175.000\n  $                        10,00\nTARJETA DEBITO        Gs. 36.000\n................................\nTOTAL VENTAS\n  Gs.                    202.000\n  $                        10,00\n--------------------------------\n     DESCUENTOS / AUMENTOS\nTOTAL DESCUENTOS       Gs. 5.000\n--------------------------------\n             GASTOS\nHIELO PARA LA BARR    Gs. 15.000\n................................\nTOTAL GASTOS          Gs. 15.000\n--------------------------------\n            RETIROS\nRETIRO N° 1 - MARIA\n  GUARANI            Gs. 200.000\n................................\nTOTAL RETIROS        Gs. 200.000\n================================\n         ARQUEO DE CAJA\n................................\nGS.\n  MONTO APERTURA     Gs. 500.000\n  MONTO CIERRE       Gs. 650.000\n  ESPERADO           Gs. 451.000\n  DIFERENCIA         Gs. 199.000\n................................\n$\n  MONTO APERTURA         $ 40,00\n  MONTO CIERRE           $ 60,00\n  ESPERADO               $ 50,00\n  DIFERENCIA             $ 10,00\n\n\n  ____________________________\n          FIRMA CAJERO\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQEbRQEbIRBDSUVSUkUgREUgQ0FKQQobRQAbIQAbYQEbIQAxNS8xMS8yMDI2LCAwMzozMCBwLiBtLgobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQBDQUpBIE74ICAgICAgICAgICAgICAgICAgICAgICAgMQobYQBESVNQT1NJVElWTyAgICAgICBDQUpBIFBSSU5DSVBBTAobYQBDQUpFUk8gICAgICAgICAgICAgICAgICAgICBNQVJJQQobYQBBUEVSVFVSQSAxNS8xMS8yMDI2LCAwODowMCBhLiBtLgobYQBDSUVSUkUgICAxNS8xMS8yMDI2LCAwMzowMCBwLiBtLgobYQBUSUVNUE8gQUJJRVJUTyAgICAgICAgICAgICA3aCAwbQobYQBO+CBWRU5UQVMgICAgICAgICAgICAgICAgICAgICAgMwobYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQobYQEbRQEbIQBWRU5UQVMgUE9SIEZPUk1BIERFIFBBR08KG0UAG2EAGyEARUZFQ1RJVk8KG2EAICBHcy4gICAgICAgICAgICAgICAgICAgIDE3NS4wMDAKG2EAICAkICAgICAgICAgICAgICAgICAgICAgICAgMTAsMDAKG2EAVEFSSkVUQSBERUJJVE8gICAgICAgIEdzLiAzNi4wMDAKG2EALi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4KG2EAG0UBGyEAVE9UQUwgVkVOVEFTChtFABthABtFASAgR3MuICAgICAgICAgICAgICAgICAgICAyMDIuMDAwChtFABthABtFASAgJCAgICAgICAgICAgICAgICAgICAgICAgIDEwLDAwChtFABthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthARtFARshAERFU0NVRU5UT1MgLyBBVU1FTlRPUwobRQAbYQBUT1RBTCBERVNDVUVOVE9TICAgICAgIEdzLiA1LjAwMAobYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQobYQEbRQEbIQBHQVNUT1MKG0UAG2EASElFTE8gUEFSQSBMQSBCQVJSICAgIEdzLiAxNS4wMDAKG2EALi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4KG2EAG0UBVE9UQUwgR0FTVE9TICAgICAgICAgIEdzLiAxNS4wMDAKG0UAG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EBG0UBGyEAUkVUSVJPUwobRQAbYQAbIQBSRVRJUk8gTvggMSAtIE1BUklBChthACAgR1VBUkFOSSAgICAgICAgICAgIEdzLiAyMDAuMDAwChthAC4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uChthABtFAVRPVEFMIFJFVElST1MgICAgICAgIEdzLiAyMDAuMDAwChtFABthAD09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09ChthARtFARshAEFSUVVFTyBERSBDQUpBChtFABthAC4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uChthABtFARshAEdTLgobRQAbYQAgIE1PTlRPIEFQRVJUVVJBICAgICBHcy4gNTAwLjAwMAobYQAgIE1PTlRPIENJRVJSRSAgICAgICBHcy4gNjUwLjAwMAobYQAgIEVTUEVSQURPICAgICAgICAgICBHcy4gNDUxLjAwMAobYQAbRQEgIERJRkVSRU5DSUEgICAgICAgICBHcy4gMTk5LjAwMAobRQAbYQAuLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLi4uLgobYQAbRQEbIQAkChtFABthACAgTU9OVE8gQVBFUlRVUkEgICAgICAgICAkIDQwLDAwChthACAgTU9OVE8gQ0lFUlJFICAgICAgICAgICAkIDYwLDAwChthACAgRVNQRVJBRE8gICAgICAgICAgICAgICAkIDUwLDAwChthABtFASAgRElGRVJFTkNJQSAgICAgICAgICAgICAkIDEwLDAwChtFAAoKG2EBGyEAX19fX19fX19fX19fX19fX19fX19fX19fX19fXwobYQEbIQBGSVJNQSBDQUpFUk8KCgoKCgoKHVYAG0A=",
+      "escposSha256": "575f5b9284fbf449450bad6579502b8978391058c92c5a70f56f84f02da4963f"
+    },
+    "07-conteo-caja@48": {
+      "doc": "07-conteo-caja",
+      "ancho": 48,
+      "impresora": "TERMICA 80MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 2,
+            "sectorId": null,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 48,
+          "cutAtEnd": null,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "ACTA DE CONTEO DE CAJA",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "CAJA",
+              "value": "CAJA PRINCIPAL",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "CONTEO N°",
+              "value": "2",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL CONTADO",
+              "value": "Gs. 1.250.000",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "DIFERENCIA",
+              "value": "Gs. -15.000",
+              "bold": false
+            },
+            {
+              "type": "blank",
+              "count": 2
+            },
+            {
+              "type": "text",
+              "text": "______________________________",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "FIRMA RESPONSABLE",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n                FRC GOURMET S.A.\n                RUC: 80012345-6\n         Av. Mcal. López 1234, Asunción\n                Tel: 021 555 123\n================================================\n             ACTA DE CONTEO DE CAJA\n            15/11/2026, 03:30 p. m.\n------------------------------------------------\nCAJA                              CAJA PRINCIPAL\nCONTEO N°                                      2\nTOTAL CONTADO                      Gs. 1.250.000\nDIFERENCIA                           Gs. -15.000\n\n\n         ______________________________\n               FIRMA RESPONSABLE\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KG2EBG0UBGyEAQUNUQSBERSBDT05URU8gREUgQ0FKQQobRQAbYQEbIQAxNS8xMS8yMDI2LCAwMzozMCBwLiBtLgobYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAQ0FKQSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIENBSkEgUFJJTkNJUEFMChthAENPTlRFTyBO+CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMgobYQAbRQFUT1RBTCBDT05UQURPICAgICAgICAgICAgICAgICAgICAgIEdzLiAxLjI1MC4wMDAKG0UAG2EARElGRVJFTkNJQSAgICAgICAgICAgICAgICAgICAgICAgICAgIEdzLiAtMTUuMDAwCgoKG2EBGyEAX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fChthARshAEZJUk1BIFJFU1BPTlNBQkxFCgoKCgoKCh1WABtA",
+      "escposSha256": "7cc613deeff0f624a5586419e54f4881bd5ef63400083a96c6b0cd3b75a57d83"
+    },
+    "07-conteo-caja@32": {
+      "doc": "07-conteo-caja",
+      "ancho": 32,
+      "impresora": "TERMICA 58MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 2,
+            "sectorId": null,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 32,
+          "cutAtEnd": null,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "ACTA DE CONTEO DE CAJA",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "CAJA",
+              "value": "CAJA PRINCIPAL",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "CONTEO N°",
+              "value": "2",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "TOTAL CONTADO",
+              "value": "Gs. 1.250.000",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "DIFERENCIA",
+              "value": "Gs. -15.000",
+              "bold": false
+            },
+            {
+              "type": "blank",
+              "count": 2
+            },
+            {
+              "type": "text",
+              "text": "____________________________",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "FIRMA RESPONSABLE",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n        FRC GOURMET S.A.\n        RUC: 80012345-6\n Av. Mcal. López 1234, Asunción\n        Tel: 021 555 123\n================================\n     ACTA DE CONTEO DE CAJA\n    15/11/2026, 03:30 p. m.\n--------------------------------\nCAJA              CAJA PRINCIPAL\nCONTEO N°                      2\nTOTAL CONTADO      Gs. 1.250.000\nDIFERENCIA           Gs. -15.000\n\n\n  ____________________________\n       FIRMA RESPONSABLE\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQEbRQEbIQBBQ1RBIERFIENPTlRFTyBERSBDQUpBChtFABthARshADE1LzExLzIwMjYsIDAzOjMwIHAuIG0uChthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthAENBSkEgICAgICAgICAgICAgIENBSkEgUFJJTkNJUEFMChthAENPTlRFTyBO+CAgICAgICAgICAgICAgICAgICAgICAyChthABtFAVRPVEFMIENPTlRBRE8gICAgICBHcy4gMS4yNTAuMDAwChtFABthAERJRkVSRU5DSUEgICAgICAgICAgIEdzLiAtMTUuMDAwCgoKG2EBGyEAX19fX19fX19fX19fX19fX19fX19fX19fX19fXwobYQEbIQBGSVJNQSBSRVNQT05TQUJMRQoKCgoKCgodVgAbQA==",
+      "escposSha256": "39832b6445d07cc55e87c1953806189ebe16a6e34377c7196aa83402c9cf6079"
+    },
+    "08-retiro-caja@48": {
+      "doc": "08-retiro-caja",
+      "ancho": 48,
+      "impresora": "TERMICA 80MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 0,
+            "sectorId": null,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 48,
+          "cutAtEnd": null,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "RETIRO DE CAJA",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "RETIRO N°",
+              "value": "1",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "RESPONSABLE",
+              "value": "MARIA GOMEZ",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "MONTO",
+              "value": "Gs. 200.000",
+              "bold": true
+            },
+            {
+              "type": "blank",
+              "count": 2
+            },
+            {
+              "type": "text",
+              "text": "______________________________",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "FIRMA RESPONSABLE",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n                FRC GOURMET S.A.\n                RUC: 80012345-6\n         Av. Mcal. López 1234, Asunción\n                Tel: 021 555 123\n================================================\n                 RETIRO DE CAJA\n            15/11/2026, 03:30 p. m.\n------------------------------------------------\nRETIRO N°                                      1\nRESPONSABLE                          MARIA GOMEZ\nMONTO                                Gs. 200.000\n\n\n         ______________________________\n               FIRMA RESPONSABLE\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KG2EBG0UBGyEQUkVUSVJPIERFIENBSkEKG0UAGyEAG2EBGyEAMTUvMTEvMjAyNiwgMDM6MzAgcC4gbS4KG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthAFJFVElSTyBO+CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMQobYQBSRVNQT05TQUJMRSAgICAgICAgICAgICAgICAgICAgICAgICAgTUFSSUEgR09NRVoKG2EAG0UBTU9OVE8gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIEdzLiAyMDAuMDAwChtFAAoKG2EBGyEAX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fChthARshAEZJUk1BIFJFU1BPTlNBQkxFCgoKCgoKCh1WABtA",
+      "escposSha256": "c39a34f2e713e3590a02030fa6c8570852e45801104522af6371926c01333670"
+    },
+    "08-retiro-caja@32": {
+      "doc": "08-retiro-caja",
+      "ancho": 32,
+      "impresora": "TERMICA 58MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 0,
+            "sectorId": null,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 32,
+          "cutAtEnd": null,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "RETIRO DE CAJA",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "RETIRO N°",
+              "value": "1",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "RESPONSABLE",
+              "value": "MARIA GOMEZ",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "MONTO",
+              "value": "Gs. 200.000",
+              "bold": true
+            },
+            {
+              "type": "blank",
+              "count": 2
+            },
+            {
+              "type": "text",
+              "text": "____________________________",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "FIRMA RESPONSABLE",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n        FRC GOURMET S.A.\n        RUC: 80012345-6\n Av. Mcal. López 1234, Asunción\n        Tel: 021 555 123\n================================\n         RETIRO DE CAJA\n    15/11/2026, 03:30 p. m.\n--------------------------------\nRETIRO N°                      1\nRESPONSABLE          MARIA GOMEZ\nMONTO                Gs. 200.000\n\n\n  ____________________________\n       FIRMA RESPONSABLE\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQEbRQEbIRBSRVRJUk8gREUgQ0FKQQobRQAbIQAbYQEbIQAxNS8xMS8yMDI2LCAwMzozMCBwLiBtLgobYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQobYQBSRVRJUk8gTvggICAgICAgICAgICAgICAgICAgICAgMQobYQBSRVNQT05TQUJMRSAgICAgICAgICBNQVJJQSBHT01FWgobYQAbRQFNT05UTyAgICAgICAgICAgICAgICBHcy4gMjAwLjAwMAobRQAKChthARshAF9fX19fX19fX19fX19fX19fX19fX19fX19fX18KG2EBGyEARklSTUEgUkVTUE9OU0FCTEUKCgoKCgoKHVYAG0A=",
+      "escposSha256": "914287928aea4e100c3e8f6cad6676ccde10d52b204fbec8af60601775a48eb4"
+    },
+    "09-vale@48": {
+      "doc": "09-vale",
+      "ancho": 48,
+      "impresora": "TERMICA 80MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 0,
+            "sectorId": null,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 48,
+          "cutAtEnd": null,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "VALE / ADELANTO",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "VALE N°",
+              "value": "31",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "FUNCIONARIO",
+              "value": "PEDRO RAMIREZ",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "MONTO",
+              "value": "Gs. 150.000",
+              "bold": true
+            },
+            {
+              "type": "blank",
+              "count": 2
+            },
+            {
+              "type": "text",
+              "text": "______________________________",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "FIRMA FUNCIONARIO",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n                FRC GOURMET S.A.\n                RUC: 80012345-6\n         Av. Mcal. López 1234, Asunción\n                Tel: 021 555 123\n================================================\n                VALE / ADELANTO\n            15/11/2026, 03:30 p. m.\n------------------------------------------------\nVALE N°                                       31\nFUNCIONARIO                        PEDRO RAMIREZ\nMONTO                                Gs. 150.000\n\n\n         ______________________________\n               FIRMA FUNCIONARIO\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KG2EBG0UBGyEQVkFMRSAvIEFERUxBTlRPChtFABshABthARshADE1LzExLzIwMjYsIDAzOjMwIHAuIG0uChthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQobYQBWQUxFIE74ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMzEKG2EARlVOQ0lPTkFSSU8gICAgICAgICAgICAgICAgICAgICAgICBQRURSTyBSQU1JUkVaChthABtFAU1PTlRPICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBHcy4gMTUwLjAwMAobRQAKChthARshAF9fX19fX19fX19fX19fX19fX19fX19fX19fX19fXwobYQEbIQBGSVJNQSBGVU5DSU9OQVJJTwoKCgoKCgodVgAbQA==",
+      "escposSha256": "3dfb17e422963878209c1777c1be1c1ead10addee575262c4fdabf149afd9530"
+    },
+    "09-vale@32": {
+      "doc": "09-vale",
+      "ancho": 32,
+      "impresora": "TERMICA 58MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 0,
+            "sectorId": null,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 32,
+          "cutAtEnd": null,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "VALE / ADELANTO",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "VALE N°",
+              "value": "31",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "FUNCIONARIO",
+              "value": "PEDRO RAMIREZ",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "MONTO",
+              "value": "Gs. 150.000",
+              "bold": true
+            },
+            {
+              "type": "blank",
+              "count": 2
+            },
+            {
+              "type": "text",
+              "text": "____________________________",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "FIRMA FUNCIONARIO",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n        FRC GOURMET S.A.\n        RUC: 80012345-6\n Av. Mcal. López 1234, Asunción\n        Tel: 021 555 123\n================================\n        VALE / ADELANTO\n    15/11/2026, 03:30 p. m.\n--------------------------------\nVALE N°                       31\nFUNCIONARIO        PEDRO RAMIREZ\nMONTO                Gs. 150.000\n\n\n  ____________________________\n       FIRMA FUNCIONARIO\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQEbRQEbIRBWQUxFIC8gQURFTEFOVE8KG0UAGyEAG2EBGyEAMTUvMTEvMjAyNiwgMDM6MzAgcC4gbS4KG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAVkFMRSBO+CAgICAgICAgICAgICAgICAgICAgICAgMzEKG2EARlVOQ0lPTkFSSU8gICAgICAgIFBFRFJPIFJBTUlSRVoKG2EAG0UBTU9OVE8gICAgICAgICAgICAgICAgR3MuIDE1MC4wMDAKG0UACgobYQEbIQBfX19fX19fX19fX19fX19fX19fX19fX19fX19fChthARshAEZJUk1BIEZVTkNJT05BUklPCgoKCgoKCh1WABtA",
+      "escposSha256": "1597f2a5739aa47f9d02e3d98352bb05635ffd60a989d650cd54c450052cfcc3"
+    },
+    "10-pagare-cpc@48": {
+      "doc": "10-pagare-cpc",
+      "ancho": 48,
+      "impresora": "TERMICA 80MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 1,
+            "sectorId": null,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 48,
+          "cutAtEnd": true,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "PAGARE",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "CPC N? 1",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "CLIENTE",
+              "value": "JUAN CARLOS PÉREZ",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "DOCUMENTO",
+              "value": "4567890-1",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "MONTO TOTAL",
+              "value": "Gs. 300.000",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "CUOTAS",
+              "value": "3",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "FECHA INICIO",
+              "value": "14/11/2026",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "text",
+              "text": "DETALLE DE CUOTAS:",
+              "bold": true
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "1",
+                  "width": 4,
+                  "align": "L"
+                },
+                {
+                  "text": "14/12/2026",
+                  "width": 12,
+                  "align": "L"
+                },
+                {
+                  "text": "Gs. 100.000",
+                  "width": 32,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "2",
+                  "width": 4,
+                  "align": "L"
+                },
+                {
+                  "text": "14/01/2027",
+                  "width": 12,
+                  "align": "L"
+                },
+                {
+                  "text": "Gs. 100.000",
+                  "width": 32,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "3",
+                  "width": 4,
+                  "align": "L"
+                },
+                {
+                  "text": "14/02/2027",
+                  "width": 12,
+                  "align": "L"
+                },
+                {
+                  "text": "Gs. 100.000",
+                  "width": 32,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "text",
+              "text": "Por el presente PAGARE me obligo a pagar al beneficiario las cuotas detalladas en las fechas indicadas, sin protesto. La falta de pago de cualquier cuota faculta al cobro inmediato del saldo total.",
+              "align": "L"
+            },
+            {
+              "type": "blank",
+              "count": 3
+            },
+            {
+              "type": "text",
+              "text": "________________________________",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "JUAN CARLOS PÉREZ",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "FIRMA DEL CLIENTE",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n                FRC GOURMET S.A.\n                RUC: 80012345-6\n         Av. Mcal. López 1234, Asunción\n                Tel: 021 555 123\n================================================\n                     PAGARE\n                    CPC N? 1\n            15/11/2026, 03:30 p. m.\n------------------------------------------------\nCLIENTE                        JUAN CARLOS PÉREZ\nDOCUMENTO                              4567890-1\nMONTO TOTAL                          Gs. 300.000\nCUOTAS                                         3\nFECHA INICIO                          14/11/2026\n------------------------------------------------\nDETALLE DE CUOTAS:\n1   14/12/2026                       Gs. 100.000\n2   14/01/2027                       Gs. 100.000\n3   14/02/2027                       Gs. 100.000\n------------------------------------------------\nPor el presente PAGARE me obligo a pagar al beneficiario las cuotas detalladas en las fechas indicadas, sin protesto. La falta de pago de cualquier cuota faculta al cobro inmediato del saldo total.\n\n\n\n        ________________________________\n               JUAN CARLOS PÉREZ\n               FIRMA DEL CLIENTE\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KG2EBG0UBGyEQUEFHQVJFChtFABshABthARshAENQQyBOPyAxChthARshADE1LzExLzIwMjYsIDAzOjMwIHAuIG0uChthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQobYQBDTElFTlRFICAgICAgICAgICAgICAgICAgICAgICAgSlVBTiBDQVJMT1MgUJBSRVoKG2EARE9DVU1FTlRPICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgNDU2Nzg5MC0xChthABtFAU1PTlRPIFRPVEFMICAgICAgICAgICAgICAgICAgICAgICAgICBHcy4gMzAwLjAwMAobRQAbYQBDVU9UQVMgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIDMKG2EARkVDSEEgSU5JQ0lPICAgICAgICAgICAgICAgICAgICAgICAgICAxNC8xMS8yMDI2ChthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQobYQAbRQEbIQBERVRBTExFIERFIENVT1RBUzoKG0UAG2EAMSAgIDE0LzEyLzIwMjYgICAgICAgICAgICAgICAgICAgICAgIEdzLiAxMDAuMDAwChthADIgICAxNC8wMS8yMDI3ICAgICAgICAgICAgICAgICAgICAgICBHcy4gMTAwLjAwMAobYQAzICAgMTQvMDIvMjAyNyAgICAgICAgICAgICAgICAgICAgICAgR3MuIDEwMC4wMDAKG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthABshAFBvciBlbCBwcmVzZW50ZSBQQUdBUkUgbWUgb2JsaWdvIGEgcGFnYXIgYWwgYmVuZQpmaWNpYXJpbyBsYXMgY3VvdGFzIGRldGFsbGFkYXMgZW4gbGFzIGZlY2hhcyBpbmQKaWNhZGFzLCBzaW4gcHJvdGVzdG8uIExhIGZhbHRhIGRlIHBhZ28gZGUgY3VhbHF1CmllciBjdW90YSBmYWN1bHRhIGFsIGNvYnJvIGlubWVkaWF0byBkZWwgc2FsZG8gdApvdGFsLgoKCgobYQEbIQBfX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fXwobYQEbRQEbIQBKVUFOIENBUkxPUyBQkFJFWgobRQAbYQEbIQBGSVJNQSBERUwgQ0xJRU5URQoKCgoKCgodVgAbQA==",
+      "escposSha256": "787d091d616ce5ecef677d9463b310441190dda82c1e582c611dc2ee69c4c29b"
+    },
+    "10-pagare-cpc@32": {
+      "doc": "10-pagare-cpc",
+      "ancho": 32,
+      "impresora": "TERMICA 58MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 1,
+            "sectorId": null,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 32,
+          "cutAtEnd": true,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "PAGARE",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "CPC N? 1",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "CLIENTE",
+              "value": "JUAN CARLOS PÉREZ",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "DOCUMENTO",
+              "value": "4567890-1",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "MONTO TOTAL",
+              "value": "Gs. 300.000",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "CUOTAS",
+              "value": "3",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "FECHA INICIO",
+              "value": "14/11/2026",
+              "bold": false
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "text",
+              "text": "DETALLE DE CUOTAS:",
+              "bold": true
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "1",
+                  "width": 4,
+                  "align": "L"
+                },
+                {
+                  "text": "14/12/2026",
+                  "width": 12,
+                  "align": "L"
+                },
+                {
+                  "text": "Gs. 100.000",
+                  "width": 16,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "2",
+                  "width": 4,
+                  "align": "L"
+                },
+                {
+                  "text": "14/01/2027",
+                  "width": 12,
+                  "align": "L"
+                },
+                {
+                  "text": "Gs. 100.000",
+                  "width": 16,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "columns",
+              "cols": [
+                {
+                  "text": "3",
+                  "width": 4,
+                  "align": "L"
+                },
+                {
+                  "text": "14/02/2027",
+                  "width": 12,
+                  "align": "L"
+                },
+                {
+                  "text": "Gs. 100.000",
+                  "width": 16,
+                  "align": "R"
+                }
+              ]
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "text",
+              "text": "Por el presente PAGARE me obligo a pagar al beneficiario las cuotas detalladas en las fechas indicadas, sin protesto. La falta de pago de cualquier cuota faculta al cobro inmediato del saldo total.",
+              "align": "L"
+            },
+            {
+              "type": "blank",
+              "count": 3
+            },
+            {
+              "type": "text",
+              "text": "______________________________",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "JUAN CARLOS PÉREZ",
+              "align": "C",
+              "bold": true
+            },
+            {
+              "type": "text",
+              "text": "FIRMA DEL CLIENTE",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n        FRC GOURMET S.A.\n        RUC: 80012345-6\n Av. Mcal. López 1234, Asunción\n        Tel: 021 555 123\n================================\n             PAGARE\n            CPC N? 1\n    15/11/2026, 03:30 p. m.\n--------------------------------\nCLIENTE        JUAN CARLOS PÉREZ\nDOCUMENTO              4567890-1\nMONTO TOTAL          Gs. 300.000\nCUOTAS                         3\nFECHA INICIO          14/11/2026\n--------------------------------\nDETALLE DE CUOTAS:\n1   14/12/2026       Gs. 100.000\n2   14/01/2027       Gs. 100.000\n3   14/02/2027       Gs. 100.000\n--------------------------------\nPor el presente PAGARE me obligo a pagar al beneficiario las cuotas detalladas en las fechas indicadas, sin protesto. La falta de pago de cualquier cuota faculta al cobro inmediato del saldo total.\n\n\n\n ______________________________\n       JUAN CARLOS PÉREZ\n       FIRMA DEL CLIENTE\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQEbRQEbIRBQQUdBUkUKG0UAGyEAG2EBGyEAQ1BDIE4/IDEKG2EBGyEAMTUvMTEvMjAyNiwgMDM6MzAgcC4gbS4KG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAQ0xJRU5URSAgICAgICAgSlVBTiBDQVJMT1MgUJBSRVoKG2EARE9DVU1FTlRPICAgICAgICAgICAgICA0NTY3ODkwLTEKG2EAG0UBTU9OVE8gVE9UQUwgICAgICAgICAgR3MuIDMwMC4wMDAKG0UAG2EAQ1VPVEFTICAgICAgICAgICAgICAgICAgICAgICAgIDMKG2EARkVDSEEgSU5JQ0lPICAgICAgICAgIDE0LzExLzIwMjYKG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAG0UBGyEAREVUQUxMRSBERSBDVU9UQVM6ChtFABthADEgICAxNC8xMi8yMDI2ICAgICAgIEdzLiAxMDAuMDAwChthADIgICAxNC8wMS8yMDI3ICAgICAgIEdzLiAxMDAuMDAwChthADMgICAxNC8wMi8yMDI3ICAgICAgIEdzLiAxMDAuMDAwChthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthABshAFBvciBlbCBwcmVzZW50ZSBQQUdBUkUgbWUgb2JsaWdvCiBhIHBhZ2FyIGFsIGJlbmVmaWNpYXJpbyBsYXMgY3VvCnRhcyBkZXRhbGxhZGFzIGVuIGxhcyBmZWNoYXMgaW5kCmljYWRhcywgc2luIHByb3Rlc3RvLiBMYSBmYWx0YSBkCmUgcGFnbyBkZSBjdWFscXVpZXIgY3VvdGEgZmFjdWx0CmEgYWwgY29icm8gaW5tZWRpYXRvIGRlbCBzYWxkbyB0Cm90YWwuCgoKChthARshAF9fX19fX19fX19fX19fX19fX19fX19fX19fX19fXwobYQEbRQEbIQBKVUFOIENBUkxPUyBQkFJFWgobRQAbYQEbIQBGSVJNQSBERUwgQ0xJRU5URQoKCgoKCgodVgAbQA==",
+      "escposSha256": "c5cd2f2646dd7e8fae46c97969e7128a96dd9c48e50ee59bdf77bda9adde84a8"
+    },
+    "11-recibo-cobro-cuota@48": {
+      "doc": "11-recibo-cobro-cuota",
+      "ancho": 48,
+      "impresora": "TERMICA 80MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 1,
+            "sectorId": null,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 48,
+          "cutAtEnd": null,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "RECIBO DE COBRO",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "CLIENTE",
+              "value": "JUAN CARLOS PÉREZ",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "CUOTA N°",
+              "value": "1",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "VENCIMIENTO",
+              "value": "14/12/2026",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "MONTO COBRADO",
+              "value": "Gs. 100.000",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "FORMA PAGO",
+              "value": "EFECTIVO",
+              "bold": false
+            },
+            {
+              "type": "blank",
+              "count": 2
+            },
+            {
+              "type": "text",
+              "text": "______________________________",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "FIRMA CLIENTE",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n                FRC GOURMET S.A.\n                RUC: 80012345-6\n         Av. Mcal. López 1234, Asunción\n                Tel: 021 555 123\n================================================\n                RECIBO DE COBRO\n            15/11/2026, 03:30 p. m.\n------------------------------------------------\nCLIENTE                        JUAN CARLOS PÉREZ\nCUOTA N°                                       1\nVENCIMIENTO                           14/12/2026\nMONTO COBRADO                        Gs. 100.000\nFORMA PAGO                              EFECTIVO\n\n\n         ______________________________\n                 FIRMA CLIENTE\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KG2EBG0UBGyEQUkVDSUJPIERFIENPQlJPChtFABshABthARshADE1LzExLzIwMjYsIDAzOjMwIHAuIG0uChthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQobYQBDTElFTlRFICAgICAgICAgICAgICAgICAgICAgICAgSlVBTiBDQVJMT1MgUJBSRVoKG2EAQ1VPVEEgTvggICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAxChthAFZFTkNJTUlFTlRPICAgICAgICAgICAgICAgICAgICAgICAgICAgMTQvMTIvMjAyNgobYQAbRQFNT05UTyBDT0JSQURPICAgICAgICAgICAgICAgICAgICAgICAgR3MuIDEwMC4wMDAKG0UAG2EARk9STUEgUEFHTyAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIEVGRUNUSVZPCgoKG2EBGyEAX19fX19fX19fX19fX19fX19fX19fX19fX19fX19fChthARshAEZJUk1BIENMSUVOVEUKCgoKCgoKHVYAG0A=",
+      "escposSha256": "45efa790d0283933765e2d01c94ad8a8000a3e3a58047103986684f841cd1baf"
+    },
+    "11-recibo-cobro-cuota@32": {
+      "doc": "11-recibo-cobro-cuota",
+      "ancho": 32,
+      "impresora": "TERMICA 58MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 1,
+            "sectorId": null,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 32,
+          "cutAtEnd": null,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "RECIBO DE COBRO",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "CLIENTE",
+              "value": "JUAN CARLOS PÉREZ",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "CUOTA N°",
+              "value": "1",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "VENCIMIENTO",
+              "value": "14/12/2026",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "MONTO COBRADO",
+              "value": "Gs. 100.000",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "FORMA PAGO",
+              "value": "EFECTIVO",
+              "bold": false
+            },
+            {
+              "type": "blank",
+              "count": 2
+            },
+            {
+              "type": "text",
+              "text": "____________________________",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "FIRMA CLIENTE",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n        FRC GOURMET S.A.\n        RUC: 80012345-6\n Av. Mcal. López 1234, Asunción\n        Tel: 021 555 123\n================================\n        RECIBO DE COBRO\n    15/11/2026, 03:30 p. m.\n--------------------------------\nCLIENTE        JUAN CARLOS PÉREZ\nCUOTA N°                       1\nVENCIMIENTO           14/12/2026\nMONTO COBRADO        Gs. 100.000\nFORMA PAGO              EFECTIVO\n\n\n  ____________________________\n         FIRMA CLIENTE\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQEbRQEbIRBSRUNJQk8gREUgQ09CUk8KG0UAGyEAG2EBGyEAMTUvMTEvMjAyNiwgMDM6MzAgcC4gbS4KG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAQ0xJRU5URSAgICAgICAgSlVBTiBDQVJMT1MgUJBSRVoKG2EAQ1VPVEEgTvggICAgICAgICAgICAgICAgICAgICAgIDEKG2EAVkVOQ0lNSUVOVE8gICAgICAgICAgIDE0LzEyLzIwMjYKG2EAG0UBTU9OVE8gQ09CUkFETyAgICAgICAgR3MuIDEwMC4wMDAKG0UAG2EARk9STUEgUEFHTyAgICAgICAgICAgICAgRUZFQ1RJVk8KCgobYQEbIQBfX19fX19fX19fX19fX19fX19fX19fX19fX19fChthARshAEZJUk1BIENMSUVOVEUKCgoKCgoKHVYAG0A=",
+      "escposSha256": "afa7c1fb1e1196232cc1a361e60abac0d7174694ef86aa580610495cb633424e"
+    },
+    "12-recibo-pago-cuota@48": {
+      "doc": "12-recibo-pago-cuota",
+      "ancho": 48,
+      "impresora": "TERMICA 80MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 0,
+            "sectorId": null,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 48,
+          "cutAtEnd": null,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "RECIBO DE PAGO",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "CUOTA N°",
+              "value": "77",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "PROVEEDOR",
+              "value": "-",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "MONTO",
+              "value": "Gs. 450.000",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "FORMA PAGO",
+              "value": "TRANSFERENCIA",
+              "bold": false
+            },
+            {
+              "type": "blank",
+              "count": 2
+            },
+            {
+              "type": "text",
+              "text": "______________________________",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "FIRMA PROVEEDOR",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n                FRC GOURMET S.A.\n                RUC: 80012345-6\n         Av. Mcal. López 1234, Asunción\n                Tel: 021 555 123\n================================================\n                 RECIBO DE PAGO\n            15/11/2026, 03:30 p. m.\n------------------------------------------------\nCUOTA N°                                      77\nPROVEEDOR                                      -\nMONTO                                Gs. 450.000\nFORMA PAGO                         TRANSFERENCIA\n\n\n         ______________________________\n                FIRMA PROVEEDOR\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KG2EBG0UBGyEQUkVDSUJPIERFIFBBR08KG0UAGyEAG2EBGyEAMTUvMTEvMjAyNiwgMDM6MzAgcC4gbS4KG2EALS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthAENVT1RBIE74ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA3NwobYQBQUk9WRUVET1IgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC0KG2EAG0UBTU9OVE8gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIEdzLiA0NTAuMDAwChtFABthAEZPUk1BIFBBR08gICAgICAgICAgICAgICAgICAgICAgICAgVFJBTlNGRVJFTkNJQQoKChthARshAF9fX19fX19fX19fX19fX19fX19fX19fX19fX19fXwobYQEbIQBGSVJNQSBQUk9WRUVET1IKCgoKCgoKHVYAG0A=",
+      "escposSha256": "9647725abb685cec5fd95997a646001ffb1ba33c78b1559e645b02dedb939a79"
+    },
+    "12-recibo-pago-cuota@32": {
+      "doc": "12-recibo-pago-cuota",
+      "ancho": 32,
+      "impresora": "TERMICA 58MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 0,
+            "sectorId": null,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 32,
+          "cutAtEnd": null,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "RECIBO DE PAGO",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "CUOTA N°",
+              "value": "77",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "PROVEEDOR",
+              "value": "-",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "MONTO",
+              "value": "Gs. 450.000",
+              "bold": true
+            },
+            {
+              "type": "kv",
+              "key": "FORMA PAGO",
+              "value": "TRANSFERENCIA",
+              "bold": false
+            },
+            {
+              "type": "blank",
+              "count": 2
+            },
+            {
+              "type": "text",
+              "text": "____________________________",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "FIRMA PROVEEDOR",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n        FRC GOURMET S.A.\n        RUC: 80012345-6\n Av. Mcal. López 1234, Asunción\n        Tel: 021 555 123\n================================\n         RECIBO DE PAGO\n    15/11/2026, 03:30 p. m.\n--------------------------------\nCUOTA N°                      77\nPROVEEDOR                      -\nMONTO                Gs. 450.000\nFORMA PAGO         TRANSFERENCIA\n\n\n  ____________________________\n        FIRMA PROVEEDOR\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQEbRQEbIRBSRUNJQk8gREUgUEFHTwobRQAbIQAbYQEbIQAxNS8xMS8yMDI2LCAwMzozMCBwLiBtLgobYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLQobYQBDVU9UQSBO+CAgICAgICAgICAgICAgICAgICAgICA3NwobYQBQUk9WRUVET1IgICAgICAgICAgICAgICAgICAgICAgLQobYQAbRQFNT05UTyAgICAgICAgICAgICAgICBHcy4gNDUwLjAwMAobRQAbYQBGT1JNQSBQQUdPICAgICAgICAgVFJBTlNGRVJFTkNJQQoKChthARshAF9fX19fX19fX19fX19fX19fX19fX19fX19fX18KG2EBGyEARklSTUEgUFJPVkVFRE9SCgoKCgoKCh1WABtA",
+      "escposSha256": "64352ee485bca0d11aa36c30915dab6f34f1352a494c4d4a56b40195fe16efb2"
+    },
+    "13-acreditacion-pos@48": {
+      "doc": "13-acreditacion-pos",
+      "ancho": 48,
+      "impresora": "TERMICA 80MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 0,
+            "sectorId": null,
+            "printerId": 1,
+            "printerName": "TERMICA 80MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 48,
+          "cutAtEnd": null,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "ACREDITACION POS",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "ACR. N°",
+              "value": "9",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "MAQUINA POS",
+              "value": "BANCARD POS 01",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "MONTO",
+              "value": "Gs. 980.000",
+              "bold": true
+            },
+            {
+              "type": "blank",
+              "count": 2
+            },
+            {
+              "type": "text",
+              "text": "______________________________",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "OPERADOR",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n                FRC GOURMET S.A.\n                RUC: 80012345-6\n         Av. Mcal. López 1234, Asunción\n                Tel: 021 555 123\n================================================\n                ACREDITACION POS\n            15/11/2026, 03:30 p. m.\n------------------------------------------------\nACR. N°                                        9\nMAQUINA POS                       BANCARD POS 01\nMONTO                                Gs. 980.000\n\n\n         ______________________________\n                    OPERADOR\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0KG2EBG0UBGyEQQUNSRURJVEFDSU9OIFBPUwobRQAbIQAbYQEbIQAxNS8xMS8yMDI2LCAwMzozMCBwLiBtLgobYQAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KG2EAQUNSLiBO+CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA5ChthAE1BUVVJTkEgUE9TICAgICAgICAgICAgICAgICAgICAgICBCQU5DQVJEIFBPUyAwMQobYQAbRQFNT05UTyAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgR3MuIDk4MC4wMDAKG0UACgobYQEbIQBfX19fX19fX19fX19fX19fX19fX19fX19fX19fX18KG2EBGyEAT1BFUkFET1IKCgoKCgoKHVYAG0A=",
+      "escposSha256": "a825977d0d7bb445658deff44b1fd091a42c77202f5cd604a2c6da45a3cd58e0"
+    },
+    "13-acreditacion-pos@32": {
+      "doc": "13-acreditacion-pos",
+      "ancho": 32,
+      "impresora": "TERMICA 58MM",
+      "via": "printTicketSpec",
+      "resultado": {
+        "ok": true,
+        "printed": [
+          {
+            "itemId": 0,
+            "sectorId": null,
+            "printerId": 2,
+            "printerName": "TERMICA 58MM"
+          }
+        ],
+        "errors": []
+      },
+      "specs": [
+        {
+          "printerWidth": 32,
+          "cutAtEnd": null,
+          "beepAtEnd": null,
+          "lines": [
+            {
+              "type": "text",
+              "text": "FRC GOURMET S.A.",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "RUC: 80012345-6",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Av. Mcal. López 1234, Asunción",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "Tel: 021 555 123",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "="
+            },
+            {
+              "type": "text",
+              "text": "ACREDITACION POS",
+              "align": "C",
+              "bold": true,
+              "size": "tall"
+            },
+            {
+              "type": "text",
+              "text": "15/11/2026, 03:30 p. m.",
+              "align": "C"
+            },
+            {
+              "type": "separator",
+              "char": "-"
+            },
+            {
+              "type": "kv",
+              "key": "ACR. N°",
+              "value": "9",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "MAQUINA POS",
+              "value": "BANCARD POS 01",
+              "bold": false
+            },
+            {
+              "type": "kv",
+              "key": "MONTO",
+              "value": "Gs. 980.000",
+              "bold": true
+            },
+            {
+              "type": "blank",
+              "count": 2
+            },
+            {
+              "type": "text",
+              "text": "____________________________",
+              "align": "C"
+            },
+            {
+              "type": "text",
+              "text": "OPERADOR",
+              "align": "C"
+            }
+          ]
+        }
+      ],
+      "texto": "\n\n        FRC GOURMET S.A.\n        RUC: 80012345-6\n Av. Mcal. López 1234, Asunción\n        Tel: 021 555 123\n================================\n        ACREDITACION POS\n    15/11/2026, 03:30 p. m.\n--------------------------------\nACR. N°                        9\nMAQUINA POS       BANCARD POS 01\nMONTO                Gs. 980.000\n\n\n  ____________________________\n            OPERADOR\n\n\n\n\n\n\n",
+      "escposBase64": "G3QACgobYQEbRQEbIRBGUkMgR09VUk1FVCBTLkEuChtFABshABthARshAFJVQzogODAwMTIzNDUtNgobYQEbIQBBdi4gTWNhbC4gTKJwZXogMTIzNCwgQXN1bmNpom4KG2EBGyEAVGVsOiAwMjEgNTU1IDEyMwobYQA9PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PQobYQEbRQEbIRBBQ1JFRElUQUNJT04gUE9TChtFABshABthARshADE1LzExLzIwMjYsIDAzOjMwIHAuIG0uChthAC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tChthAEFDUi4gTvggICAgICAgICAgICAgICAgICAgICAgICA5ChthAE1BUVVJTkEgUE9TICAgICAgIEJBTkNBUkQgUE9TIDAxChthABtFAU1PTlRPICAgICAgICAgICAgICAgIEdzLiA5ODAuMDAwChtFAAoKG2EBGyEAX19fX19fX19fX19fX19fX19fX19fX19fX19fXwobYQEbIQBPUEVSQURPUgoKCgoKCgodVgAbQA==",
+      "escposSha256": "093abf06eba93caaa843e80fd3e6a23149bb4886dd5ca19933d2457032be88d7"
+    }
+  }
+}
