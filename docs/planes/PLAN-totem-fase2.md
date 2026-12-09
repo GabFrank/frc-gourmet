@@ -86,3 +86,12 @@ La fase 1 dejó afuera, a propósito, siete piezas. El propietario quiere todas 
 
 ## 6. Entrega
 Commits en la misma rama del PR #382 → auditoría del diff → pruebas → CI 4/4 → OK del propietario → squash-merge (una sola alpha con fase 1 y 2). Instalar y prender en Don Franco solo con su OK, después de la prueba con la térmica y la pantalla táctil reales.
+
+## 7. Observaciones de la auditoría del plan (09/12, aprobada) — se aplican al implementar
+1. **Migración idempotente:** `up` chequea cada columna antes de agregarla (como la fase 1) y `down` también quita las columnas en SQLite moderno (≥ 3.35, `DROP COLUMN`); la prueba up→down→up corre en las dos bases.
+2. **Factura de prueba:** el cobro y la factura se hacen en la vista previa de la estación (base local, timbrado de prueba). Gourmet hoy no emite documentos electrónicos a SIFEN, así que no sale nada fiscal real.
+3. **Idiomas con prueba automática:** spec del storefront para `i18n` (clave faltante → español; `reset()` vuelve a `es`) y caso en la prueba de inactividad.
+4. **Stock por cantidad:** `crear-pedido-online` rechaza si la cantidad pedida supera el stock disponible (no solo si es 0). Dos tótems con la última unidad: el pedido entra igual que hoy en caja y la caja ve el stock al cobrar (el stock de reventa no se reserva al pedir; se documenta).
+5. **LISTO automático idempotente:** `UPDATE … SET estado='LISTO' WHERE id=? AND estado='EN_PREPARACION'`; solo si afectó 1 fila se avisa al llamador. Prueba con dos ítems que pasan a LISTO seguidos → un solo cambio.
+6. **Vuelta atrás:** se acepta que el revert es de fase 1+2 juntas (aún no mergeadas); los interruptores apagados dejan la fase 2 inerte. La copia de Don Franco no sale de la estación.
+7. **Cocina sin cobrar:** al materializar al crear, el pedido queda EN_PREPARACION (como MESA_QR); así el LISTO automático aplica igual. Cubierto en [O] + [M].
