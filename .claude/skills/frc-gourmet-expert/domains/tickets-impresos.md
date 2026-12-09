@@ -181,6 +181,26 @@ dirección, zona y repartidor, que no existen. Ver
 
 ---
 
+## Diseñador de tickets (#374, nov 2026)
+
+Plan: `docs/planes/PLAN-disenador-tickets.md`. Menú **Configuración → «Diseño de tickets»** (`ListTicketDisenosComponent`, permiso `TICKETS_DISENAR`, módulo SISTEMA). Cubre los **13 tickets térmicos**: `COMANDA`, `VENTA`, `PRECUENTA`, `DELIVERY`, `FICHA`, `CIERRE_CAJA`, `CONTEO_CAJA`, `RETIRO_CAJA`, `VALE`, `PAGARE_CPC`, `RECIBO_COBRO_CUOTA`, `RECIBO_PAGO_CUOTA`, `ACREDITACION_POS`. La factura (diseñador PDF propio) y los PDF A4 quedan fuera.
+
+**Principio rector — fábrica intacta:** sin diseño activo, cada builder de `documentos-tickets.handler.ts` imprime **byte a byte** lo de siempre (gate: `test:ticket-disenos-dorado`, snapshot de líneas y bytes ESC/POS de los 13). Los builders sólo exponen un **contexto** (variables y listas) y marcan **secciones** (`encabezado`, `items`, `totales`, `pagos`, `pie`…) sobre el mismo `lines`. «Restaurar fábrica» = desactivar el diseño.
+
+**Datos:** `TicketDiseno` (`sistema/ticket-diseno.entity.ts`, tabla `ticket_disenos`): `tipo_documento`, `nombre`, `impresora_id` (null = todas; FK `printers` ON DELETE SET NULL), `activo`, `modo` `ESCPOS|IMAGEN`, `layout` `FLUJO|LIBRE` (LIBRE sólo con IMAGEN), `definicion` (JSON de bloques), `version`. `TicketDisenoHistorial` (`ticket_disenos_historial`): acción CREAR/EDITAR/ACTIVAR/DESACTIVAR/BORRAR, usuario y definición anterior. Migración `1795200000000-TicketDisenos` (aditiva, con `down`). Modelo/tipos en `ticket-diseno.model.ts`.
+
+**Resolución al imprimir** (`electron/utils/ticket-disenos/aplicar.ts`, `aplicarDiseno`): activo de (tipo, impresora real de destino según `getPrinterByRol`) → activo de (tipo, null) → fábrica. A lo sumo uno activo por (tipo, impresora): al activar, el handler desactiva los demás en la misma transacción. Caché de activos con TTL 30 s (y se invalida al guardar/activar). **Cualquier error del diseño → log + imprime fábrica**; en IMAGEN el render tiene timeout de 8 s (`TIMEOUT_IMAGEN_MS`) y, si falla, sale fábrica. IMAGEN con impresora en fallback texto plano (LPR/CUPS) → imprime ESC/POS por flujo. Un diseño `FICHA` se aplica a cada ficha; la comanda, por impresora de sector.
+
+**Bloques** (`definicion`): `texto` (con `{{variables}}`, alineación, negrita, tamaño, invertido, subrayado), `variable`, `lista` (items/pagos/adicionales con columnas en %), `totales`, `seccion` (inserta una sección de fábrica tal cual), `separador`, `espacio`, `qr`, `imagen` (logo o base64 ≤ 300 KB), `corte`, `beep`; todos con `condicion?`. En modo imagen, texto/variable admiten `fuente` (lista cerrada `FUENTES_IMAGEN`), `tamanoPx` 10–72 y `cursiva`; en ESC/POS se ignoran. El **diseño base** de cada tipo = sus secciones de fábrica en orden (renderiza los mismos bytes). Variables por tipo en `catalogo.ts`; variable inexistente → vacío. Todo texto pasa por `sanitizarParaTicket` (CP437). Los documentos legales/de control (pagaré, vale, retiro, conteo, cierre, acreditación POS, recibos) tienen secciones **requeridas**: el handler rechaza guardar/activar sin ellas.
+
+**Motor:** `render-escpos.ts` (puro → `TicketLine[]`), `render-html.ts` + `render-imagen.ts` (HTML 576 px/80 mm o 384 px/58 mm → `BrowserWindow` offscreen sandbox, sin JS, CSP estricta → PNG → `printImageBuffer`), `contexto.ts`, `secciones.ts`, `muestras.ts` + `muestras-ejemplo.ts` (vista previa: último documento real → ticket de ejemplo con datos ficticios → rótulos).
+
+**Canales** (`electron/handlers/ticket-disenos.handler.ts`, permiso `TICKETS_DISENAR`): `ticket-disenos-catalogo`, `-list`, `-get`, `-save`, `-activar`, `-desactivar` (restaurar fábrica), `-delete`, `-historial`, `-preview` (HTML para `<iframe sandbox srcdoc>`), `-imprimir-prueba`.
+
+**Tests:** `test:ticket-disenos-dorado` (fixture `scripts/fixtures/ticket-disenos-dorado.json`; si cambiás a propósito un ticket de fábrica, hay que regenerar el snapshot), `test:ticket-disenos-motor`, `test:ticket-disenos-migracion`.
+
+**Vuelta atrás operativa:** «Restaurar fábrica» en el tipo (o `UPDATE ticket_disenos SET activo=false`), sin reinstalar.
+
 ## Dónde tocar cada cosa
 
 | Querés cambiar… | Andá a |

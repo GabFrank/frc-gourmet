@@ -208,6 +208,8 @@ import { OnboardingTaskOverride } from './entities/personalizacion/onboarding-ta
 // Sistema (config global)
 import { Empresa } from './entities/sistema/empresa.entity';
 import { MenuConfig } from './entities/sistema/menu-config.entity';
+import { TicketDiseno } from './entities/sistema/ticket-diseno.entity';
+import { TicketDisenoHistorial } from './entities/sistema/ticket-diseno-historial.entity';
 
 // Import compras entities
 import { Proveedor } from './entities/compras/proveedor.entity';
@@ -359,6 +361,8 @@ import { PagoOnlineEvento } from './entities/pedidos-online/pago-online-evento.e
 import { ClasificacionItemsCompra1794356000000 } from './migrations/1794356000000-ClasificacionItemsCompra';
 import { CompraDetalleSnapshotCosto1794700000000 } from './migrations/1794700000000-CompraDetalleSnapshotCosto';
 import { MovimientoClienteLiquidacionItem1794800000000 } from './migrations/1794800000000-MovimientoClienteLiquidacionItem';
+import { TicketDisenos1795200000000 } from './migrations/1795200000000-TicketDisenos';
+import { AguinaldoSeparado1795300000000 } from './migrations/1795300000000-AguinaldoSeparado';
 import { CuentaCliente } from './entities/pedidos-online/cuenta-cliente.entity';
 import { CuentaClienteVinculo } from './entities/pedidos-online/cuenta-cliente-vinculo.entity';
 import { CodigoOtp } from './entities/pedidos-online/codigo-otp.entity';
@@ -631,6 +635,8 @@ function getEntitiesList(): any[] {
       // Sistema (config global)
       Empresa,
       MenuConfig,
+      TicketDiseno,
+      TicketDisenoHistorial,
       // Productos entities
       Familia,
       Subfamilia,
@@ -868,6 +874,9 @@ function getMigrations(driverType: 'sqlite' | 'postgres'): Function[] {
     CompraDetalleSnapshotCosto1794700000000,
     // Liquidación: cobro de CPC enlazado al ítem que lo descontó
     MovimientoClienteLiquidacionItem1794800000000,
+    // Diseñador de tickets térmicos (diseños por tipo e impresora + historial)
+    TicketDisenos1795200000000,
+    AguinaldoSeparado1795300000000,
   ];
 }
 

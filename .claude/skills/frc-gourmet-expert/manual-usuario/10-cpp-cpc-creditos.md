@@ -172,6 +172,8 @@ COBRADO
 CANCELADO
 ```
 
+> **Desde nov 2026:** cancelar una CPC (o anular una venta a crédito) cancela también sus cuotas pendientes, que dejan de sumar en los resúmenes. Y una cuota CPP en guaraníes con fracción (p. ej. 1.136.452,7) se cierra pagando el monto redondeado (1.136.453).
+
 ## Sidebar de Caja Mayor: cards CPP/CPC
 
 En el detalle de Caja Mayor (capítulo 8), si activaste `mostrarCuentasPorPagar` y `mostrarCuentasPorCobrar`:

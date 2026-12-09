@@ -41,6 +41,7 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
             <div class="header-left">
               <h2>
                 Liquidacion {{ liquidacion.periodo }}
+                <small *ngIf="liquidacion.periodoTrabajado"> (mes trabajado {{ liquidacion.periodoTrabajado }})</small>
                 <mat-chip-listbox class="estado-chip">
                   <mat-chip [color]="getColorEstado(liquidacion.estado)" highlighted>
                     {{ liquidacion.estado }}

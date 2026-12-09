@@ -103,6 +103,7 @@ import { AtajoConfigDialogComponent } from 'src/app/shared/components/atajo-conf
 import { ForceChangePasswordDialogComponent } from 'src/app/auth/force-change-password-dialog/force-change-password-dialog.component';
 import { PrinterSettingsComponent } from 'src/app/components/printer-settings/printer-settings.component';
 import { SectoresImpresorasSettingsComponent } from 'src/app/components/sectores-impresoras-settings/sectores-impresoras-settings.component';
+import { ListTicketDisenosComponent } from 'src/app/pages/configuracion/disenador-tickets/list-ticket-disenos/list-ticket-disenos.component';
 
 /**
  * ÁRBOL DE MENÚ — FUENTE ÚNICA DE VERDAD del sidenav Y del buscador global.
@@ -558,6 +559,9 @@ export const MENU_TREE: MenuNode[] = [
       { id: 'impresoras', label: 'Impresoras', icon: 'print', permiso: 'IMPRESORAS_GESTIONAR', esConfig: true,
         keywords: ['impresoras', 'impresora', 'tickets'],
         action: { mode: 'dialog', component: PrinterSettingsComponent, title: 'Impresoras', data: {}, dialogConfig: { width: '800px', maxHeight: '90vh' } } },
+      { id: 'disenador-tickets', label: 'Diseño de tickets', icon: 'receipt_long', permiso: 'TICKETS_DISENAR', esConfig: true,
+        keywords: ['tickets', 'diseño', 'comanda', 'plantilla'],
+        action: { component: ListTicketDisenosComponent, title: 'Diseño de tickets', tabId: 'disenador-tickets-tab', data: NAV } },
       { id: 'sectores-impresoras', label: 'Sectores e impresoras', icon: 'device_hub', permiso: 'SECTORES_IMPRESORAS_CONFIGURAR', esConfig: true,
         keywords: ['sectores', 'impresoras'],
         action: { mode: 'dialog', component: SectoresImpresorasSettingsComponent, title: 'Sectores e impresoras', data: {}, dialogConfig: { width: '1000px', maxHeight: '90vh' } } },

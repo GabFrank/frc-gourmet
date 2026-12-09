@@ -1039,6 +1039,11 @@ export abstract class RepositoryService {
   abstract anularBono(id: number): Observable<any>;
   abstract getAguinaldos(filtros?: any): Observable<any[]>;
   abstract calcularAguinaldosAnio(anio: number): Observable<any>;
+  abstract aprobarAguinaldo(id: number): Observable<any>;
+  abstract volverCalculadoAguinaldo(id: number): Observable<any>;
+  abstract pagarAguinaldo(id: number, payload: any): Observable<any>;
+  abstract anularPagoAguinaldo(id: number, motivo?: string): Observable<any>;
+  abstract marcarAguinaldoPagadoExterno(id: number, payload: any): Observable<any>;
   abstract getVacaciones(filtros?: any): Observable<any[]>;
   abstract getVacacion(id: number): Observable<any>;
   abstract generarVacacionesFuncionario(funcionarioId: number): Observable<any>;
@@ -1134,6 +1139,7 @@ export abstract class RepositoryService {
   abstract getReporteComisionesMesData(periodo: string): Observable<any>;
   abstract exportReporteComisionesMesExcel(periodo: string): Observable<any>;
   abstract exportReciboLiquidacionPdf(liquidacionId: number): Observable<any>;
+  abstract exportReciboAguinaldoPdf(aguinaldoId: number): Observable<any>;
   abstract getReporteAguinaldoAnualData(anio: number): Observable<any>;
   abstract exportReporteAguinaldoAnualExcel(anio: number): Observable<any>;
   abstract exportReporteAguinaldoAnualPdf(anio: number): Observable<any>;

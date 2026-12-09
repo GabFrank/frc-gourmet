@@ -79,6 +79,8 @@ Click "Guardar borrador" → la compra queda en estado **ABIERTO**, editable.
 
 Aparece en la lista de compras.
 
+> **Clase de cada ítem (desde nov 2026):** cada línea de la compra tiene una **Clase** (para saber si es costo de mercadería, gasto operativo o reventa). Se completa sola con la clase del producto o de su subfamilia, y se puede cambiar. Las clases se administran en **Compras → Configuración → Clases de ítem**.
+
 ## 4. Editar borrador
 
 Volver a la lista, click ⋮ → "Editar".
@@ -151,7 +153,7 @@ Pide motivo.
     - Crea contra-movimiento ANULACION en Caja Mayor (revierte saldo si ya se había pagado).
     - StockMovimiento → AJUSTE_NEGATIVO para revertir el ingreso.
 
-⚠️ **El PrecioCosto NO se revierte automáticamente** — ajustar manualmente si es necesario.
+✅ **El costo del producto vuelve atrás solo** (desde nov 2026): si fue la última compra, vuelve al costo anterior; si hubo compras después, se recalcula el promedio con las compras vigentes. Si el costo activo era manual o de receta, no se toca y el sistema avisa.
 
 ## 8. Lista de compras
 
