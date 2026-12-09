@@ -23,7 +23,7 @@ import { registerVentasHandlers, materializarPedidoOnlineEnVenta } from '../elec
 import { registerPedidosOnlinePedidosHandlers } from '../electron/handlers/pedidos-online-pedidos.handler';
 import { registerPedidosOnlineConfigHandlers } from '../electron/handlers/pedidos-online-config.handler';
 import {
-  registerTotemHandlers, ipValidaParaTotem, rucValido, expirarPedidosTotem, _resetLimiteIpTotem,
+  registerTotemHandlers, ipValidaParaTotem, rucValido, expirarPedidosTotem, _resetLimiteIpTotem, imprimirTicketTotem,
 } from '../electron/handlers/totem.handler';
 import { TotemAutoatencion1795400000000 } from '../src/app/database/migrations/1795400000000-TotemAutoatencion';
 
@@ -73,6 +73,7 @@ async function main() {
   const { Venta } = E('ventas/venta.entity');
   const { VentaItem } = E('ventas/venta-item.entity');
   const { PedidoOnline } = E('pedidos-online/pedido-online.entity');
+  const { Printer } = E('printer.entity');
   const { Totem } = E('pedidos-online/totem.entity');
   const R = (e: any) => ds.getRepository(e);
   const save = (e: any, data: any) => R(e).save(R(e).create(data));
@@ -223,6 +224,24 @@ async function main() {
   const p1c = await R(PedidoOnline).findOne({ where: { id: r1.pedidoId } });
   ok(exp === 1 && p2.estado === 'CANCELADO', 'el turno 2 sin cobrar se cancela a los 30 min', { exp, estado: p2.estado });
   ok(p1c.estado === 'LISTO', 'el cobrado no se toca');
+
+  console.log('\n[J] ticket del cliente en la impresora del tótem');
+  {
+    const prn: any = await R(Printer).save(R(Printer).create({ name: 'TOTEM', type: 'EPSON', connectionType: 'NETWORK', address: '127.0.0.1', port: 1, width: 80 } as any));
+    await R(Totem).update({ id: t1.id }, { printerId: prn.id } as any);
+    const ticketUtils = require('../electron/utils/ticket.utils');
+    const original = ticketUtils.printTicketSpec;
+    let capturado: any = null;
+    ticketUtils.printTicketSpec = async (printer: any, spec: any) => { capturado = { printer, spec }; return { ok: true }; };
+    const rt = await imprimirTicketTotem(ds, r1.pedidoId);
+    const textos = (capturado?.spec?.lines || []).map((l: any) => l.text || l.key || '').join(' | ');
+    ok(rt.ok && capturado?.printer?.id === prn.id, 'el ticket sale en la impresora del tótem', rt);
+    ok(/TU TURNO/.test(textos) && /PAGA EN CAJA/.test(textos) && /VALIDO POR 30 MINUTOS/.test(textos), 'el ticket trae turno, «pagá en caja» y la validez', textos);
+    ticketUtils.printTicketSpec = original;
+    // Impresora apagada (puerto cerrado): no tira excepción, solo devuelve ok=false.
+    const rf = await imprimirTicketTotem(ds, r1.pedidoId);
+    ok(rf.ok === false, 'un fallo de impresión no rompe nada (ok=false, sin excepción)', rf);
+  }
 
   console.log('\n[I] migración down/up');
   const qr = ds.createQueryRunner();

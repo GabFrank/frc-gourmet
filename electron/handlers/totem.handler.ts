@@ -238,6 +238,7 @@ export async function imprimirTicketTotem(dataSource: DataSource, pedidoId: numb
     if (pedido.ruc) lines.push({ type: 'text', text: `FACTURA: ${pedido.ruc} ${pedido.razonSocial || ''}` });
     lines.push({ type: 'blank' });
     lines.push({ type: 'text', text: 'PAGA EN CAJA CON ESTE NUMERO', align: 'C', bold: true });
+    lines.push({ type: 'text', text: `VALIDO POR ${Number(totem.minutosExpira) || 30} MINUTOS`, align: 'C' });
     lines.push({ type: 'text', text: new Date(pedido.createdAt).toLocaleString('es-PY'), align: 'C' });
     return await printTicketSpec(printer, { printerWidth: width, lines, cutAtEnd: true });
   } catch (e) {
@@ -377,6 +378,7 @@ export function registerTotemHandlers(dataSource: DataSource, getCurrentUser: ()
       disponible: disp.disponible,
       motivo: disp.motivo,
       nombreComercio: cfg.nombreComercio || null,
+      minutosExpira: Number(totem.minutosExpira) || 30,
     };
   });
 

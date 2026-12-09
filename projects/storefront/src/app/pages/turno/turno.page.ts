@@ -13,7 +13,7 @@ import { TotemService } from '../../core/totem.service';
       <p class="t-label">Tu número es</p>
       <div class="t-num">{{ numero }}</div>
       <p class="t-total" *ngIf="total">Total: {{ total | number:'1.0-0' }}</p>
-      <p class="t-paso">Retirá tu ticket y <strong>pagá en caja</strong> con este número.</p>
+      <p class="t-paso">Retirá tu ticket y <strong>pagá en caja</strong> con este número{{ minutos ? ' en los próximos ' + minutos + ' minutos' : '' }}.</p>
       <p class="t-paso">Te llamamos cuando esté listo. ¡Gracias!</p>
       <button class="t-btn" (click)="terminar()">Listo</button>
       <p class="t-muted">La pantalla vuelve al inicio en {{ restante }} s</p>
@@ -32,6 +32,7 @@ import { TotemService } from '../../core/totem.service';
 export class TurnoPage implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private totem = inject(TotemService);
+  get minutos(): number | null { return this.totem.ctx?.minutosExpira || null; }
   numero = '';
   total = 0;
   restante = 20;

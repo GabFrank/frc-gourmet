@@ -25,6 +25,7 @@ export interface TotemCtx {
   disponible: boolean;
   motivo: string | null;
   nombreComercio?: string | null;
+  minutosExpira?: number;
 }
 
 /**
