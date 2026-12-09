@@ -22,7 +22,9 @@ export function motivoNoMaterializable(
   if (p.estado === EstadoPedidoOnline.ACEPTADO) return null;
   if (p.estado === EstadoPedidoOnline.RECIBIDO) {
     const esMesa = !!p.mesaId || p.tipoPedido === TipoPedidoOnline.MESA_QR;
-    return esMesa || aceptacionAutomatica ? null : 'pedido_no_aceptado';
+    // TOTEM: la caja lo cobra en persona (o el tótem tiene «cocina sin cobrar»); no espera revisión.
+    const esTotem = p.tipoPedido === TipoPedidoOnline.TOTEM;
+    return esMesa || esTotem || aceptacionAutomatica ? null : 'pedido_no_aceptado';
   }
   return 'pedido_en_estado_no_materializable';
 }
