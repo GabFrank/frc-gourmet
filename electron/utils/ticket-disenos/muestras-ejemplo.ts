@@ -2932,6 +2932,242 @@ export const MUESTRAS_EJEMPLO: Record<string, any> = {
    ]
   }
  },
+ "PEDIDO_TOTEM@32": {
+  "ctx": {
+   "vars": {
+    "empresa": {
+     "nombre": "FRC GOURMET S.A.",
+     "ruc": "80012345-6",
+     "direccion": "Av. Mcal. López 1234, Asunción",
+     "telefono": "021 555 123",
+     "timbrado": "12345678"
+    },
+    "fechaImpresion": "2026-11-15T18:30:00.000Z",
+    "totem": {
+     "turno": 12,
+     "nombre": "ANA",
+     "consumo": "COMER ACA",
+     "total": 57000,
+     "ruc": "80012345-6",
+     "razonSocial": "EMPRESA SA",
+     "validezMinutos": 30,
+     "fecha": "2026-11-15T18:30:00.000Z",
+     "puesto": "TÓTEM ENTRADA"
+    }
+   },
+   "listas": {
+    "items": [
+     {
+      "cantidad": 1,
+      "nombre": "HAMBURGUESA COMPLETA DE LA CASA",
+      "total": 45000
+     },
+     {
+      "cantidad": 1,
+      "nombre": "GASEOSA 500ML",
+      "total": 12000
+     }
+    ]
+   }
+  },
+  "secciones": {
+   "turno": [
+    {
+     "type": "text",
+     "text": "TU TURNO",
+     "align": "C",
+     "bold": true
+    },
+    {
+     "type": "text",
+     "text": "12",
+     "align": "C",
+     "bold": true,
+     "size": "big"
+    },
+    {
+     "type": "text",
+     "text": "ANA",
+     "align": "C"
+    },
+    {
+     "type": "text",
+     "text": "COMER ACA",
+     "align": "C",
+     "bold": true
+    },
+    {
+     "type": "separator"
+    }
+   ],
+   "items": [
+    {
+     "type": "kv",
+     "key": "1 x HAMBURGUESA COMPLETA DE LA CASA",
+     "value": "45.000"
+    },
+    {
+     "type": "kv",
+     "key": "1 x GASEOSA 500ML",
+     "value": "12.000"
+    }
+   ],
+   "total": [
+    {
+     "type": "separator"
+    },
+    {
+     "type": "kv",
+     "key": "TOTAL",
+     "value": "57.000",
+     "bold": true
+    },
+    {
+     "type": "text",
+     "text": "FACTURA: 80012345-6 EMPRESA SA"
+    }
+   ],
+   "pie": [
+    {
+     "type": "blank"
+    },
+    {
+     "type": "text",
+     "text": "PAGA EN CAJA CON ESTE NUMERO",
+     "align": "C",
+     "bold": true
+    },
+    {
+     "type": "text",
+     "text": "VALIDO POR 30 MINUTOS",
+     "align": "C"
+    },
+    {
+     "type": "text",
+     "text": "15/11/2026, 3:30:00 p. m.",
+     "align": "C"
+    }
+   ]
+  }
+ },
+ "PEDIDO_TOTEM@48": {
+  "ctx": {
+   "vars": {
+    "empresa": {
+     "nombre": "FRC GOURMET S.A.",
+     "ruc": "80012345-6",
+     "direccion": "Av. Mcal. López 1234, Asunción",
+     "telefono": "021 555 123",
+     "timbrado": "12345678"
+    },
+    "fechaImpresion": "2026-11-15T18:30:00.000Z",
+    "totem": {
+     "turno": 12,
+     "nombre": "ANA",
+     "consumo": "COMER ACA",
+     "total": 57000,
+     "ruc": "80012345-6",
+     "razonSocial": "EMPRESA SA",
+     "validezMinutos": 30,
+     "fecha": "2026-11-15T18:30:00.000Z",
+     "puesto": "TÓTEM ENTRADA"
+    }
+   },
+   "listas": {
+    "items": [
+     {
+      "cantidad": 1,
+      "nombre": "HAMBURGUESA COMPLETA DE LA CASA",
+      "total": 45000
+     },
+     {
+      "cantidad": 1,
+      "nombre": "GASEOSA 500ML",
+      "total": 12000
+     }
+    ]
+   }
+  },
+  "secciones": {
+   "turno": [
+    {
+     "type": "text",
+     "text": "TU TURNO",
+     "align": "C",
+     "bold": true
+    },
+    {
+     "type": "text",
+     "text": "12",
+     "align": "C",
+     "bold": true,
+     "size": "big"
+    },
+    {
+     "type": "text",
+     "text": "ANA",
+     "align": "C"
+    },
+    {
+     "type": "text",
+     "text": "COMER ACA",
+     "align": "C",
+     "bold": true
+    },
+    {
+     "type": "separator"
+    }
+   ],
+   "items": [
+    {
+     "type": "kv",
+     "key": "1 x HAMBURGUESA COMPLETA DE LA CASA",
+     "value": "45.000"
+    },
+    {
+     "type": "kv",
+     "key": "1 x GASEOSA 500ML",
+     "value": "12.000"
+    }
+   ],
+   "total": [
+    {
+     "type": "separator"
+    },
+    {
+     "type": "kv",
+     "key": "TOTAL",
+     "value": "57.000",
+     "bold": true
+    },
+    {
+     "type": "text",
+     "text": "FACTURA: 80012345-6 EMPRESA SA"
+    }
+   ],
+   "pie": [
+    {
+     "type": "blank"
+    },
+    {
+     "type": "text",
+     "text": "PAGA EN CAJA CON ESTE NUMERO",
+     "align": "C",
+     "bold": true
+    },
+    {
+     "type": "text",
+     "text": "VALIDO POR 30 MINUTOS",
+     "align": "C"
+    },
+    {
+     "type": "text",
+     "text": "15/11/2026, 3:30:00 p. m.",
+     "align": "C"
+    }
+   ]
+  }
+ },
  "PRECUENTA@32": {
   "ctx": {
    "vars": {

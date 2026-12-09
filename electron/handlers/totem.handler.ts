@@ -300,7 +300,7 @@ export async function imprimirTicketTotem(dataSource: DataSource, pedidoId: numb
 }
 
 /** Vista previa del diseñador: el último pedido de tótem (sin imprimir nada). */
-function registrarMuestraTotem(): void {
+export function registrarMuestraTotem(): void {
   registrarGeneradorMuestra('PEDIDO_TOTEM', async (ds, width) => {
   const pedido = await ds.getRepository(PedidoOnline).findOne({
     where: { tipoPedido: TipoPedidoOnline.TOTEM }, relations: ['items'], order: { id: 'DESC' },

@@ -122,7 +122,7 @@ async function main() {
   actual = admin; clearPermissionCache();
 
   const cats = catalogoCompleto();
-  ok(cats.length === 13, '13 tipos en el catálogo', cats.length);
+  ok(cats.length === 14, '14 tipos en el catálogo', cats.length);
   const conOblig = cats.find((c) => c.secciones.some((s) => s.obligatoria))!;
   const oblig = conOblig.secciones.find((s) => s.obligatoria)!;
   const base = disenoBase(conOblig);
