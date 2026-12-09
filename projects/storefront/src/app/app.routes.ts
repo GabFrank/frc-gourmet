@@ -9,5 +9,7 @@ export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./pages/login/login.page').then((m) => m.LoginPage) },
   { path: 'mis-pedidos', loadComponent: () => import('./pages/mis-pedidos/mis-pedidos.page').then((m) => m.MisPedidosPage) },
   { path: 'cuenta', loadComponent: () => import('./pages/cuenta/cuenta.page').then((m) => m.CuentaPage) },
+  { path: 'turno', loadComponent: () => import('./pages/turno/turno.page').then((m) => m.TurnoPage) },
+  { path: 'llamador', loadComponent: () => import('./pages/llamador/llamador.page').then((m) => m.LlamadorPage) },
   { path: '**', redirectTo: '' },
 ];

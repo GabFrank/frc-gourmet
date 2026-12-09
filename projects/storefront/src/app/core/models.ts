@@ -130,7 +130,7 @@ export interface CartItem {
   precioUnitario: number;      // precio de la opción + Σ adicionales
 }
 
-export type TipoPedido = 'PICKUP' | 'DELIVERY' | 'MESA_QR';
+export type TipoPedido = 'PICKUP' | 'DELIVERY' | 'MESA_QR' | 'TOTEM';
 
 /** Contexto de una mesa resuelto por su token QR (op pública `mesa.get`). */
 export interface MesaCtx {

@@ -66,6 +66,11 @@ import { RepositoryService } from '../../../database/repository.service';
           </mat-slide-toggle>
         </div>
 
+        <h3 class="sub">Tótem de autoatención</h3>
+        <div class="toggles">
+          <mat-slide-toggle [(ngModel)]="cfg.permiteTotem" color="primary">Permitir tótem (los tótems se configuran en «Tótems de autoatención»)</mat-slide-toggle>
+        </div>
+
         <h3 class="sub">Pedidos en mesa (QR autoservicio)</h3>
         <div class="toggles">
           <mat-slide-toggle [(ngModel)]="cfg.permiteMesa" color="primary">Permite pedidos en mesa (QR)</mat-slide-toggle>

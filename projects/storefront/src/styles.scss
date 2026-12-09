@@ -169,3 +169,19 @@ textarea.sf-input { height: auto; padding: 12px 14px; resize: vertical; }
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   z-index: 20;
 }
+
+/* ── Modo TÓTEM (pantalla táctil del local): todo más grande, sin selección ni hover ── */
+body.sf-totem {
+  font-size: 20px;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  overscroll-behavior: none;
+}
+body.sf-totem input, body.sf-totem textarea { -webkit-user-select: text; user-select: text; }
+body.sf-totem .sf-btn { min-height: 64px; font-size: 22px; }
+body.sf-totem .sf-input, body.sf-totem .tt-input { min-height: 60px; font-size: 22px; }
+body.sf-totem .tt-check { display: flex; align-items: center; gap: 12px; font-size: 22px; min-height: 56px; }
+body.sf-totem .tt-check input { width: 32px; height: 32px; }
+body.sf-totem button, body.sf-totem a { min-height: 48px; }

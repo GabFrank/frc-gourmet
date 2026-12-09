@@ -38,6 +38,7 @@ import { ListMotivosValeComponent } from 'src/app/pages/rrhh/motivos-vale/list-m
 import { ListNotificacionesRrhhComponent } from 'src/app/pages/rrhh/notificaciones/list-notificaciones-rrhh.component';
 import { ListPedidosOnlineComponent } from 'src/app/pages/ventas/pedidos-online/list-pedidos-online.component';
 import { MesasQrComponent } from 'src/app/pages/ventas/pedidos-online/mesas-qr/mesas-qr.component';
+import { TotemsComponent } from 'src/app/pages/ventas/pedidos-online/totems/totems.component';
 import { ListPenalizacionesComponent } from 'src/app/pages/rrhh/penalizaciones/list-penalizaciones.component';
 import { ConfigFuncionesTareasComponent } from 'src/app/pages/rrhh/funciones-tareas/config-funciones-tareas/config-funciones-tareas.component';
 import { TableroFuncionesTareasComponent } from 'src/app/pages/rrhh/funciones-tareas/tablero-funciones-tareas/tablero-funciones-tareas.component';
@@ -162,6 +163,9 @@ export const MENU_TREE: MenuNode[] = [
       { id: 'mesas-qr', label: 'QR de Mesas', icon: 'qr_code_2', permiso: 'VENTAS_PDV',
         keywords: ['qr', 'mesa', 'mesas', 'autoservicio', 'tienda', 'lamina', 'imprimir'],
         action: { component: MesasQrComponent, title: 'QR de Mesas', tabId: 'mesas-qr-tab', data: NAV } },
+      { id: 'totems', label: 'Tótems de autoatención', icon: 'touch_app', permiso: 'PEDIDOS_ONLINE_CONFIGURAR',
+        keywords: ['totem', 'tótem', 'kiosco', 'autoatencion', 'autoservicio', 'llamador', 'turno'],
+        action: { component: TotemsComponent, title: 'Tótems', tabId: 'totems-tab', data: NAV } },
       { id: 'kds', label: 'KDS — Cocina', icon: 'restaurant', permiso: 'COMANDAS_KDS_VER',
         keywords: ['kds', 'cocina', 'comandas'],
         action: { component: KdsComponent, title: 'KDS — Cocina', tabId: 'kds-tab', data: NAV } },

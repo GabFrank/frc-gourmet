@@ -7,6 +7,7 @@ import { CartService } from '../../core/cart.service';
 import { AuthService } from '../../core/auth.service';
 import { ConfigService } from '../../core/config.service';
 import { MesaService } from '../../core/mesa.service';
+import { TotemService } from '../../core/totem.service';
 import { IconComponent } from '../../core/icon.component';
 import { TipoPedido } from '../../core/models';
 
@@ -27,6 +28,9 @@ export class CheckoutPage implements OnInit, OnDestroy {
   auth = inject(AuthService);
   config = inject(ConfigService);
   mesa = inject(MesaService);
+  totem = inject(TotemService);
+  /** Clave de idempotencia del envío actual: se reusa si hay que reintentar. */
+  private claveEnvio: string | null = null;
 
   tipo: TipoPedido = 'PICKUP';
   direccion = '';
@@ -55,6 +59,11 @@ export class CheckoutPage implements OnInit, OnDestroy {
   private cotizarT: any = null;
 
   ngOnInit(): void {
+    if (this.totem.enTotem) {
+      this.tipo = 'TOTEM';
+      this.recomputar();
+      return;
+    }
     if (this.mesa.enMesa) {
       // Modo mesa: no hay pickup/delivery ni mapa; se paga en la caja.
       this.tipo = 'MESA_QR';
@@ -158,6 +167,53 @@ export class CheckoutPage implements OnInit, OnDestroy {
   confirmar(): void {
     this.error = null;
 
+    // ── Modo TÓTEM: invitado con nombre, paga en caja con el turno del ticket ──
+    if (this.totem.enTotem) {
+      if (this.enviando) return;
+      const nombre = (this.totem.nombre || '').trim();
+      if (!nombre) { this.error = 'Escribí tu nombre para llamarte.'; return; }
+      if (this.totem.conFactura && (!this.totem.ruc.trim() || !this.totem.razonSocial.trim())) {
+        this.error = 'Para la factura completá el RUC y la razón social, o sacá la opción de factura.';
+        return;
+      }
+      if (!this.claveEnvio) this.claveEnvio = this.nuevaClave();
+      this.enviando = true;
+      this.totem.suspendido = true;
+      const payloadTotem: any = {
+        tipoPedido: 'TOTEM',
+        totemToken: this.totem.token,
+        claveIdempotencia: this.claveEnvio,
+        nombreCliente: nombre,
+        consumo: this.totem.consumo,
+        ruc: this.totem.conFactura ? this.totem.ruc.trim() : null,
+        razonSocial: this.totem.conFactura ? this.totem.razonSocial.trim() : null,
+        items: this.cart.toPedidoItems(),
+        notas: this.notas.trim() || null,
+      };
+      this.api.call<any>('pedido.crear', [payloadTotem]).subscribe({
+        next: (res) => {
+          this.enviando = false;
+          if (res?.success) {
+            this.claveEnvio = null;
+            this.cart.limpiar();
+            this.router.navigate(['/turno'], { queryParams: { n: res.turno, total: res.total } });
+          } else {
+            this.totem.suspendido = false;
+            if (res?.error !== 'totem_ocupado') this.claveEnvio = null;
+            this.error = this.mensajeError(res);
+          }
+        },
+        // Error de red: se conserva la clave; si el pedido sí llegó, el reintento
+        // devuelve el mismo turno en vez de crear otro.
+        error: () => {
+          this.enviando = false;
+          this.totem.suspendido = false;
+          this.error = 'No pudimos enviar tu pedido. Tocá «Confirmar» de nuevo o pedí ayuda en caja.';
+        },
+      });
+      return;
+    }
+
     // ── Modo MESA_QR: invitado con nombre, sin dirección ni pago (paga en caja) ──
     if (this.mesa.enMesa) {
       if (!this.mesa.ctx) {
@@ -235,8 +291,24 @@ export class CheckoutPage implements OnInit, OnDestroy {
     });
   }
 
+  private nuevaClave(): string {
+    try { return (crypto as any).randomUUID(); } catch { /* noop */ }
+    return `k${Date.now()}${Math.random().toString(36).slice(2)}`;
+  }
+
   private mensajeError(res: any): string {
+    const err = String(res?.error || '');
+    if (err.startsWith('producto_no_disponible:')) {
+      return `Se terminó ${err.slice('producto_no_disponible:'.length)}. Sacalo del carrito y elegí otra cosa.`;
+    }
     switch (res?.error) {
+      case 'totem_invalido': case 'falta_totem_token': return 'Este tótem no está configurado. Pedí ayuda en caja.';
+      case 'totem_inactivo': case 'totem_no_disponible': case 'totem_sin_caja': return 'El tótem no está tomando pedidos ahora. Pedí en caja, por favor.';
+      case 'totem_ocupado': return 'Esperá unos segundos y tocá «Confirmar» de nuevo.';
+      case 'falta_consumo': case 'consumo_no_permitido': return 'Elegí si comés acá o es para llevar.';
+      case 'ruc_invalido': return 'El RUC no es válido. Escribilo como 1234567-8.';
+      case 'falta_razon_social': return 'Completá la razón social para la factura.';
+      case 'clave_repetida': return 'No pudimos enviar tu pedido. Tocá «Confirmar» de nuevo.';
       case 'monto_minimo_no_alcanzado': return `El mínimo para esta zona es ${res.montoMinimo}. Tu subtotal es ${res.subtotal}.`;
       case 'falta_ubicacion': return 'Indicá dónde entregamos: marcá el mapa o escribí tu dirección.';
       case 'falta_zona_delivery': return 'Elegí una zona de entrega.';
@@ -252,7 +324,7 @@ export class CheckoutPage implements OnInit, OnDestroy {
       case 'mesa_no_habilitada': return 'La mesa no está habilitada. Pedile al mozo que active el autoservicio.';
       case 'fuera_de_red_local': return 'Para pedir en la mesa tenés que estar conectado al WiFi del local.';
       case 'falta_nombre': return 'Ingresá tu nombre para el pedido.';
-      default: return res?.error || 'No se pudo crear el pedido.';
+      default: return 'No pudimos enviar tu pedido. Pedí ayuda en caja.';
     }
   }
 }

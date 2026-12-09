@@ -1,6 +1,15 @@
 import { Injectable } from '@angular/core';
 import { CartItem } from './models';
 
+/** En el tótem el carrito vive solo en memoria (no queda para el próximo cliente). */
+function soloMemoria(): boolean {
+  try {
+    return !!new URLSearchParams(window.location.search).get('totem') || !!localStorage.getItem('sf_totem_token');
+  } catch {
+    return false;
+  }
+}
+
 /** Estado del carrito (memoria + localStorage). Angular 15: sin signals. */
 @Injectable({ providedIn: 'root' })
 export class CartService {
@@ -77,6 +86,7 @@ export class CartService {
 
   private persist(): void {
     this.recompute();
+    if (soloMemoria()) return;
     localStorage.setItem('frc_sf_cart', JSON.stringify(this.items));
   }
 
@@ -86,6 +96,10 @@ export class CartService {
   }
 
   private load(): CartItem[] {
+    if (soloMemoria()) {
+      try { localStorage.removeItem('frc_sf_cart'); } catch { /* noop */ }
+      return [];
+    }
     try {
       const arr = JSON.parse(localStorage.getItem('frc_sf_cart') || '[]');
       return Array.isArray(arr) ? arr : [];
