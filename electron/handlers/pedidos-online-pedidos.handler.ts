@@ -36,7 +36,6 @@ import { materializarPedidoOnlineEnVenta } from './ventas.handler';
 import { accionClientePermitida, pedidoMesaPermitido } from '../utils/tienda-limites';
 import { ipPermitidaMesa } from '../utils/ip-lan.util';
 import { resolvePersonalizacionSabores, PersonalizacionInvalidaError } from '../utils/tienda-personalizacion-sabor.utils';
-import { ipEnRangosLan } from '../utils/ip-lan.util';
 import { controlaAgotado, stockDisponiblePorProducto } from '../utils/stock-disponible.utils';
 import { prepararPedidoTotem, siguienteTurno, imprimirTicketTotem, PedidoTotemPreparado } from './totem.handler';
 
@@ -501,7 +500,9 @@ export function registerPedidosOnlinePedidosHandlers(
           const m = await stockDisponiblePorProducto(dataSource, [producto.id]);
           stockCache.set(producto.id, m.get(producto.id) ?? 0);
         }
-        const pres = (producto.presentaciones || []).find((x: any) => x.id === Number(it.presentacionId));
+        // La tienda nueva manda la presentación en `opcion`; la vieja, en `presentacionId`.
+        const presId = Number(it.opcion?.presentacionId ?? it.presentacionId);
+        const pres = (producto.presentaciones || []).find((x: any) => x.id === presId);
         const unidades = Math.max(1, Number(it.cantidad) || 1) * (Number((pres as any)?.cantidad) || 1);
         const pedido = (demanda.get(producto.id) ?? 0) + unidades;
         demanda.set(producto.id, pedido);

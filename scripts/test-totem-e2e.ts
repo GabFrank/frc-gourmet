@@ -294,6 +294,11 @@ async function main() {
     ok(String(rl?.error || '') === 'producto_no_disponible:GASEOSA', 'pedir 3 con stock 2 → rechazado', rl);
     rl = await call(base({ totemToken: t3.token, items: [{ productoId: bebida.id, presentacionId: presB.id, cantidad: 1 }, { productoId: bebida.id, presentacionId: presB.id, cantidad: 2 }] }), { clientIp: '192.168.1.60' });
     ok(String(rl?.error || '') === 'producto_no_disponible:GASEOSA', 'suma por producto entre líneas (1 + 2 > 2) → rechazado', rl);
+    // La tienda nueva manda la presentación en `opcion`: un pack de 2 cuenta 2 unidades.
+    const presPack = await save(Presentacion, { nombre: 'PACK X2', cantidad: 2, principal: false, producto: bebida });
+    await save(PrecioVenta, { valor: 18000, principal: true, activo: true, moneda, tipoPrecio, presentacion: presPack });
+    rl = await call(base({ totemToken: t3.token, items: [{ productoId: bebida.id, opcion: { tipo: 'PRESENTACION', presentacionId: presPack.id }, cantidad: 2 }] }), { clientIp: '192.168.1.60' });
+    ok(String(rl?.error || '') === 'producto_no_disponible:GASEOSA', 'shape nuevo (opcion): 2 packs x2 = 4 con stock 2 → rechazado', rl);
     rl = await call(base({ totemToken: t3.token, items: [{ productoId: bebida.id, presentacionId: presB.id, cantidad: 2 }] }), { clientIp: '192.168.1.60' });
     ok(rl?.success === true, 'pedir 2 con stock 2 → entra', rl);
     await invokeHandlerWithContext('update-tienda-online-config', {}, { ocultarSinStock: false });
