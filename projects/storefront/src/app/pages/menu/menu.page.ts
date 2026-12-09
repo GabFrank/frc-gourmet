@@ -6,6 +6,7 @@ import { CartService } from '../../core/cart.service';
 import { ConfigService } from '../../core/config.service';
 import { MenuService } from '../../core/menu.service';
 import { AppImgPipe } from '../../core/app-img.pipe';
+import { TPipe } from '../../core/t.pipe';
 import { IconComponent } from '../../core/icon.component';
 import { MenuSnapshot, MenuProducto, MenuCategoria } from '../../core/models';
 
@@ -20,6 +21,7 @@ interface MenuCard {
   monedaSimbolo: string;
   desde: boolean;
   categoriaId: number | string;
+  agotado: boolean;
 }
 
 interface CatView {
@@ -30,7 +32,7 @@ interface CatView {
 @Component({
   selector: 'sf-menu',
   standalone: true,
-  imports: [CommonModule, FormsModule, AppImgPipe, IconComponent],
+  imports: [CommonModule, FormsModule, AppImgPipe, IconComponent, TPipe],
   templateUrl: './menu.page.html',
   styleUrls: ['./menu.page.scss'],
 })
@@ -95,6 +97,7 @@ export class MenuPage implements OnInit, AfterViewInit, OnDestroy {
             monedaSimbolo: simbolo,
             desde,
             categoriaId: p.categoriaId,
+            agotado: !!p.agotado,
           });
         }
       } else {
@@ -108,6 +111,7 @@ export class MenuPage implements OnInit, AfterViewInit, OnDestroy {
           monedaSimbolo: simbolo,
           desde: p.opciones.length > 1,
           categoriaId: p.categoriaId,
+          agotado: !!p.agotado,
         });
       }
     }
@@ -160,6 +164,7 @@ export class MenuPage implements OnInit, AfterViewInit, OnDestroy {
   }
 
   abrir(card: MenuCard): void {
+    if (card.agotado) return;
     if (card.saborId != null) this.router.navigate(['/pizza', card.productoId, card.saborId]);
     else this.router.navigate(['/producto', card.productoId]);
   }

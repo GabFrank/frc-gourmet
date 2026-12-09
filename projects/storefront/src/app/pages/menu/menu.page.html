@@ -47,7 +47,7 @@
              [id]="'cat-' + cv.cat.id" [attr.data-cat]="cv.cat.id" #seccion>
       <h2 class="cat-title">{{ cv.cat.nombre }}</h2>
 
-      <button class="prod-card" *ngFor="let c of cv.cards" (click)="abrir(c)">
+      <button class="prod-card" *ngFor="let c of cv.cards" (click)="abrir(c)" [class.agotado]="c.agotado" [disabled]="c.agotado">
         <div class="prod-info">
           <div class="prod-nombre">{{ c.titulo }}</div>
           <div class="prod-desc" *ngIf="c.descripcion">{{ c.descripcion }}</div>
@@ -57,7 +57,8 @@
           </div>
         </div>
         <div class="prod-photo" *ngIf="c.imageUrl | appImg as img" [style.background-image]="'url(' + img + ')'"></div>
-        <div class="prod-add">+</div>
+        <div class="prod-add" *ngIf="!c.agotado">+</div>
+        <div class="prod-agotado" *ngIf="c.agotado">{{ 'menu.agotado' | t }}</div>
       </button>
     </section>
   </ng-container>

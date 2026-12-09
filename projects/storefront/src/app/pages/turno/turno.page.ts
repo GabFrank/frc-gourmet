@@ -2,21 +2,23 @@ import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { TotemService } from '../../core/totem.service';
+import { TPipe } from '../../core/t.pipe';
 
 /** Tótem: el número del cliente después de confirmar. A los 20 s vuelve a la bienvenida. */
 @Component({
   selector: 'sf-turno',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TPipe],
   template: `
     <div class="turno">
-      <p class="t-label">Tu número es</p>
+      <p class="t-label">{{ 'turno.label' | t }}</p>
       <div class="t-num">{{ numero }}</div>
-      <p class="t-total" *ngIf="total">Total: {{ total | number:'1.0-0' }}</p>
-      <p class="t-paso">Retirá tu ticket y <strong>pagá en caja</strong> con este número{{ minutos ? ' en los próximos ' + minutos + ' minutos' : '' }}.</p>
-      <p class="t-paso">Te llamamos cuando esté listo. ¡Gracias!</p>
-      <button class="t-btn" (click)="terminar()">Listo</button>
-      <p class="t-muted">La pantalla vuelve al inicio en {{ restante }} s</p>
+      <p class="t-total" *ngIf="total">{{ 'turno.total' | t }}: {{ total | number:'1.0-0' }}</p>
+      <p class="t-paso"><strong>{{ 'turno.paso1' | t }}</strong></p>
+      <p class="t-paso" *ngIf="minutos">{{ 'turno.minutos' | t:{ n: minutos } }}</p>
+      <p class="t-paso">{{ 'turno.paso2' | t }}</p>
+      <button class="t-btn" (click)="terminar()">{{ 'turno.listo' | t }}</button>
+      <p class="t-muted">{{ 'turno.vuelve' | t:{ n: restante } }}</p>
     </div>
   `,
   styles: [`

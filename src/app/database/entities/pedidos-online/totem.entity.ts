@@ -52,4 +52,8 @@ export class Totem extends BaseModel {
 
   @Column({ name: 'minutos_expira', type: 'int', default: 30 })
   minutosExpira!: number;
+
+  /** Idiomas que ofrece la bienvenida, separados por coma (`es`, `pt`, `en`). Fase 2. */
+  @Column({ type: 'varchar', length: 20, default: 'es' })
+  idiomas!: string;
 }

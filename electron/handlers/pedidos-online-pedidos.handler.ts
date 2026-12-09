@@ -21,6 +21,7 @@ import { getTiendaConfig, estaAbierta, getPizzaConfig } from './pedidos-online-c
 import { resolverZonaPorPunto } from '../utils/geo.utils';
 import { materializarPedidoOnlineEnVenta } from './ventas.handler';
 import { ipEnRangosLan } from '../utils/ip-lan.util';
+import { controlaAgotado, stockDisponiblePorProducto } from '../utils/stock-disponible.utils';
 import { prepararPedidoTotem, siguienteTurno, imprimirTicketTotem, PedidoTotemPreparado } from './totem.handler';
 
 /**
@@ -303,6 +304,8 @@ export function registerPedidosOnlinePedidosHandlers(
     let subtotal = 0;
     let monedaId: number | null = null;
     const itemsToSave: PedidoOnlineItem[] = [];
+    const stockCache = new Map<number, number>();
+    const demanda = new Map<number, number>();
 
     for (const it of itemsIn) {
       const producto = await productoRepo.findOne({
@@ -318,6 +321,22 @@ export function registerPedidosOnlinePedidosHandlers(
       if (!producto) return { success: false, error: `producto_inexistente:${it.productoId}` };
       if (!producto.activo || !producto.esVendible || !producto.disponibleOnline || producto.pausadoOnline) {
         return { success: false, error: `producto_no_disponible:${producto.nombre}` };
+      }
+      // Fase 2 del tótem: reventa sin stock suficiente para lo pedido (suma por
+      // producto, en unidad base). El stock no se reserva al pedir: dos tótems
+      // con la última unidad entran igual y la caja lo ve al cobrar.
+      if (cfg.ocultarSinStock && controlaAgotado(producto)) {
+        if (!stockCache.has(producto.id)) {
+          const m = await stockDisponiblePorProducto(dataSource, [producto.id]);
+          stockCache.set(producto.id, m.get(producto.id) ?? 0);
+        }
+        const pres = (producto.presentaciones || []).find((x: any) => x.id === Number(it.presentacionId));
+        const unidades = Math.max(1, Number(it.cantidad) || 1) * (Number((pres as any)?.cantidad) || 1);
+        const pedido = (demanda.get(producto.id) ?? 0) + unidades;
+        demanda.set(producto.id, pedido);
+        if (pedido > (stockCache.get(producto.id) as number)) {
+          return { success: false, error: `producto_no_disponible:${producto.nombre}` };
+        }
       }
 
       // Precio de la opción elegida (todos los tipos), recalculado server-side.

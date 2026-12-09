@@ -7,17 +7,19 @@ import { ConfigService } from './core/config.service';
 import { MesaService } from './core/mesa.service';
 import { TotemService } from './core/totem.service';
 import { IconComponent } from './core/icon.component';
+import { TPipe } from './core/t.pipe';
+import { BANDERA_IDIOMA, NOMBRE_IDIOMA, Idioma } from './core/i18n';
 
 @Component({
   selector: 'sf-root',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, RouterLink, IconComponent],
+  imports: [CommonModule, RouterOutlet, RouterLink, IconComponent, TPipe],
   template: `
     <ng-container *ngIf="!esLlamador">
     <header class="topbar">
       <a routerLink="/" class="brand">{{ config.config.nombreComercio || 'Pedí Online' }}</a>
       <nav class="nav">
-        <button class="nav-link nav-login" *ngIf="totem.enTotem && !totem.bienvenida" (click)="totem.reiniciar()">Empezar de nuevo</button>
+        <button class="nav-link nav-login" *ngIf="totem.enTotem && !totem.bienvenida" (click)="totem.reiniciar()">{{ 'nav.empezar' | t }}</button>
         <ng-container *ngIf="!totem.enTotem">
         <a routerLink="/mis-pedidos" class="nav-link" *ngIf="auth.isAuthenticated" aria-label="Mis pedidos">
           <sf-icon name="receipt" [size]="21"></sf-icon>
@@ -30,7 +32,7 @@ import { IconComponent } from './core/icon.component';
       </nav>
     </header>
     <div class="mesa-banner" *ngIf="totem.enTotem && !totem.bienvenida && totem.consumo">
-      {{ totem.consumo === 'LLEVAR' ? 'Para llevar' : 'Para comer acá' }} · pagás en caja con tu número
+      {{ (totem.consumo === 'LLEVAR' ? 'banner.llevar' : 'banner.local') | t }} · {{ 'banner.pagas' | t }}
     </div>
     </ng-container>
     <div class="mesa-banner" *ngIf="mesa.enMesa">
@@ -43,29 +45,33 @@ import { IconComponent } from './core/icon.component';
     <!-- Tótem: fuera de servicio -->
     <div class="tt-overlay" *ngIf="totem.enTotem && !esLlamador && totem.ctx && !totem.ctx.disponible">
       <div class="tt-box">
-        <h1>{{ totem.ctx.nombreComercio || config.config.nombreComercio || '¡Hola!' }}</h1>
-        <p class="tt-big">Este tótem no está tomando pedidos ahora.</p>
-        <p>Pedí en la caja, por favor. ¡Gracias!</p>
+        <h1>{{ totem.ctx.nombreComercio || config.config.nombreComercio || ('fuera.titulo' | t) }}</h1>
+        <p class="tt-big">{{ 'fuera.texto' | t }}</p>
+        <p>{{ 'fuera.caja' | t }}</p>
       </div>
     </div>
     <!-- Tótem: bienvenida -->
     <div class="tt-overlay" *ngIf="totem.enTotem && !esLlamador && totem.bienvenida && (!totem.ctx || totem.ctx.disponible)">
       <div class="tt-box">
-        <h1>{{ totem.ctx?.nombreComercio || config.config.nombreComercio || '¡Bienvenido!' }}</h1>
-        <p class="tt-big">Tocá para hacer tu pedido</p>
-        <div class="tt-opciones">
-          <button class="tt-btn" *ngIf="totem.ctx?.consumoLocal !== false" (click)="totem.empezar('LOCAL')">🍽️<span>Comer acá</span></button>
-          <button class="tt-btn" *ngIf="totem.ctx?.paraLlevar !== false" (click)="totem.empezar('LLEVAR')">🛍️<span>Para llevar</span></button>
+        <div class="tt-idiomas" *ngIf="totem.idiomasDisponibles.length">
+          <button *ngFor="let i of totem.idiomasDisponibles" class="tt-idioma" [class.activo]="totem.idioma === i"
+                  (click)="totem.elegirIdioma(i)">{{ bandera(i) }} {{ nombreIdioma(i) }}</button>
         </div>
-        <p class="tt-muted">Pagás en la caja con el número de tu ticket.</p>
+        <h1>{{ totem.ctx?.nombreComercio || config.config.nombreComercio || ('bienvenida.titulo' | t) }}</h1>
+        <p class="tt-big">{{ 'bienvenida.tocar' | t }}</p>
+        <div class="tt-opciones">
+          <button class="tt-btn" *ngIf="totem.ctx?.consumoLocal !== false" (click)="totem.empezar('LOCAL')">🍽️<span>{{ 'bienvenida.comerAca' | t }}</span></button>
+          <button class="tt-btn" *ngIf="totem.ctx?.paraLlevar !== false" (click)="totem.empezar('LLEVAR')">🛍️<span>{{ 'bienvenida.llevar' | t }}</span></button>
+        </div>
+        <p class="tt-muted">{{ 'bienvenida.pagas' | t }}</p>
       </div>
     </div>
     <!-- Tótem: aviso de inactividad -->
     <div class="tt-overlay tt-aviso" *ngIf="totem.enTotem && totem.avisoVisible">
       <div class="tt-box">
-        <p class="tt-big">¿Seguís ahí?</p>
-        <p>Por tu privacidad, en {{ totem.avisoRestante }} segundos empezamos de nuevo.</p>
-        <button class="tt-btn tt-btn--wide" (click)="totem.sigoAca()">Sigo acá</button>
+        <p class="tt-big">{{ 'aviso.titulo' | t }}</p>
+        <p>{{ 'aviso.texto' | t:{ n: totem.avisoRestante } }}</p>
+        <button class="tt-btn tt-btn--wide" (click)="totem.sigoAca()">{{ 'aviso.sigo' | t }}</button>
       </div>
     </div>
   `,
@@ -101,6 +107,9 @@ import { IconComponent } from './core/icon.component';
     .tt-opciones { display: flex; gap: 24px; justify-content: center; flex-wrap: wrap; }
     .tt-btn { display: flex; flex-direction: column; align-items: center; gap: 12px; min-width: 240px; min-height: 200px; justify-content: center; font-size: 64px; border: 3px solid var(--sf-primary); background: #fff; color: var(--sf-text); border-radius: 24px; cursor: pointer; }
     .tt-btn span { font-size: 28px; font-weight: 700; }
+    .tt-idiomas { display: flex; gap: 12px; justify-content: center; margin-bottom: 20px; flex-wrap: wrap; }
+    .tt-idioma { min-height: 56px; padding: 0 20px; font-size: 22px; border-radius: 999px; border: 2px solid var(--sf-border, #ddd); background: #fff; color: var(--sf-text); cursor: pointer; }
+    .tt-idioma.activo { border-color: var(--sf-primary); font-weight: 700; }
     .tt-btn--wide { min-height: 80px; min-width: 320px; font-size: 28px; font-weight: 700; background: var(--sf-primary); color: #fff; margin: 16px auto 0; }
   `],
 })
@@ -110,6 +119,8 @@ export class AppComponent implements OnInit {
   config = inject(ConfigService);
   mesa = inject(MesaService);
   totem = inject(TotemService);
+  bandera(i: string): string { return BANDERA_IDIOMA[i as Idioma] || ''; }
+  nombreIdioma(i: string): string { return NOMBRE_IDIOMA[i as Idioma] || i; }
   /** Pantalla de llamado (tele del mostrador): sin barra ni overlays del tótem. */
   esLlamador = typeof window !== 'undefined' && /\/llamador/.test(window.location.pathname);
 

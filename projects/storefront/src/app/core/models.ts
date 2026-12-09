@@ -77,6 +77,8 @@ export interface MenuProducto {
   moneda: MenuMoneda | null;
   adicionales: MenuAdicional[];
   observaciones: MenuObservacion[];
+  /** Reventa sin stock (con «ocultar sin stock» prendido): se muestra en gris, sin botón. */
+  agotado?: boolean;
 }
 
 export interface MenuCategoria {

@@ -87,6 +87,7 @@
     "generate:web-api": "node scripts/generate-mobile-api-map.js",
     "prepare": "husky || true",
     "test:totem": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-totem-e2e.ts",
+    "test:totem-i18n": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-totem-i18n.ts",
     "test:mesa-qr": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-mesa-qr-e2e.ts",
     "test:transferencia-bancaria": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-transferencia-bancaria-e2e.ts",
     "test:reporte-ventas": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-reporte-ventas-e2e.ts",

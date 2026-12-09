@@ -4,19 +4,26 @@ import { RouterLink, Router } from '@angular/router';
 import { CartService } from '../../core/cart.service';
 import { AppImgPipe } from '../../core/app-img.pipe';
 import { IconComponent } from '../../core/icon.component';
+import { TotemService } from '../../core/totem.service';
+import { MenuService } from '../../core/menu.service';
+import { TPipe } from '../../core/t.pipe';
+import { MenuProducto } from '../../core/models';
+
+/** Máximo de sugeridos en pantalla (la config admite 6; se muestran los que no están en el carrito). */
+const MAX_SUGERIDOS_PANTALLA = 4;
 
 @Component({
   selector: 'sf-cart',
   standalone: true,
-  imports: [CommonModule, RouterLink, AppImgPipe, IconComponent],
+  imports: [CommonModule, RouterLink, AppImgPipe, IconComponent, TPipe],
   template: `
     <div class="sf-container cart-body">
-      <h1 class="title">Tu pedido</h1>
+      <h1 class="title">{{ totem.enTotem ? ('carrito.titulo' | t) : 'Tu pedido' }}</h1>
 
       <div class="empty sf-card" *ngIf="cart.items.length === 0">
         <div class="empty-ic"><sf-icon name="cart" [size]="40"></sf-icon></div>
-        <p>Tu carrito está vacío.</p>
-        <a routerLink="/" class="sf-btn sf-btn--ghost">Ver la carta</a>
+        <p>{{ totem.enTotem ? ('carrito.vacio' | t) : 'Tu carrito está vacío.' }}</p>
+        <a routerLink="/" class="sf-btn sf-btn--ghost">{{ totem.enTotem ? ('carrito.verCarta' | t) : 'Ver la carta' }}</a>
       </div>
 
       <div class="line" *ngFor="let it of cart.items">
@@ -44,7 +51,25 @@ import { IconComponent } from '../../core/icon.component';
     </div>
 
     <div class="sf-sticky-bar" *ngIf="cart.items.length > 0">
-      <button class="sf-btn sf-btn--block" (click)="continuar()">Continuar · {{ cart.subtotal | number:'1.0-2' }}</button>
+      <button class="sf-btn sf-btn--block" (click)="continuar()">{{ totem.enTotem ? ('carrito.continuar' | t) : 'Continuar' }} · {{ cart.subtotal | number:'1.0-2' }}</button>
+    </div>
+
+    <!-- Tótem fase 2: «¿Le sumás algo?», una sola vez por pedido -->
+    <div class="sug-overlay" *ngIf="sugeridos.length">
+      <div class="sug-box">
+        <h2>{{ 'sugeridos.titulo' | t }}</h2>
+        <div class="sug-grid">
+          <div class="sug-card" *ngFor="let p of sugeridos">
+            <div class="sug-photo" *ngIf="p.imageUrl | appImg as img" [style.background-image]="'url(' + img + ')'"></div>
+            <div class="sug-nombre">{{ p.nombre }}</div>
+            <div class="sug-precio">{{ p.moneda?.simbolo }} {{ p.precioDesde | number:'1.0-2' }}</div>
+            <button class="sug-add" [disabled]="agregados.has(p.id)" (click)="agregarSugerido(p)">
+              {{ (agregados.has(p.id) ? 'sugeridos.agregado' : 'sugeridos.agregar') | t }}
+            </button>
+          </div>
+        </div>
+        <button class="sug-no" (click)="irACheckout()">{{ (agregados.size ? 'sugeridos.seguir' : 'sugeridos.no') | t }}</button>
+      </div>
     </div>
   `,
   styles: [`
@@ -65,10 +90,66 @@ import { IconComponent } from '../../core/icon.component';
     .line-total { font-weight: 700; font-size: 15px; }
     .resumen { margin-top: 6px; }
     .resumen .row { display: flex; justify-content: space-between; font-size: 16px; }
+    .sug-overlay { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .sug-box { background: var(--sf-surface, #fff); border-radius: 24px; padding: 32px; max-width: 900px; width: 100%; text-align: center; }
+    .sug-box h2 { font-size: 36px; margin: 0 0 24px; color: var(--sf-primary); }
+    .sug-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
+    .sug-card { border: 2px solid var(--sf-border, #e5e5e5); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+    .sug-photo { width: 100%; aspect-ratio: 4/3; border-radius: 12px; background-size: cover; background-position: center; background-color: var(--sf-surface-alt); }
+    .sug-nombre { font-weight: 700; font-size: 20px; }
+    .sug-precio { font-size: 18px; color: var(--sf-text-muted); }
+    .sug-add { min-height: 60px; width: 100%; border: 0; border-radius: 14px; background: var(--sf-primary); color: #fff; font-size: 22px; font-weight: 700; cursor: pointer; }
+    .sug-add:disabled { background: var(--sf-success, #2e7d32); }
+    .sug-no { margin-top: 24px; min-height: 80px; min-width: 360px; border: 3px solid var(--sf-primary); background: #fff; color: var(--sf-text); border-radius: 20px; font-size: 26px; font-weight: 700; cursor: pointer; }
   `],
 })
 export class CartPage {
   cart = inject(CartService);
+  totem = inject(TotemService);
+  private menu = inject(MenuService);
   private router = inject(Router);
-  continuar(): void { this.router.navigate(['/checkout']); }
+  sugeridos: MenuProducto[] = [];
+  agregados = new Set<number>();
+
+  continuar(): void {
+    if (this.totem.enTotem && !this.totem.sugeridosMostrados) {
+      this.totem.sugeridosMostrados = true;
+      const ids = this.totem.ctx?.sugeridos || [];
+      const enCarrito = new Set(this.cart.items.map((i) => i.productoId));
+      this.sugeridos = ids
+        .map((id) => this.menu.producto(id))
+        .filter((p): p is MenuProducto => !!p && !p.agotado && !p.esPizza && !enCarrito.has(p.id))
+        .slice(0, MAX_SUGERIDOS_PANTALLA);
+      if (this.sugeridos.length) return;
+    }
+    this.irACheckout();
+  }
+
+  /** Producto de una sola opción y sin pizza: se agrega directo; si no, abre su ficha. */
+  agregarSugerido(p: MenuProducto): void {
+    this.totem.tocar();
+    if (p.opciones.length !== 1) {
+      this.sugeridos = [];
+      this.router.navigate(['/producto', p.id]);
+      return;
+    }
+    const op: any = p.opciones[0];
+    this.cart.agregar({
+      productoId: p.id,
+      nombreProducto: p.nombre,
+      imageUrl: p.imageUrl,
+      opcion: { tipo: op.tipo, label: op.label, presentacionId: op.presentacionId, recetaId: op.recetaId },
+      adicionales: [],
+      observaciones: [],
+      notaLibre: null,
+      cantidad: 1,
+      precioUnitario: Number(op.precio) || 0,
+    });
+    this.agregados.add(p.id);
+  }
+
+  irACheckout(): void {
+    this.sugeridos = [];
+    this.router.navigate(['/checkout']);
+  }
 }

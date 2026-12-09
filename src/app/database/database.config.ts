@@ -347,6 +347,7 @@ import { MovimientoClienteLiquidacionItem1794800000000 } from './migrations/1794
 import { TicketDisenos1795200000000 } from './migrations/1795200000000-TicketDisenos';
 import { AguinaldoSeparado1795300000000 } from './migrations/1795300000000-AguinaldoSeparado';
 import { TotemAutoatencion1795400000000 } from './migrations/1795400000000-TotemAutoatencion';
+import { TotemFase21795500000000 } from './migrations/1795500000000-TotemFase2';
 import { CuentaCliente } from './entities/pedidos-online/cuenta-cliente.entity';
 import { CodigoOtp } from './entities/pedidos-online/codigo-otp.entity';
 import { ZonaDelivery } from './entities/pedidos-online/zona-delivery.entity';
@@ -840,6 +841,7 @@ function getMigrations(driverType: 'sqlite' | 'postgres'): Function[] {
     TicketDisenos1795200000000,
     AguinaldoSeparado1795300000000,
     TotemAutoatencion1795400000000,
+    TotemFase21795500000000,
   ];
 }
 

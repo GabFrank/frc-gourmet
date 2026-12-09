@@ -26,6 +26,11 @@ import {
   registerTotemHandlers, ipValidaParaTotem, rucValido, expirarPedidosTotem, _resetLimiteIpTotem, imprimirTicketTotem,
 } from '../electron/handlers/totem.handler';
 import { TotemAutoatencion1795400000000 } from '../src/app/database/migrations/1795400000000-TotemAutoatencion';
+import { TotemFase21795500000000 } from '../src/app/database/migrations/1795500000000-TotemFase2';
+import { registerKdsHandlers } from '../electron/handlers/kds.handler';
+import { registerPedidosOnlineHandlers } from '../electron/handlers/pedidos-online.handler';
+import { pedidosTotemPorCobrar, sugeridosTotem } from '../electron/handlers/totem.handler';
+import { estadisticasAplicar } from '../electron/utils/ticket-disenos/aplicar';
 
 let passed = 0, failed = 0;
 function ok(cond: boolean, name: string, extra?: any) {
@@ -113,6 +118,12 @@ async function main() {
   registerPedidosOnlineConfigHandlers(ds, () => admin);
   registerPedidosOnlinePedidosHandlers(ds);
   registerTotemHandlers(ds, () => admin);
+  registerKdsHandlers(ds, () => admin);
+  registerPedidosOnlineHandlers(ds, () => admin);
+  for (const codigo of ['COMANDAS_KDS_OPERAR']) {
+    const permiso = await save(Permission, { codigo, descripcion: codigo, activo: true });
+    await save(RolePermission, { role, permission: permiso });
+  }
 
   console.log('\n[B] administración de tótems');
   const g = await invokeHandlerWithContext('guardar-totem', {}, { nombre: 'Tótem entrada', dispositivoId: disp1.id, baseUrl: 'https://x.com' });
@@ -241,6 +252,161 @@ async function main() {
     // Impresora apagada (puerto cerrado): no tira excepción, solo devuelve ok=false.
     const rf = await imprimirTicketTotem(ds, r1.pedidoId);
     ok(rf.ok === false, 'un fallo de impresión no rompe nada (ok=false, sin excepción)', rf);
+  }
+
+  console.log('\n[K] sugeridos del tótem');
+  {
+    const { StockMovimiento } = E('productos/stock-movimiento.entity');
+    const bebida = await save(Producto, { nombre: 'GASEOSA', tipo: 'RETAIL', activo: true, esVendible: true, disponibleOnline: true, pausadoOnline: false, controlaStock: true, iva: 10, subfamilia });
+    const presB = await save(Presentacion, { nombre: 'UNIDAD', cantidad: 1, principal: true, producto: bebida });
+    await save(PrecioVenta, { valor: 10000, principal: true, activo: true, moneda, tipoPrecio, presentacion: presB });
+    const agua = await save(Producto, { nombre: 'AGUA', tipo: 'RETAIL', activo: true, esVendible: true, disponibleOnline: true, pausadoOnline: false, controlaStock: true, iva: 10, subfamilia });
+    const presA = await save(Presentacion, { nombre: 'UNIDAD', cantidad: 1, principal: true, producto: agua });
+    await save(PrecioVenta, { valor: 8000, principal: true, activo: true, moneda, tipoPrecio, presentacion: presA });
+    await save(StockMovimiento, { producto: bebida, cantidad: 2, tipo: 'COMPRA', tipoReferencia: 'COMPRA', fecha: new Date(), activo: true });
+    // La hamburguesa de las pruebas anteriores no lleva control de stock.
+    await R(Producto).update({ id: producto.id }, { controlaStock: false });
+    const ids = [bebida.id, agua.id, pausado.id, producto.id, 9999, 9998, 9997];
+    const up = await invokeHandlerWithContext('update-tienda-online-config', {}, { totemSugeridos: ids });
+    ok(JSON.parse(up.config.totemSugeridos).length === 6, 'la config guarda como máximo 6 sugeridos', up.config.totemSugeridos);
+    let cfgK = await R(E('pedidos-online/tienda-online-config.entity').TiendaOnlineConfig).findOne({ where: {} });
+    let sug = await sugeridosTotem(ds, cfgK);
+    ok(JSON.stringify(sug) === JSON.stringify([bebida.id, agua.id, producto.id]), 'solo disponibles, en orden, sin pausados ni inexistentes', sug);
+    await invokeHandlerWithContext('update-tienda-online-config', {}, { ocultarSinStock: true });
+    cfgK = await R(E('pedidos-online/tienda-online-config.entity').TiendaOnlineConfig).findOne({ where: {} });
+    sug = await sugeridosTotem(ds, cfgK);
+    ok(JSON.stringify(sug) === JSON.stringify([bebida.id, producto.id]), 'con «ocultar sin stock», el agua sin stock sale de los sugeridos', sug);
+    const ctxK = await invokeHandlerWithContext('get-totem-online-por-token', {}, t3.token);
+    ok(Array.isArray(ctxK.sugeridos) && ctxK.sugeridos.length === 2 && JSON.stringify(ctxK.idiomas) === '["es"]', 'el contexto del tótem trae sugeridos e idiomas', ctxK);
+
+    console.log('\n[L] agotado por stock real');
+    const menu = await invokeHandlerWithContext('get-menu-online', {});
+    const mp = (id: number) => menu.productos.find((x: any) => x.id === id);
+    ok(mp(agua.id)?.agotado === true && mp(bebida.id)?.agotado === false, 'catálogo: agua sin stock «agotado», gaseosa con stock no', [mp(agua.id)?.agotado, mp(bebida.id)?.agotado]);
+    ok(mp(producto.id)?.agotado === false, 'producto sin control de stock nunca se marca');
+    const elab = await save(Producto, { nombre: 'MILANESA', tipo: 'ELABORADO_SIN_VARIACION', activo: true, esVendible: true, disponibleOnline: true, pausadoOnline: false, controlaStock: true, iva: 10, subfamilia });
+    const { controlaAgotado } = require('../electron/utils/stock-disponible.utils');
+    ok(controlaAgotado(elab) === false && controlaAgotado({ tipo: 'COMBO', controlaStock: true }) === false, 'elaborados y combos nunca se marcan');
+    await envejecer();
+    let rl = await call(base({ totemToken: t3.token, items: [{ productoId: agua.id, presentacionId: presA.id, cantidad: 1 }] }), { clientIp: '192.168.1.60' });
+    ok(String(rl?.error || '') === 'producto_no_disponible:AGUA', 'pedir algo sin stock → rechazado', rl);
+    rl = await call(base({ totemToken: t3.token, items: [{ productoId: bebida.id, presentacionId: presB.id, cantidad: 3 }] }), { clientIp: '192.168.1.60' });
+    ok(String(rl?.error || '') === 'producto_no_disponible:GASEOSA', 'pedir 3 con stock 2 → rechazado', rl);
+    rl = await call(base({ totemToken: t3.token, items: [{ productoId: bebida.id, presentacionId: presB.id, cantidad: 1 }, { productoId: bebida.id, presentacionId: presB.id, cantidad: 2 }] }), { clientIp: '192.168.1.60' });
+    ok(String(rl?.error || '') === 'producto_no_disponible:GASEOSA', 'suma por producto entre líneas (1 + 2 > 2) → rechazado', rl);
+    rl = await call(base({ totemToken: t3.token, items: [{ productoId: bebida.id, presentacionId: presB.id, cantidad: 2 }] }), { clientIp: '192.168.1.60' });
+    ok(rl?.success === true, 'pedir 2 con stock 2 → entra', rl);
+    await invokeHandlerWithContext('update-tienda-online-config', {}, { ocultarSinStock: false });
+    const menu2 = await invokeHandlerWithContext('get-menu-online', {});
+    ok(menu2.productos.every((x: any) => x.agotado === false), 'con el interruptor apagado no se marca nada');
+    await envejecer();
+    rl = await call(base({ totemToken: t3.token, items: [{ productoId: agua.id, presentacionId: presA.id, cantidad: 1 }] }), { clientIp: '192.168.1.61' });
+    ok(rl?.success === true, 'interruptor apagado: el pedido entra como hoy', rl);
+
+    console.log('\n[P] lista «Tótem por cobrar»');
+    const pc = await pedidosTotemPorCobrar(ds, new Date(Date.now() + 11 * 60_000));
+    ok(pc.length >= 2 && pc.every((x: any) => x.minutos >= 10 && x.demorado), 'solo TOTEM RECIBIDO, con minutos y demorado desde los 10', pc.map((x: any) => [x.turno, x.minutos]));
+    ok(pc.every((x, i) => i === 0 || Number(pc[i - 1].turno) <= Number(x.turno)), 'ordenados por turno');
+    const pcAhora = await pedidosTotemPorCobrar(ds);
+    ok(pcAhora.every((x: any) => !x.demorado), 'recién pedidos: no demorados');
+    const ids3 = (await R(PedidoOnline).find({ where: { estado: 'EN_PREPARACION' } })).map((x: any) => x.id);
+    ok(!pc.some((x: any) => ids3.includes(x.id)), 'no incluye los ya cobrados (en cocina)');
+  }
+
+  console.log('\n[M] LISTO automático desde el KDS');
+  {
+    const { ComandaItem } = E('ventas/comanda-item.entity');
+    await envejecer();
+    const rm = await call(base({ claveIdempotencia: 'k-m', totemToken: t3.token }), { clientIp: '192.168.1.70' });
+    const matM = await materializarPedidoOnlineEnVenta(ds, rm.pedidoId);
+    const vis = await R(VentaItem).find({ where: { venta: { id: matM.ventaId } } });
+    // Dos ítems de cocina para la misma venta (dos sectores).
+    const ci1 = await save(ComandaItem, { ventaItem: vis[0], estado: 'PENDIENTE', activo: true });
+    const ci2 = await save(ComandaItem, { ventaItem: vis[0], estado: 'PENDIENTE', activo: true });
+    const estadoM = async () => (await R(PedidoOnline).findOne({ where: { id: rm.pedidoId } })).estado;
+    await invokeHandlerWithContext('update-comanda-item-estado', {}, ci1.id, 'LISTO');
+    await invokeHandlerWithContext('update-comanda-item-estado', {}, ci2.id, 'LISTO');
+    ok(await estadoM() === 'EN_PREPARACION', 'interruptor apagado: el pedido no cambia');
+    await invokeHandlerWithContext('update-tienda-online-config', {}, { listoDesdeKds: true });
+    await R(ComandaItem).update({ id: ci1.id }, { estado: 'PENDIENTE' });
+    await R(ComandaItem).update({ id: ci2.id }, { estado: 'PENDIENTE' });
+    await invokeHandlerWithContext('update-comanda-item-estado', {}, ci1.id, 'LISTO');
+    ok(await estadoM() === 'EN_PREPARACION', 'con un ítem pendiente no pasa a LISTO');
+    const { marcarPedidoListoDesdeKds } = require('../electron/utils/pedido-listo-kds.utils');
+    const saved = await invokeHandlerWithContext('update-comanda-item-estado', {}, ci2.id, 'LISTO');
+    ok(saved?.estado === 'LISTO', 'el KDS guarda el ítem');
+    ok(await estadoM() === 'LISTO', 'todos listos → el pedido TOTEM pasa a LISTO');
+    ok(await marcarPedidoListoDesdeKds(ds, matM.ventaId) === null, 'idempotente: un segundo aviso no cambia nada');
+    const t3b = await R(Totem).findOne({ where: { id: t3.id } });
+    const llM = await invokeHandlerWithContext('get-totem-llamador', {}, t3b.tokenLlamador);
+    ok(llM.listos.filter((n: any) => n === rm.turno).length === 1, 'aparece una sola vez en «listos» del llamador', llM);
+    // Recall: el ítem vuelve, el pedido no.
+    await invokeHandlerWithContext('update-comanda-item-estado', {}, ci2.id, 'EN_PREPARACION');
+    ok(await estadoM() === 'LISTO', 'un recall no devuelve el pedido a EN_PREPARACION');
+    // Ítem de una venta que no es de pedido online: el KDS anda igual.
+    const ventaSuelta = await R(Venta).findOne({ where: { id: v1.id } });
+    const viS = await save(VentaItem, { venta: ventaSuelta, producto, presentacion, cantidad: 1, precioVentaUnitario: 1, precioCostoUnitario: 1, estado: 'ACTIVO', activo: true } as any).catch(() => null);
+    if (viS) {
+      const ciS = await save(ComandaItem, { ventaItem: viS, estado: 'PENDIENTE', activo: true });
+      const sS = await invokeHandlerWithContext('update-comanda-item-estado', {}, ciS.id, 'LISTO');
+      ok(sS?.estado === 'LISTO', 'ítem de una venta sin pedido online: el KDS lo guarda igual');
+    }
+    // Un pedido MESA_QR/DELIVERY no se toca.
+    const pMesa = await R(PedidoOnline).findOne({ where: { id: r3.pedidoId } });
+    await R(PedidoOnline).update({ id: pMesa.id }, { tipoPedido: 'MESA_QR', estado: 'EN_PREPARACION' });
+    const viMesa = await R(VentaItem).find({ where: { venta: { id: r3.ventaId } } });
+    const ciMesa = await save(ComandaItem, { ventaItem: viMesa[0], estado: 'PENDIENTE', activo: true });
+    await invokeHandlerWithContext('update-comanda-item-estado', {}, ciMesa.id, 'LISTO');
+    ok((await R(PedidoOnline).findOne({ where: { id: pMesa.id } })).estado === 'EN_PREPARACION', 'un pedido de mesa no se toca');
+    await R(PedidoOnline).update({ id: pMesa.id }, { tipoPedido: 'TOTEM' });
+  }
+
+  console.log('\n[O] cocina sin cobrar: no vence y el LISTO automático aplica');
+  {
+    const p3 = await R(PedidoOnline).findOne({ where: { id: r3.pedidoId } });
+    ok(!!p3.ventaId, 'materializado al crear (tiene venta)');
+    await expirarPedidosTotem(ds, new Date(Date.now() + 300 * 60_000));
+    const p3b = await R(PedidoOnline).findOne({ where: { id: r3.pedidoId } });
+    ok(p3b.estado !== 'CANCELADO', 'no se cancela por vencimiento', p3b.estado);
+  }
+
+  console.log('\n[N] ticket con el diseñador (PEDIDO_TOTEM)');
+  {
+    const ticketUtils = require('../electron/utils/ticket.utils');
+    const original = ticketUtils.printTicketSpec;
+    let capturado: any = null;
+    ticketUtils.printTicketSpec = async (_p: any, spec: any) => { capturado = spec; return { ok: true }; };
+    await imprimirTicketTotem(ds, r1.pedidoId);
+    const fabrica = JSON.stringify(capturado.lines);
+    ok(/TU TURNO/.test(fabrica), 'sin diseño activo: el ticket de siempre');
+    const { TicketDiseno } = E('sistema/ticket-diseno.entity');
+    const { invalidarCacheDisenos } = require('../electron/utils/ticket-disenos/aplicar');
+    await save(TicketDiseno, {
+      nombre: 'TOTEM GRANDE', tipoDocumento: 'PEDIDO_TOTEM', modo: 'ESCPOS', layout: 'FLUJO', activo: true,
+      definicion: JSON.stringify({ version: 1, bloques: [
+        { id: 'b1', tipo: 'texto', texto: 'NUMERO {{totem.turno}}', align: 'C', bold: true },
+        { id: 'b2', tipo: 'seccion', seccion: 'total' },
+      ] }),
+    } as any).catch((e: any) => console.error('    (no pude crear el diseño)', e?.message));
+    invalidarCacheDisenos?.();
+    const antes = estadisticasAplicar.disenosAplicados;
+    await imprimirTicketTotem(ds, r1.pedidoId);
+    const conDiseno = JSON.stringify(capturado.lines);
+    ok(estadisticasAplicar.disenosAplicados === antes + 1 && /NUMERO 1/.test(conDiseno) && /TOTAL/.test(conDiseno), 'con diseño activo: usa el diseño', conDiseno.slice(0, 300));
+    ticketUtils.printTicketSpec = original;
+  }
+
+  console.log('\n[I2] migración fase 2 down/up');
+  {
+    const qr2 = ds.createQueryRunner();
+    const cols = async () => (await qr2.query(`PRAGMA table_info("tienda_online_config")`)).map((c: any) => c.name);
+    await new TotemFase21795500000000().down(qr2);
+    ok(!(await cols()).includes('listo_desde_kds'), 'down quita las columnas (SQLite moderno)');
+    await new TotemFase21795500000000().up(qr2);
+    await new TotemFase21795500000000().up(qr2);
+    const c2 = await cols();
+    ok(c2.includes('listo_desde_kds') && c2.includes('ocultar_sin_stock') && c2.includes('totem_sugeridos'), 'up idempotente');
+    await qr2.release();
   }
 
   console.log('\n[I] migración down/up');

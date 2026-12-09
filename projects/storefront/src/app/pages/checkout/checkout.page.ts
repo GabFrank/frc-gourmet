@@ -9,6 +9,8 @@ import { ConfigService } from '../../core/config.service';
 import { MesaService } from '../../core/mesa.service';
 import { TotemService } from '../../core/totem.service';
 import { IconComponent } from '../../core/icon.component';
+import { TPipe } from '../../core/t.pipe';
+import { TEXTOS, idiomaActual, t } from '../../core/i18n';
 import { TipoPedido } from '../../core/models';
 
 declare const L: any;
@@ -16,7 +18,7 @@ declare const L: any;
 @Component({
   selector: 'sf-checkout',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [CommonModule, FormsModule, IconComponent, TPipe],
   templateUrl: './checkout.page.html',
   styleUrls: ['./checkout.page.scss'],
 })
@@ -171,9 +173,11 @@ export class CheckoutPage implements OnInit, OnDestroy {
     if (this.totem.enTotem) {
       if (this.enviando) return;
       const nombre = (this.totem.nombre || '').trim();
-      if (!nombre) { this.error = 'Escribí tu nombre para llamarte.'; return; }
+      if (!nombre) { this.error = t('error.falta_nombre'); return; }
       if (this.totem.conFactura && (!this.totem.ruc.trim() || !this.totem.razonSocial.trim())) {
-        this.error = 'Para la factura completá el RUC y la razón social, o sacá la opción de factura.';
+        this.error = idiomaActual() === 'es'
+          ? 'Para la factura completá el RUC y la razón social, o sacá la opción de factura.'
+          : t('error.falta_razon_social');
         return;
       }
       if (!this.claveEnvio) this.claveEnvio = this.nuevaClave();
@@ -200,7 +204,7 @@ export class CheckoutPage implements OnInit, OnDestroy {
           } else {
             this.totem.suspendido = false;
             if (res?.error !== 'totem_ocupado') this.claveEnvio = null;
-            this.error = this.mensajeError(res);
+            this.error = this.errorTotem(res);
           }
         },
         // Error de red: se conserva la clave; si el pedido sí llegó, el reintento
@@ -208,7 +212,9 @@ export class CheckoutPage implements OnInit, OnDestroy {
         error: () => {
           this.enviando = false;
           this.totem.suspendido = false;
-          this.error = 'No pudimos enviar tu pedido. Tocá «Confirmar» de nuevo o pedí ayuda en caja.';
+          this.error = idiomaActual() === 'es'
+            ? 'No pudimos enviar tu pedido. Tocá «Confirmar» de nuevo o pedí ayuda en caja.'
+            : t('error.generico');
         },
       });
       return;
@@ -294,6 +300,13 @@ export class CheckoutPage implements OnInit, OnDestroy {
   private nuevaClave(): string {
     try { return (crypto as any).randomUUID(); } catch { /* noop */ }
     return `k${Date.now()}${Math.random().toString(36).slice(2)}`;
+  }
+
+  /** Tótem: en español el mensaje de siempre; en pt/en, el del diccionario. */
+  private errorTotem(res: any): string {
+    if (idiomaActual() === 'es') return this.mensajeError(res);
+    const codigo = String(res?.error || '').split(':')[0];
+    return TEXTOS.es['error.' + codigo] ? t('error.' + codigo) : t('error.generico');
   }
 
   private mensajeError(res: any): string {

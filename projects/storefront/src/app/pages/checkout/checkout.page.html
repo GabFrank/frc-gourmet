@@ -1,5 +1,5 @@
 <div class="sf-container co">
-  <h1 class="co-title">Finalizar pedido</h1>
+  <h1 class="co-title">{{ totem.enTotem ? ('checkout.titulo' | t) : 'Finalizar pedido' }}</h1>
 
   <ng-container *ngIf="!totem.enTotem && !mesa.enMesa && !auth.isAuthenticated">
     <div class="sf-card">
@@ -16,15 +16,15 @@
   <!-- Modo TÓTEM: invitado con nombre y RUC opcional; paga en caja con el turno -->
   <ng-container *ngIf="totem.enTotem && config.config.abiertaAhora">
     <div class="sf-card">
-      <h3>¿A nombre de quién?</h3>
-      <input class="sf-input tt-input" [(ngModel)]="totem.nombre" placeholder="Tu nombre" maxlength="60" autocomplete="off" />
-      <p class="sf-muted prep">{{ totem.consumo === 'LLEVAR' ? 'Para llevar' : 'Para comer acá' }}</p>
+      <h3>{{ 'checkout.nombre' | t }}</h3>
+      <input class="sf-input tt-input" [(ngModel)]="totem.nombre" maxlength="60" autocomplete="off" />
+      <p class="sf-muted prep">{{ (totem.consumo === 'LLEVAR' ? 'banner.llevar' : 'banner.local') | t }}</p>
     </div>
     <div class="sf-card">
-      <label class="tt-check"><input type="checkbox" [(ngModel)]="totem.conFactura" /> Necesito factura con RUC</label>
+      <label class="tt-check"><input type="checkbox" [(ngModel)]="totem.conFactura" /> {{ 'checkout.factura' | t }}</label>
       <ng-container *ngIf="totem.conFactura">
-        <input class="sf-input tt-input mt" [(ngModel)]="totem.ruc" placeholder="RUC (ej. 1234567-8)" maxlength="20" inputmode="numeric" autocomplete="off" />
-        <input class="sf-input tt-input mt" [(ngModel)]="totem.razonSocial" placeholder="Razón social" maxlength="150" autocomplete="off" />
+        <input class="sf-input tt-input mt" [(ngModel)]="totem.ruc" [placeholder]="('checkout.ruc' | t) + ' (1234567-8)'" maxlength="20" inputmode="numeric" autocomplete="off" />
+        <input class="sf-input tt-input mt" [(ngModel)]="totem.razonSocial" [placeholder]="'checkout.razon' | t" maxlength="150" autocomplete="off" />
       </ng-container>
     </div>
     <div class="sf-card">
@@ -32,9 +32,9 @@
       <input class="sf-input tt-input" [(ngModel)]="notas" placeholder="Ej: sin cebolla" autocomplete="off" />
     </div>
     <div class="sf-card totales">
-      <div class="row grand"><strong>Total</strong><strong>{{ cart.subtotal | number:'1.0-2' }}</strong></div>
+      <div class="row grand"><strong>{{ 'carrito.total' | t }}</strong><strong>{{ cart.subtotal | number:'1.0-2' }}</strong></div>
     </div>
-    <p class="sf-muted pago"><sf-icon name="cash" [size]="15"></sf-icon>Pagás en la caja con el número de tu ticket.</p>
+    <p class="sf-muted pago"><sf-icon name="cash" [size]="15"></sf-icon>{{ 'checkout.pagas' | t }}</p>
     <p class="sf-error" *ngIf="error">{{ error }}</p>
   </ng-container>
 
@@ -125,6 +125,7 @@
 
 <div class="sf-sticky-bar" *ngIf="config.config.abiertaAhora && (totem.enTotem || mesa.enMesa || auth.isAuthenticated)">
   <button class="sf-btn sf-btn--block" [disabled]="enviando || cart.items.length === 0" (click)="confirmar()">
-    {{ enviando ? 'Enviando…' : ('Confirmar pedido · ' + (((mesa.enMesa || totem.enTotem) ? cart.subtotal : total) | number:'1.0-2')) }}
+    <ng-container *ngIf="totem.enTotem">{{ enviando ? ('checkout.enviando' | t) : (('checkout.confirmar' | t) + ' · ' + (cart.subtotal | number:'1.0-2')) }}</ng-container>
+    <ng-container *ngIf="!totem.enTotem">{{ enviando ? 'Enviando…' : ('Confirmar pedido · ' + (((mesa.enMesa || totem.enTotem) ? cart.subtotal : total) | number:'1.0-2')) }}</ng-container>
   </button>
 </div>

@@ -20,6 +20,13 @@ import { registerPublicOperation } from '../server/public-routes';
 import { getTiendaConfig, estaAbierta } from './pedidos-online-config.handler';
 import { ipEnRangosLan, normalizeIp } from '../utils/ip-lan.util';
 import { printTicketSpec, printerWidthToChars, TicketLine } from '../utils/ticket.utils';
+import { MarcasSecciones } from '../utils/ticket-disenos/secciones';
+import { aplicarDiseno } from '../utils/ticket-disenos/aplicar';
+import { contextoBase } from '../utils/ticket-disenos/contexto';
+import type { ContextoTicket, SeccionesTicket } from '../utils/ticket-disenos/render-escpos';
+import { registrarGeneradorMuestra } from './ticket-disenos.handler';
+import { controlaAgotado, stockDisponiblePorProducto } from '../utils/stock-disponible.utils';
+import { Producto } from '../../src/app/database/entities/productos/producto.entity';
 
 /**
  * Tótem de autoatención (canal TOTEM). Ver docs/planes/PLAN-totem-autoatencion.md.
@@ -212,7 +219,68 @@ export async function siguienteTurno(dataSource: DataSource, totemId: number, fe
   throw new Error('totem_sin_turnos');
 }
 
-/** Ticket del cliente: turno grande + qué hacer. Best-effort: nunca rompe el pedido. */
+/**
+ * Líneas de fábrica del ticket del tótem, con sus secciones y el contexto del
+ * diseñador (`PEDIDO_TOTEM`). Sin diseño activo se imprime exactamente esto.
+ */
+export async function armarTicketTotem(
+  dataSource: DataSource,
+  pedido: PedidoOnline,
+  totem: Totem,
+  width: number,
+): Promise<{ lines: TicketLine[]; secciones: SeccionesTicket; ctx: ContextoTicket }> {
+  const fmt = (n: number) => Math.round(Number(n) || 0).toLocaleString('es-PY');
+  const nombre = (pedido.nombreCliente || '').replace(/^T\d+ · /, '');
+  const consumoTxt = pedido.consumo === ConsumoTotem.LLEVAR ? 'PARA LLEVAR' : 'COMER ACA';
+  const minutos = Number(totem.minutosExpira) || 30;
+  const marcas = new MarcasSecciones();
+  const lines: TicketLine[] = [];
+  marcas.marcar('turno', lines);
+  lines.push(
+    { type: 'text', text: 'TU TURNO', align: 'C', bold: true },
+    { type: 'text', text: String(pedido.turno ?? ''), align: 'C', bold: true, size: 'big' },
+    { type: 'text', text: nombre, align: 'C' },
+    { type: 'text', text: consumoTxt, align: 'C', bold: true },
+    { type: 'separator' },
+  );
+  marcas.marcar('items', lines);
+  for (const it of pedido.items || []) {
+    lines.push({ type: 'kv', key: `${Number(it.cantidad)} x ${it.nombreProducto}`, value: fmt(Number(it.subtotal)) });
+  }
+  marcas.marcar('total', lines);
+  lines.push({ type: 'separator' });
+  lines.push({ type: 'kv', key: 'TOTAL', value: fmt(Number(pedido.total)), bold: true });
+  if (pedido.ruc) lines.push({ type: 'text', text: `FACTURA: ${pedido.ruc} ${pedido.razonSocial || ''}` });
+  marcas.marcar('pie', lines);
+  lines.push({ type: 'blank' });
+  lines.push({ type: 'text', text: 'PAGA EN CAJA CON ESTE NUMERO', align: 'C', bold: true });
+  lines.push({ type: 'text', text: `VALIDO POR ${minutos} MINUTOS`, align: 'C' });
+  lines.push({ type: 'text', text: new Date(pedido.createdAt).toLocaleString('es-PY'), align: 'C' });
+  void width;
+  const ctx = await contextoBase(dataSource, {
+    totem: {
+      turno: pedido.turno ?? '',
+      nombre,
+      consumo: consumoTxt,
+      total: Number(pedido.total) || 0,
+      ruc: pedido.ruc || '',
+      razonSocial: pedido.razonSocial || '',
+      validezMinutos: minutos,
+      fecha: new Date(pedido.createdAt),
+      puesto: totem.nombre,
+    },
+  }, {
+    items: (pedido.items || []).map((it: any) => ({
+      cantidad: Number(it.cantidad), nombre: it.nombreProducto, total: Number(it.subtotal),
+    })),
+  });
+  return { lines, secciones: marcas.cortar(lines), ctx };
+}
+
+/**
+ * Ticket del cliente: turno grande + qué hacer. Pasa por el diseñador de
+ * tickets (`PEDIDO_TOTEM`). Best-effort: nunca rompe el pedido.
+ */
 export async function imprimirTicketTotem(dataSource: DataSource, pedidoId: number): Promise<{ ok: boolean; error?: string }> {
   try {
     const pedido = await dataSource.getRepository(PedidoOnline).findOne({ where: { id: pedidoId }, relations: ['items'] });
@@ -222,29 +290,27 @@ export async function imprimirTicketTotem(dataSource: DataSource, pedidoId: numb
     const printer = await dataSource.getRepository(Printer).findOne({ where: { id: totem.printerId } });
     if (!printer) return { ok: false, error: 'impresora_no_encontrada' };
     const width = printerWidthToChars((printer as any).width);
-    const fmt = (n: number) => Math.round(Number(n) || 0).toLocaleString('es-PY');
-    const lines: TicketLine[] = [
-      { type: 'text', text: 'TU TURNO', align: 'C', bold: true },
-      { type: 'text', text: String(pedido.turno ?? ''), align: 'C', bold: true, size: 'big' },
-      { type: 'text', text: (pedido.nombreCliente || '').replace(/^T\d+ · /, ''), align: 'C' },
-      { type: 'text', text: pedido.consumo === ConsumoTotem.LLEVAR ? 'PARA LLEVAR' : 'COMER ACA', align: 'C', bold: true },
-      { type: 'separator' },
-    ];
-    for (const it of pedido.items || []) {
-      lines.push({ type: 'kv', key: `${Number(it.cantidad)} x ${it.nombreProducto}`, value: fmt(Number(it.subtotal)) });
-    }
-    lines.push({ type: 'separator' });
-    lines.push({ type: 'kv', key: 'TOTAL', value: fmt(Number(pedido.total)), bold: true });
-    if (pedido.ruc) lines.push({ type: 'text', text: `FACTURA: ${pedido.ruc} ${pedido.razonSocial || ''}` });
-    lines.push({ type: 'blank' });
-    lines.push({ type: 'text', text: 'PAGA EN CAJA CON ESTE NUMERO', align: 'C', bold: true });
-    lines.push({ type: 'text', text: `VALIDO POR ${Number(totem.minutosExpira) || 30} MINUTOS`, align: 'C' });
-    lines.push({ type: 'text', text: new Date(pedido.createdAt).toLocaleString('es-PY'), align: 'C' });
-    return await printTicketSpec(printer, { printerWidth: width, lines, cutAtEnd: true });
+    const t = await armarTicketTotem(dataSource, pedido, totem, width);
+    const finales = await aplicarDiseno(dataSource, 'PEDIDO_TOTEM', printer, width, t.ctx, t.secciones, t.lines);
+    return await printTicketSpec(printer, { printerWidth: width, lines: finales, cutAtEnd: true });
   } catch (e) {
     console.warn('[totem] imprimir ticket falló:', (e as any)?.message || e);
     return { ok: false, error: (e as any)?.message || 'error' };
   }
+}
+
+/** Vista previa del diseñador: el último pedido de tótem (sin imprimir nada). */
+function registrarMuestraTotem(): void {
+  registrarGeneradorMuestra('PEDIDO_TOTEM', async (ds, width) => {
+  const pedido = await ds.getRepository(PedidoOnline).findOne({
+    where: { tipoPedido: TipoPedidoOnline.TOTEM }, relations: ['items'], order: { id: 'DESC' },
+  });
+  if (!pedido?.totemId) return null;
+  const totem = await ds.getRepository(Totem).findOne({ where: { id: pedido.totemId } });
+  if (!totem) return null;
+  const t = await armarTicketTotem(ds, pedido, totem, width);
+  return { ctx: t.ctx, secciones: t.secciones, lines: t.lines };
+  });
 }
 
 /** Cancela los pedidos TOTEM sin cobrar (sin venta) que pasaron `minutosExpira`. */
@@ -295,13 +361,69 @@ function mapTotemAdmin(t: Totem, baseUrl?: string) {
     paraLlevar: t.paraLlevar,
     cocinaSinCobrar: t.cocinaSinCobrar,
     minutosExpira: t.minutosExpira,
+    idiomas: idiomasDe(t),
     urlTotem: `${base}/tienda?totem=${encodeURIComponent(t.token)}`,
     urlLlamador: `${base}/tienda/llamador?llamador=${encodeURIComponent(t.tokenLlamador)}`,
   };
 }
 
+export const IDIOMAS_TOTEM = ['es', 'pt', 'en'];
+/** Idiomas del tótem, siempre con español primero. */
+export function idiomasDe(t: Totem): string[] {
+  const l = String(t.idiomas || 'es').split(',').map((x) => x.trim()).filter((x) => IDIOMAS_TOTEM.includes(x));
+  return Array.from(new Set(['es', ...l]));
+}
+
+/**
+ * Sugeridos del tótem: los productos de la config que hoy estén disponibles
+ * (mismo filtro del catálogo: activo, vendible, online, no pausado y, con
+ * `ocultarSinStock`, con stock). Máximo 6, en el orden configurado.
+ */
+export async function sugeridosTotem(dataSource: DataSource, cfg: TiendaOnlineConfig): Promise<number[]> {
+  let ids: number[] = [];
+  try { ids = JSON.parse(cfg.totemSugeridos || '[]'); } catch { ids = []; }
+  ids = (Array.isArray(ids) ? ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 6);
+  if (!ids.length) return [];
+  const prods = await dataSource.getRepository(Producto).find({
+    where: { id: In(ids), activo: true, esVendible: true, disponibleOnline: true, pausadoOnline: false } as any,
+    select: { id: true, tipo: true, controlaStock: true } as any,
+  });
+  let validos = prods;
+  if (cfg.ocultarSinStock) {
+    const stock = await stockDisponiblePorProducto(dataSource, prods.filter(controlaAgotado).map((p) => p.id));
+    validos = prods.filter((p) => !stock.has(p.id) || (stock.get(p.id) as number) > 0);
+  }
+  const ok = new Set(validos.map((p) => p.id));
+  return ids.filter((id) => ok.has(id));
+}
+
+/** Pedidos TOTEM sin cobrar (RECIBIDO) del día, por turno, con minutos de espera. */
+export async function pedidosTotemPorCobrar(dataSource: DataSource, ahora = new Date()): Promise<any[]> {
+  const desde = new Date(ahora.getTime() - 12 * 3600_000);
+  const rows = await dataSource.getRepository(PedidoOnline).find({
+    where: { tipoPedido: TipoPedidoOnline.TOTEM, estado: EstadoPedidoOnline.RECIBIDO } as any,
+    order: { turno: 'ASC' },
+  });
+  return rows
+    .filter((p) => new Date(p.createdAt) >= desde)
+    .map((p) => {
+      const minutos = Math.floor((ahora.getTime() - new Date(p.createdAt).getTime()) / 60_000);
+      return {
+        id: p.id, numero: p.numero, turno: p.turno, totemId: p.totemId, nombreCliente: p.nombreCliente,
+        consumo: p.consumo, total: Number(p.total), ruc: p.ruc ?? null, createdAt: p.createdAt,
+        minutos, demorado: minutos >= 10,
+      };
+    });
+}
+
 export function registerTotemHandlers(dataSource: DataSource, getCurrentUser: () => Usuario | null): void {
   const repo = () => dataSource.getRepository(Totem);
+  registrarMuestraTotem();
+
+  ipcMain.handle('get-totem-por-cobrar', async () => {
+    await ensurePermission(dataSource, getCurrentUser, 'PEDIDOS_ONLINE_GESTIONAR');
+    return pedidosTotemPorCobrar(dataSource);
+  });
 
   // ── Admin ──
   ipcMain.handle('get-totems', async (_e: any, opts?: any) => {
@@ -339,6 +461,11 @@ export function registerTotemHandlers(dataSource: DataSource, getCurrentUser: ()
     t.paraLlevar = data?.paraLlevar !== undefined ? !!data.paraLlevar : (t.paraLlevar ?? true);
     if (!t.consumoLocal && !t.paraLlevar) return { success: false, error: 'falta_consumo' };
     t.cocinaSinCobrar = data?.cocinaSinCobrar !== undefined ? !!data.cocinaSinCobrar : (t.cocinaSinCobrar ?? false);
+    if (data?.idiomas !== undefined) {
+      const lista = (Array.isArray(data.idiomas) ? data.idiomas : String(data.idiomas).split(','))
+        .map((x: any) => String(x).trim().toLowerCase()).filter((x: string) => IDIOMAS_TOTEM.includes(x));
+      t.idiomas = Array.from(new Set(['es', ...lista])).join(',');
+    }
     const min = Number(data?.minutosExpira);
     t.minutosExpira = Number.isFinite(min) && min >= 5 && min <= 240 ? Math.round(min) : (t.minutosExpira || 30);
     await setEntityUserTracking(dataSource, t, getCurrentUser()?.id, !nuevo);
@@ -379,6 +506,9 @@ export function registerTotemHandlers(dataSource: DataSource, getCurrentUser: ()
       motivo: disp.motivo,
       nombreComercio: cfg.nombreComercio || null,
       minutosExpira: Number(totem.minutosExpira) || 30,
+      idiomas: idiomasDe(totem),
+      // Ids de producto para «¿Le sumás algo?»; el storefront los toma del catálogo.
+      sugeridos: disp.disponible ? await sugeridosTotem(dataSource, cfg) : [],
     };
   });
 

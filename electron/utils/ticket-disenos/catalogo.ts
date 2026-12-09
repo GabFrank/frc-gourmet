@@ -234,6 +234,31 @@ export const CATALOGO: Record<TipoDocumentoTicket, CatalogoTipo> = {
   },
   RECIBO_PAGO_CUOTA: { tipo: 'RECIBO_PAGO_CUOTA', etiqueta: 'Recibo de pago de cuota', secciones: SECCIONES_RECIBO, variables: RECIBO_VARS([]), listas: [] },
   ACREDITACION_POS: { tipo: 'ACREDITACION_POS', etiqueta: 'Acreditación POS', secciones: SECCIONES_RECIBO, variables: RECIBO_VARS([]), listas: [] },
+  PEDIDO_TOTEM: {
+    tipo: 'PEDIDO_TOTEM', etiqueta: 'Ticket del tótem (turno)',
+    secciones: [
+      { clave: 'turno', etiqueta: 'Turno, nombre y consumo' },
+      { clave: 'items', etiqueta: 'Productos' },
+      { clave: 'total', etiqueta: 'Total y datos de factura', obligatoria: true },
+      { clave: 'pie', etiqueta: 'Instrucciones y validez' },
+    ],
+    variables: [
+      ...EMPRESA,
+      { clave: 'totem.turno', etiqueta: 'N° de turno', ejemplo: '12' },
+      { clave: 'totem.nombre', etiqueta: 'Nombre del cliente', ejemplo: 'ANA' },
+      { clave: 'totem.consumo', etiqueta: 'Comer acá / para llevar', ejemplo: 'COMER ACA' },
+      { clave: 'totem.total', etiqueta: 'Total', formato: 'monto' },
+      { clave: 'totem.ruc', etiqueta: 'RUC para la factura' },
+      { clave: 'totem.razonSocial', etiqueta: 'Razón social' },
+      { clave: 'totem.validezMinutos', etiqueta: 'Validez (minutos)', ejemplo: '30' },
+      { clave: 'totem.fecha', etiqueta: 'Fecha del pedido', formato: 'fechahora' },
+      { clave: 'totem.puesto', etiqueta: 'Nombre del tótem' },
+    ],
+    listas: [{ clave: 'items', etiqueta: 'Productos', campos: [
+      { clave: 'cantidad', etiqueta: 'Cantidad', formato: 'cantidad' }, { clave: 'nombre', etiqueta: 'Producto' },
+      { clave: 'total', etiqueta: 'Total', formato: 'monto' },
+    ] }],
+  },
 };
 
 CATALOGO.PRECUENTA = { ...CATALOGO.VENTA, tipo: 'PRECUENTA', etiqueta: 'Pre-cuenta' };

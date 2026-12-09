@@ -38,6 +38,21 @@ export class TiendaOnlineConfig extends BaseModel {
   @Column({ name: 'permite_totem', type: 'boolean', default: false })
   permiteTotem!: boolean;
 
+  /** JSON con hasta 6 ids de producto que el tótem sugiere antes de confirmar (fase 2). */
+  @Column({ name: 'totem_sugeridos', type: 'text', nullable: true })
+  totemSugeridos?: string | null;
+
+  /**
+   * Marca «Agotado» los productos de reventa (RETAIL / RETAIL_INGREDIENTE con
+   * control de stock) sin stock, en tienda, mesa y tótem. Apagado por defecto.
+   */
+  @Column({ name: 'ocultar_sin_stock', type: 'boolean', default: false })
+  ocultarSinStock!: boolean;
+
+  /** El pedido TOTEM/PICKUP pasa a LISTO solo cuando cocina termina todo en el KDS. */
+  @Column({ name: 'listo_desde_kds', type: 'boolean', default: false })
+  listoDesdeKds!: boolean;
+
   /**
    * Exige que el pedido MESA_QR provenga de la red del local. El alpha está
    * expuesto a internet (app.frc-gourmet.com), así que se valida el IP de origen

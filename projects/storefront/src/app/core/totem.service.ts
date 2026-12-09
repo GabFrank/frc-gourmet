@@ -2,6 +2,7 @@ import { Injectable, NgZone, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { PublicApiService } from './public-api.service';
 import { CartService } from './cart.service';
+import { Idioma, resetIdioma, setIdioma, idiomaActual } from './i18n';
 
 const KEY = 'sf_totem_token';
 /** Segundos sin tocar la pantalla antes del aviso, y duración del aviso. */
@@ -26,6 +27,9 @@ export interface TotemCtx {
   motivo: string | null;
   nombreComercio?: string | null;
   minutosExpira?: number;
+  /** Fase 2: idiomas de la bienvenida (siempre con «es») y productos sugeridos. */
+  idiomas?: string[];
+  sugeridos?: number[];
 }
 
 /**
@@ -56,6 +60,8 @@ export class TotemService {
   conFactura = false;
   ruc = '';
   razonSocial = '';
+  /** «¿Le sumás algo?» se muestra una sola vez por pedido. */
+  sugeridosMostrados = false;
 
   // Inactividad
   avisoVisible = false;
@@ -108,10 +114,24 @@ export class TotemService {
     this.conFactura = false;
     this.ruc = '';
     this.razonSocial = '';
+    this.sugeridosMostrados = false;
+    resetIdioma();
     this.avisoVisible = false;
     this.suspendido = false;
     this.bienvenida = true;
     this.router.navigate(['/']);
+  }
+
+  get idioma(): Idioma { return idiomaActual(); }
+
+  get idiomasDisponibles(): string[] {
+    const l = this.ctx?.idiomas || ['es'];
+    return l.length > 1 ? l : [];
+  }
+
+  elegirIdioma(i: string): void {
+    setIdioma(i);
+    this.tocar();
   }
 
   tocar(): void {

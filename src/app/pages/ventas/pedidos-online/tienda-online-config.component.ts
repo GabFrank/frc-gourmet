@@ -5,6 +5,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatSelectModule } from '@angular/material/select';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
@@ -20,7 +21,7 @@ import { RepositoryService } from '../../../database/repository.service';
   standalone: true,
   imports: [
     CommonModule, FormsModule, MatCardModule, MatFormFieldModule, MatInputModule,
-    MatSlideToggleModule, MatButtonModule, MatIconModule, MatSnackBarModule,
+    MatSlideToggleModule, MatSelectModule, MatButtonModule, MatIconModule, MatSnackBarModule,
   ],
   template: `
     <div class="config-container">
@@ -69,7 +70,20 @@ import { RepositoryService } from '../../../database/repository.service';
         <h3 class="sub">Tótem de autoatención</h3>
         <div class="toggles">
           <mat-slide-toggle [(ngModel)]="cfg.permiteTotem" color="primary">Permitir tótem (los tótems se configuran en «Tótems de autoatención»)</mat-slide-toggle>
+          <mat-slide-toggle [(ngModel)]="cfg.listoDesdeKds" color="primary">
+            Pasar a «listo» solo cuando cocina termina todo en el KDS (tótem y retiro)
+          </mat-slide-toggle>
+          <mat-slide-toggle [(ngModel)]="cfg.ocultarSinStock" color="warn">
+            Mostrar «Agotado» en bebidas y reventa sin stock (tienda, mesa y tótem)
+          </mat-slide-toggle>
         </div>
+        <mat-form-field appearance="outline" class="lan-field">
+          <mat-label>Sugerir en el tótem («¿Le sumás algo?», hasta 6)</mat-label>
+          <mat-select multiple [(ngModel)]="sugeridos" (selectionChange)="limitarSugeridos()">
+            <mat-option *ngFor="let p of productosOnline" [value]="p.id">{{ p.nombre }}</mat-option>
+          </mat-select>
+          <mat-hint>Solo productos publicados online. Los agotados o pausados no se ofrecen.</mat-hint>
+        </mat-form-field>
 
         <h3 class="sub">Pedidos en mesa (QR autoservicio)</h3>
         <div class="toggles">
@@ -116,21 +130,45 @@ export class TiendaOnlineConfigComponent implements OnInit {
   cfg: any = { activa: true, permitePickup: true, permiteDelivery: true, prepTimeMinutos: 30, montoMinimoPedido: 0 };
   cargando = true;
   guardando = false;
+  /** Fase 2 del tótem: productos sugeridos (ids) y candidatos (carta online). */
+  sugeridos: number[] = [];
+  productosOnline: { id: number; nombre: string }[] = [];
 
   ngOnInit(): void {
+    this.cargarProductosOnline();
     this.repo.getTiendaOnlineConfig().subscribe({
-      next: (c) => { this.cfg = c || this.cfg; this.cargando = false; },
+      next: (c) => { this.cfg = c || this.cfg; this.sugeridos = this.parseSugeridos(this.cfg.totemSugeridos); this.cargando = false; },
       error: () => { this.cargando = false; },
     });
   }
 
+  private parseSugeridos(v: any): number[] {
+    try { const a = typeof v === 'string' ? JSON.parse(v) : v; return Array.isArray(a) ? a.map(Number) : []; } catch { return []; }
+  }
+
+  private async cargarProductosOnline(): Promise<void> {
+    try {
+      const menu = await (window as any).api.callIpc('get-menu-online');
+      this.productosOnline = (menu?.productos || []).map((p: any) => ({ id: p.id, nombre: p.nombre }));
+    } catch { this.productosOnline = []; }
+  }
+
+  limitarSugeridos(): void {
+    if (this.sugeridos.length > 6) {
+      this.sugeridos = this.sugeridos.slice(0, 6);
+      this.snack.open('Máximo 6 sugeridos', 'OK', { duration: 2000 });
+    }
+  }
+
   guardar(): void {
     this.guardando = true;
+    this.cfg.totemSugeridos = this.sugeridos;
     this.repo.updateTiendaOnlineConfig(this.cfg).subscribe({
       next: (res) => {
         this.guardando = false;
         if (res?.success) {
           this.cfg = res.config;
+          this.sugeridos = this.parseSugeridos(this.cfg.totemSugeridos);
           this.snack.open('Configuración guardada', 'OK', { duration: 2500 });
         } else {
           this.snack.open('No se pudo guardar', 'OK', { duration: 3000 });

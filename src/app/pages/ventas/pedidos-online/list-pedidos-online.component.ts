@@ -6,6 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
+import { MatInputModule } from '@angular/material/input';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { RepositoryService } from '../../../database/repository.service';
 import { HasPermissionDirective } from 'src/app/shared/directives/has-permission.directive';
@@ -28,6 +29,7 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
     MatIconModule,
     MatFormFieldModule,
     MatSelectModule,
+    MatInputModule,
     MatSnackBarModule,
     HasPermissionDirective,
   ],
@@ -36,6 +38,8 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
 })
 export class ListPedidosOnlineComponent implements OnInit, OnDestroy {
   pedidos: any[] = [];
+  /** Tótem por cobrar: búsqueda por número de turno. */
+  buscarTurno = '';
   cargando = false;
   filtroEstado = 'ACTIVOS';
   confirmandoRechazoId: number | null = null;
@@ -44,6 +48,7 @@ export class ListPedidosOnlineComponent implements OnInit, OnDestroy {
 
   readonly estados = [
     { value: 'ACTIVOS', label: 'Activos' },
+    { value: 'TOTEM_POR_COBRAR', label: 'Tótem por cobrar' },
     { value: 'RECIBIDO', label: 'Recibidos' },
     { value: 'ACEPTADO', label: 'Aceptados' },
     { value: 'EN_PREPARACION', label: 'En preparación' },
@@ -112,6 +117,10 @@ export class ListPedidosOnlineComponent implements OnInit, OnDestroy {
   }
 
   cargar(silencioso = false): void {
+    if (this.filtroEstado === 'TOTEM_POR_COBRAR') {
+      this.cargarTotemPorCobrar(silencioso);
+      return;
+    }
     if (!silencioso) this.cargando = true;
     const filtros: any = {};
     if (this.filtroEstado === 'ACTIVOS') {
@@ -128,6 +137,29 @@ export class ListPedidosOnlineComponent implements OnInit, OnDestroy {
         this.cargando = false;
       },
     });
+  }
+
+  /**
+   * Tótem fase 2: pedidos TOTEM sin cobrar del día, por turno, con los minutos
+   * de espera (en rojo desde los 10). El detalle viene de la bandeja de siempre.
+   */
+  private async cargarTotemPorCobrar(silencioso: boolean): Promise<void> {
+    if (!silencioso) this.cargando = true;
+    try {
+      const lista: any[] = (await (window as any).api.callIpc('get-totem-por-cobrar')) || [];
+      const detalle: any[] = await new Promise((ok) => this.repo.getPedidosOnlineAdmin({ estado: 'RECIBIDO' })
+        .subscribe({ next: (r) => ok(r || []), error: () => ok([]) }));
+      const porId = new Map(detalle.map((d) => [d.id, d]));
+      this.pedidos = lista.map((x) => ({ ...(porId.get(x.id) || {}), ...x, estado: 'RECIBIDO', tipoPedido: 'TOTEM' }));
+    } finally {
+      this.cargando = false;
+    }
+  }
+
+  get pedidosVisibles(): any[] {
+    if (this.filtroEstado !== 'TOTEM_POR_COBRAR') return this.pedidos;
+    const q = this.buscarTurno.trim();
+    return q ? this.pedidos.filter((p) => String(p.turno) === q) : this.pedidos;
   }
 
   aceptar(p: any): void {

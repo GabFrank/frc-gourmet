@@ -6,8 +6,9 @@ import { Receta } from '../../src/app/database/entities/productos/receta.entity'
 import { RecetaPresentacion } from '../../src/app/database/entities/productos/receta-presentacion.entity';
 import { RecetaAdicionalVinculacion } from '../../src/app/database/entities/productos/receta-adicional-vinculacion.entity';
 import { ProductoObservacion } from '../../src/app/database/entities/productos/producto-observacion.entity';
-import { getPizzaConfig } from './pedidos-online-config.handler';
+import { getPizzaConfig, getTiendaConfig } from './pedidos-online-config.handler';
 import { registerPublicOperation } from '../server/public-routes';
+import { controlaAgotado, stockDisponiblePorProducto } from '../utils/stock-disponible.utils';
 
 /**
  * Handlers de PEDIDOS ONLINE — menú publicable (carta) para el storefront.
@@ -68,6 +69,13 @@ export function registerPedidosOnlineHandlers(
       ],
       order: { nombre: 'ASC' },
     });
+
+    // Fase 2 del tótem: con `ocultarSinStock`, la reventa sin stock sale «Agotado»
+    // (no desaparece, para que la carta no salte).
+    const cfgTienda = await getTiendaConfig(dataSource);
+    const stock = cfgTienda.ocultarSinStock
+      ? await stockDisponiblePorProducto(dataSource, (productos as any[]).filter(controlaAgotado).map((x) => x.id))
+      : new Map<number, number>();
 
     const categoriasMap = new Map<number | string, { id: number | string; nombre: string }>();
     const SIN_CAT = { id: 'SIN_CATEGORIA', nombre: 'OTROS' };
@@ -257,6 +265,7 @@ export function registerPedidosOnlineHandlers(
         moneda,
         adicionales,
         observaciones,
+        agotado: stock.has(p.id) ? (stock.get(p.id) as number) <= 0 : false,
       });
     }
 

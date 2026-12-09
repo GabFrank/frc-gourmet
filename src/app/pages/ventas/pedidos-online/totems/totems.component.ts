@@ -20,6 +20,7 @@ interface TotemAdmin {
   paraLlevar: boolean;
   cocinaSinCobrar: boolean;
   minutosExpira: number;
+  idiomas: string[];
   urlTotem?: string;
   urlLlamador?: string;
   qrTotem?: string;
@@ -78,6 +79,11 @@ const ERRORES: Record<string, string> = {
         <mat-slide-toggle [(ngModel)]="e.paraLlevar">Para llevar</mat-slide-toggle>
         <mat-slide-toggle [(ngModel)]="e.cocinaSinCobrar">Mandar a cocina sin cobrar</mat-slide-toggle>
       </div>
+      <div class="row toggles">
+        <span class="hint">Idiomas de la pantalla (siempre en español):</span>
+        <mat-slide-toggle [ngModel]="tieneIdioma(e, 'pt')" (ngModelChange)="toggleIdioma(e, 'pt', $event)">Português</mat-slide-toggle>
+        <mat-slide-toggle [ngModel]="tieneIdioma(e, 'en')" (ngModelChange)="toggleIdioma(e, 'en', $event)">English</mat-slide-toggle>
+      </div>
       <p class="hint" *ngIf="e.cocinaSinCobrar">⚠️ Con esto el pedido va a cocina apenas el cliente lo confirma, aunque después no lo pague.</p>
       <div class="row">
         <button mat-flat-button color="primary" (click)="guardar()" [disabled]="guardando">Guardar</button>
@@ -89,7 +95,7 @@ const ERRORES: Record<string, string> = {
       <mat-card *ngFor="let t of totems" class="totem" [class.inactivo]="!t.activo">
         <div class="head"><strong>{{ t.nombre }}</strong><span class="estado">{{ t.activo ? 'Activo' : 'Apagado' }}</span></div>
         <div class="detalle">Puesto: {{ nombreDispositivo(t.dispositivoId) }} · {{ t.consumoLocal ? 'Comer acá' : '' }}{{ t.consumoLocal && t.paraLlevar ? ' / ' : '' }}{{ t.paraLlevar ? 'Para llevar' : '' }}</div>
-        <div class="detalle">{{ t.cocinaSinCobrar ? 'Va a cocina al pedir' : 'Va a cocina al cobrar' }} · vence a los {{ t.minutosExpira }} min</div>
+        <div class="detalle">{{ t.cocinaSinCobrar ? 'Va a cocina al pedir' : 'Va a cocina al cobrar' }} · vence a los {{ t.minutosExpira }} min · {{ (t.idiomas || ['es']).join(' / ').toUpperCase() }}</div>
         <img *ngIf="t.qrTotem" class="qr" [src]="t.qrTotem" alt="QR del tótem" />
         <div class="url"><span>Tótem:</span> <code>{{ t.urlTotem }}</code> <button mat-icon-button (click)="copiar(t.urlTotem)"><mat-icon>content_copy</mat-icon></button></div>
         <div class="url"><span>Llamador:</span> <code>{{ t.urlLlamador }}</code> <button mat-icon-button (click)="copiar(t.urlLlamador)"><mat-icon>content_copy</mat-icon></button></div>
@@ -168,12 +174,23 @@ export class TotemsComponent implements OnInit {
   nuevo(): void {
     this.editando = {
       nombre: '', activo: true, dispositivoId: null, printerId: null,
-      consumoLocal: true, paraLlevar: true, cocinaSinCobrar: false, minutosExpira: 30,
+      consumoLocal: true, paraLlevar: true, cocinaSinCobrar: false, minutosExpira: 30, idiomas: ['es'],
     };
   }
 
   editar(t: TotemAdmin): void {
-    this.editando = { ...t };
+    this.editando = { ...t, idiomas: [...(t.idiomas || ['es'])] };
+  }
+
+  tieneIdioma(t: TotemAdmin, idioma: string): boolean {
+    return (t.idiomas || []).includes(idioma);
+  }
+
+  toggleIdioma(t: TotemAdmin, idioma: string, on: boolean): void {
+    const set = new Set(t.idiomas || ['es']);
+    if (on) set.add(idioma); else set.delete(idioma);
+    set.add('es');
+    t.idiomas = ['es', 'pt', 'en'].filter((x) => set.has(x));
   }
 
   async guardar(): Promise<void> {

@@ -122,6 +122,16 @@ export function registerPedidosOnlineConfigHandlers(
     if (data.rangoLanMesa !== undefined) cfg.rangoLanMesa = data.rangoLanMesa ? String(data.rangoLanMesa).trim() : undefined;
     // Canal TOTEM (tótem de autoatención)
     if (data.permiteTotem !== undefined) cfg.permiteTotem = !!data.permiteTotem;
+    // Fase 2 del tótem
+    if (data.totemSugeridos !== undefined) {
+      let lista: any = data.totemSugeridos;
+      if (typeof lista === 'string') { try { lista = JSON.parse(lista); } catch { lista = []; } }
+      const ids = (Array.isArray(lista) ? lista : [])
+        .map((x: any) => Number(x)).filter((n: number) => Number.isInteger(n) && n > 0);
+      cfg.totemSugeridos = ids.length ? JSON.stringify(Array.from(new Set(ids)).slice(0, 6)) : null;
+    }
+    if (data.ocultarSinStock !== undefined) cfg.ocultarSinStock = !!data.ocultarSinStock;
+    if (data.listoDesdeKds !== undefined) cfg.listoDesdeKds = !!data.listoDesdeKds;
     const saved = await repo.save(cfg);
     return { success: true, config: { ...saved, abiertaAhora: estaAbierta(saved) } };
   });
