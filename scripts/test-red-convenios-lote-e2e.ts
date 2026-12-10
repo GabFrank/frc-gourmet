@@ -1,0 +1,135 @@
+/**
+ * Red de convenios, G4 (#381): cierre mensual por lote, lado ACREEDORA (parcial: armar, proponer, observación v2,
+ * confirmación vieja/vigente, venta 23:30 del último día del mes, uuid v3 de la deuda, convenioLoteEstado).
+ * PENDIENTE: aplicar, empleadora, liquidación CONSUMO_CONVENIO, anulación (ver /estacion/notas/red-g4-progreso.md).
+ * RED_PG_B=<base>: corre en Postgres.
+ */
+import 'reflect-metadata';
+import './_electron-mock';
+import * as path from 'path';
+import * as fs from 'fs';
+import { DataSource } from 'typeorm';
+
+import { getDataSourceOptions } from '../src/app/database/database.config';
+import { RedEmpresaPar, RedEnvio } from '../src/app/database/entities/red/red-convenios.entity';
+import { RedVinculo, RedVinculoEstado } from '../src/app/database/entities/red/red-vinculo.entity';
+import { RedLote, RedLoteEstado as E } from '../src/app/database/entities/red/red-lote.entity';
+import { Empresa } from '../src/app/database/entities/sistema/empresa.entity';
+import { hashLote } from '../electron/services/red/contrato-hash';
+import {
+  armarLote, convenioLoteEstado, datosHash, deudaUuidLote, LOTE_PROPUESTO, proponerLote, rangoPeriodo,
+  recibirConfirmado, recibirObservado, uuidV3Java,
+} from '../electron/services/red/red-lote.service';
+
+let passed = 0, failed = 0;
+function ok(cond: boolean, name: string, extra?: any) {
+  if (cond) { passed++; console.log(`  ✓ ${name}`); }
+  else { failed++; console.error(`  ✗ ${name}`, extra !== undefined ? JSON.stringify(extra) : ''); }
+}
+
+async function nuevaBase(): Promise<DataSource> {
+  const tmpDir = path.resolve(__dirname, '../.tmp');
+  if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
+  const dbFile = path.join(tmpDir, 'test-red-lote.db');
+  if (fs.existsSync(dbFile)) fs.unlinkSync(dbFile);
+  const pg = process.env['RED_PG_B'];
+  const ds = pg
+    ? new DataSource({ ...(getDataSourceOptions(tmpDir, { type: 'postgres', host: process.env['PGHOST'] || '127.0.0.1', database: pg, username: process.env['PGUSER'] || 'postgres', password: process.env['PGPASSWORD'] || '' } as any) as any), synchronize: false, migrationsRun: false })
+    : new DataSource({ ...(getDataSourceOptions(tmpDir) as any), database: dbFile, synchronize: false, migrationsRun: false });
+  await ds.initialize();
+  if (pg) { await ds.query('DROP SCHEMA public CASCADE'); await ds.query('CREATE SCHEMA public'); }
+  await ds.runMigrations({ transaction: 'each' });
+  console.log(`[red-lote] ${pg ? 'postgres' : 'sqlite'}`);
+  return ds;
+}
+
+async function main() {
+  console.log('[0] uuid v3 y período');
+  // PENDIENTE: vector dorado de UUID.nameUUIDFromBytes pedido a Comercial; por ahora, forma de v3.
+  ok(/^[0-9a-f]{8}-[0-9a-f]{4}-3[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(uuidV3Java('hola')),
+    'uuidV3Java tiene versión 3 y variante IETF', uuidV3Java('hola'));
+  ok(deudaUuidLote('a', 1) === uuidV3Java('convenio-lote-deuda:a:1') && deudaUuidLote('a', 1) !== deudaUuidLote('a', 2), 'uuid de deuda por (lote, versión)');
+  const r = rangoPeriodo('2026-12');
+  ok(r.inicio === '2026-12-01T00:00' && r.corte === '2027-01-01T00:00', 'rango de diciembre cruza el año', r);
+
+  const B = await nuevaBase();
+  const pg = B.options.type === 'postgres';
+  await B.getRepository(Empresa).save(B.getRepository(Empresa).create({ nombre: 'FRANCO GOURMET', ruc: '80000002-2', redConveniosHabilitada: true } as any));
+  const par = await B.getRepository(RedEmpresaPar).save({ nombre: 'DON FRANCO', ruc: '80000001-1', urlApi: 'https://x.test', activo: true });
+
+  // Datos mínimos: persona/cliente vinculados, ventas a crédito con su CPC y cuota.
+  const ins = async (sql: string, params: any[]): Promise<number> => {
+    if (pg) {
+      const ph = sql.replace(/\?/g, (() => { let i = 0; return () => `$${++i}`; })());
+      const res = await B.query(ph + ' RETURNING id', params);
+      return Number(res[0].id);
+    }
+    await B.query(sql, params);
+    return Number((await B.query('SELECT last_insert_rowid() AS id'))[0].id);
+  };
+  const persona = await ins(`INSERT INTO personas (nombre, documento, "tipoDocumento") VALUES (?, ?, ?)`, ['JUAN', '4567890', 'CI']);
+  const cliente = await ins(`INSERT INTO clientes (persona_id, credito, limite_credito) VALUES (?, ?, ?)`, [persona, pg ? true : 1, 1000000]);
+  await B.getRepository(RedVinculo).save({ empresaParId: par.id, tipoDoc: 'CI', documentoCanonico: '4567890', idRemoto: '77', nombre: 'JUAN',
+    version: 1, clienteId: cliente, estado: RedVinculoEstado.VINCULADO, autorizacionDescuento: true } as any);
+  const moneda = Number((await B.query(`SELECT id FROM monedas ORDER BY id LIMIT 1`))[0]?.id ?? 0) || await ins(`INSERT INTO monedas (denominacion, simbolo) VALUES (?, ?)`, ['GUARANI', 'Gs']);
+  const venta = async (utc: string, monto: number) => {
+    const v = await ins(`INSERT INTO ventas (cliente_id, estado, created_at, updated_at) VALUES (?, ?, ?, ?)`, [cliente, 'CONCLUIDA', utc, utc]);
+    const c = await ins(`INSERT INTO cuentas_por_cobrar (cliente_id, tipo, monto_total, monto_cobrado, cantidad_cuotas, fecha_inicio, moneda_id, estado, venta_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [cliente, 'CREDITO_VENTA', monto, 0, 1, utc.slice(0, 10), moneda, 'ACTIVO', v]);
+    const q = await ins(`INSERT INTO cuentas_por_cobrar_cuotas (cuenta_por_cobrar_id, numero, fecha_vencimiento, monto, monto_cobrado, estado) VALUES (?, ?, ?, ?, ?, ?)`,
+      [c, 1, utc.slice(0, 10), monto, 0, 'PENDIENTE']);
+    return { v, c, q };
+  };
+  // Asunción UTC-3: 30/11 23:30 local = 01/12 02:30 UTC → noviembre. 01/12 00:30 local = 01/12 03:30 UTC → diciembre.
+  const vNov = await venta('2026-12-01 02:30:00', 50000);
+  const vNov2 = await venta('2026-11-10 15:00:00', 30000);
+  const vDic = await venta('2026-12-01 03:30:00', 20000);
+
+  console.log('\n[1] Armar lote de noviembre');
+  const { lote, items } = await armarLote(B.manager, par.id, '2026-11', null);
+  const cuotas = items.map((i) => i.cuotaId).sort();
+  ok(cuotas.length === 2 && cuotas.includes(vNov.q) && cuotas.includes(vNov2.q) && !cuotas.includes(vDic.q),
+    'la venta de las 23:30 del 30/11 (hora de Asunción) cae en noviembre; la del 01/12 00:30 no', items);
+  ok(Number(lote.total) === 80000 && lote.estado === E.BORRADOR && lote.version === 1, 'total 80000, BORRADOR v1', lote);
+  ok(items.find((i) => i.cuotaId === vNov.q)?.fechaVenta === '2026-11-30T23:30', 'fechaVenta en hora local formato Java', items.map((i) => i.fechaVenta));
+  ok(lote.hash === hashLote(datosHash(lote, items)), 'hash v1 del contrato');
+
+  console.log('\n[2] Proponer');
+  await proponerLote(B.manager, lote.id, null);
+  const env = await B.getRepository(RedEnvio).find({ where: { tipo: LOTE_PROPUESTO } as any });
+  const pay = JSON.parse((env[0] as any).payload);
+  ok(env.length === 1 && pay.uuid === lote.uuid && pay.version === 1 && pay.total === '80000' && pay.items.length === 2, 'encola LOTE_PROPUESTO v1', pay);
+  let err = ''; try { await armarLote(B.manager, par.id, '2026-11', null); } catch (e: any) { err = e.message; }
+  ok(/Ya hay un lote PROPUESTO/.test(err), 'no arma otro lote del mismo período', err);
+  const dic = await armarLote(B.manager, par.id, '2026-12', null);
+  ok(dic.items.length === 1 && dic.items[0].cuotaId === vDic.q, 'diciembre solo trae la venta de diciembre (no repite cuotas en lote)', dic.items);
+
+  console.log('\n[3] Observación → v2');
+  const obsItem = items.find((i) => i.cuotaId === vNov2.q)!;
+  await recibirObservado(B.manager, par, { uuid: lote.uuid, version: 1, items: [{ itemUuid: obsItem.itemUuid, motivo: 'no reconoce' }] });
+  let l = await B.getRepository(RedLote).findOneByOrFail({ id: lote.id });
+  ok(l.version === 2 && Number(l.total) === 50000 && l.estado === E.PROPUESTO && l.hash !== lote.hash, 'saca el ítem observado y re-propone v2', l);
+  const env2 = await B.getRepository(RedEnvio).find({ where: { tipo: LOTE_PROPUESTO } as any, order: { id: 'ASC' } as any });
+  ok(env2.length === 2 && JSON.parse((env2[1] as any).payload).version === 2, 'encola LOTE_PROPUESTO v2');
+  await recibirObservado(B.manager, par, { uuid: lote.uuid, version: 1, items: [] });
+  ok((await B.getRepository(RedLote).findOneByOrFail({ id: lote.id })).version === 2, 'observación de versión vieja se ignora');
+
+  console.log('\n[4] Confirmación vieja y vigente');
+  await recibirConfirmado(B.manager, par, { uuid: lote.uuid, version: 1, hash: lote.hash });
+  l = await B.getRepository(RedLote).findOneByOrFail({ id: lote.id });
+  const env3 = await B.getRepository(RedEnvio).count({ where: { tipo: LOTE_PROPUESTO } as any });
+  ok(l.estado === E.PROPUESTO && env3 === 3, 'confirmación de v1 se ignora y se reenvía la vigente', { estado: l.estado, env3 });
+  err = ''; try { await recibirConfirmado(B.manager, par, { uuid: lote.uuid, version: 2, hash: 'x' }); } catch (e: any) { err = e.message; }
+  ok(/Hash/.test(err), 'confirmación con hash distinto: error', err);
+  await recibirConfirmado(B.manager, par, { uuid: lote.uuid, version: 2, hash: l.hash });
+  l = await B.getRepository(RedLote).findOneByOrFail({ id: lote.id });
+  ok(l.estado === E.CONFIRMADO, 'confirmación vigente: CONFIRMADO', l.estado);
+  const est = await convenioLoteEstado(B.manager, [lote.uuid, 'otro']);
+  ok(est.length === 1 && est[0].estado === 'CONFIRMADO' && est[0].version === 2, 'convenioLoteEstado', est);
+
+  await B.destroy();
+  console.log(`\n[red-lote] ${passed} ok, ${failed} fallas`);
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

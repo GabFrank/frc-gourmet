@@ -1,0 +1,278 @@
+import { createHash, randomUUID } from 'crypto';
+import { EntityManager } from 'typeorm';
+import { Empresa } from '../../../src/app/database/entities/sistema/empresa.entity';
+import { RedEmpresaPar } from '../../../src/app/database/entities/red/red-convenios.entity';
+import { RedLote, RedLoteEstado, RedLoteEvento, RedLoteItem } from '../../../src/app/database/entities/red/red-lote.entity';
+import { encolar } from './red-convenios.service';
+import { aHoraAsuncion, hashLote, javaLocalDateTime, montoPlano } from './contrato-hash';
+
+/**
+ * Red de convenios, G4 (#381): cierre mensual por lote, lado ACREEDORA (armar, proponer, recibir la respuesta).
+ * Réplica de `CierreConvenioService` / `ConvenioLoteConciliador` de FRC Comercial (contrato-lote.md).
+ *
+ * PENDIENTE (ver /estacion/notas/red-g4-progreso.md): aplicar (cobro sin caja + deuda CONVENIO), lado empleadora,
+ * anulación y manejadores LOTE_* en red-routes.
+ */
+
+export const LOTE_PROPUESTO = 'LOTE_PROPUESTO';
+export const LOTE_OBSERVADO = 'LOTE_OBSERVADO';
+export const LOTE_CONFIRMADO = 'LOTE_CONFIRMADO';
+export const LOTE_APLICADO = 'LOTE_APLICADO';
+export const LOTE_ANULACION_PEDIDA = 'LOTE_ANULACION_PEDIDA';
+export const LOTE_ANULACION_RECHAZADA = 'LOTE_ANULACION_RECHAZADA';
+export const LOTE_ANULADO = 'LOTE_ANULADO';
+
+export class RedLoteError extends Error {}
+
+const E = RedLoteEstado;
+const ABIERTOS = [E.BORRADOR, E.PROPUESTO, E.OBSERVADO, E.CONFIRMADO];
+
+/** UUID v3 (`UUID.nameUUIDFromBytes` de Java): MD5 del texto UTF-8 con versión 3 y variante IETF. */
+export function uuidV3Java(nombre: string): string {
+  const b = createHash('md5').update(nombre, 'utf8').digest();
+  b[6] = (b[6] & 0x0f) | 0x30;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = b.toString('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/** uuid de la deuda CONVENIO de una versión del lote (contrato-lote.md). */
+export function deudaUuidLote(loteUuid: string, version: number): string {
+  return uuidV3Java(`convenio-lote-deuda:${loteUuid}:${version}`);
+}
+
+/** Rango [inicio, corte) del período mensual en hora local de Asunción, como `LocalDateTime.toString()`. */
+export function rangoPeriodo(periodo: string): { inicio: string; corte: string } {
+  const m = /^(\d{4})-(\d{2})$/.exec(periodo);
+  if (!m) throw new RedLoteError('Período inválido (AAAA-MM)');
+  const anio = Number(m[1]);
+  const mes = Number(m[2]);
+  if (mes < 1 || mes > 12) throw new RedLoteError('Período inválido (AAAA-MM)');
+  const sig = mes === 12 ? { anio: anio + 1, mes: 1 } : { anio, mes: mes + 1 };
+  return {
+    inicio: javaLocalDateTime({ anio, mes, dia: 1, hora: 0, minuto: 0 }),
+    corte: javaLocalDateTime({ anio: sig.anio, mes: sig.mes, dia: 1, hora: 0, minuto: 0 }),
+  };
+}
+
+/** Clave comparable (AAAA-MM-DDTHH:mm:ss.SSS) de una fecha local en formato Java. */
+function claveLocal(s: string): string {
+  const [f, h = '00:00'] = s.split('T');
+  const [hm, frac = '0'] = h.split('.');
+  const p = hm.split(':');
+  return `${f}T${p[0]}:${p[1]}:${p[2] ?? '00'}.${frac.padEnd(9, '0')}`;
+}
+
+/** Un created_at de la base (Date, o texto UTC de SQLite) al instante real. */
+export function instanteDeBase(v: unknown): Date {
+  if (v instanceof Date) return v;
+  const s = String(v).trim();
+  if (/[zZ]|[+-]\d{2}:?\d{2}$/.test(s)) return new Date(s);
+  return new Date(s.replace(' ', 'T') + 'Z');
+}
+
+async function rucPropio(m: EntityManager): Promise<string> {
+  const e = await m.getRepository(Empresa).findOne({ where: {}, order: { id: 'ASC' } as any });
+  const ruc = (e?.ruc ?? '').trim();
+  if (!ruc) throw new RedLoteError('Falta el RUC de la empresa en Configuración');
+  return ruc;
+}
+
+async function evento(m: EntityManager, lote: RedLote, tipo: string, ant: string | null, nuevo: string | null,
+  detalle: unknown, usuarioId: number | null): Promise<void> {
+  await m.getRepository(RedLoteEvento).save(m.getRepository(RedLoteEvento).create({
+    loteId: lote.id, version: lote.version, tipo, estadoAnterior: ant, estadoNuevo: nuevo,
+    detalle: detalle == null ? null : JSON.stringify(detalle), usuarioId,
+  }));
+}
+
+export interface CuotaCandidata {
+  cuotaId: number;
+  ventaId: number;
+  fechaVenta: string;
+  remanente: number;
+  idRemoto: string;
+  documento: string | null;
+  nombre: string | null;
+}
+
+/**
+ * Cuotas abiertas de CPC CREDITO_VENTA de clientes vinculados al par cuya venta cae en [inicio, corte) en hora de
+ * Asunción (la venta de las 23:30 del último día del mes queda en ese mes aunque en UTC ya sea el siguiente).
+ * Saca las cuotas que ya están en otro lote abierto o aplicado de esta instalación como acreedora.
+ */
+export async function cuotasDelPeriodo(m: EntityManager, empresaParId: number, inicio: string, corte: string): Promise<CuotaCandidata[]> {
+  const pg = m.connection.options.type === 'postgres';
+  const ph = (i: number) => (pg ? `$${i}` : '?');
+  const filas: any[] = await m.query(
+    `SELECT q.id AS cuota_id, q.monto AS monto, q.monto_cobrado AS cobrado, v.id AS venta_id, v.created_at AS venta_fecha,
+            cv.id_remoto AS id_remoto, cv.documento_canonico AS documento, cv.nombre AS nombre
+       FROM cuentas_por_cobrar_cuotas q
+       JOIN cuentas_por_cobrar c ON c.id = q.cuenta_por_cobrar_id
+       JOIN ventas v ON v.id = c.venta_id
+       JOIN convenio_vinculo cv ON cv.cliente_id = c.cliente_id AND cv.empresa_par_id = ${ph(1)} AND cv.estado = 'VINCULADO'
+      WHERE c.tipo = 'CREDITO_VENTA' AND c.estado = 'ACTIVO' AND q.estado IN ('PENDIENTE', 'PARCIAL')`,
+    [empresaParId]);
+  const desde = claveLocal(inicio);
+  const hasta = claveLocal(corte);
+  const enLote = new Set<number>((await m.createQueryBuilder(RedLoteItem, 'i')
+    .innerJoin(RedLote, 'l', 'l.id = i.loteId')
+    .where('l.rol = :rol AND l.estado IN (:...est) AND i.cuotaId IS NOT NULL', { rol: 'ACREEDORA', est: [...ABIERTOS, E.APLICADO, E.ANULACION_PEDIDA] })
+    .select('i.cuotaId', 'c').getRawMany()).map((r: any) => Number(r.c)));
+  const r: CuotaCandidata[] = [];
+  for (const f of filas) {
+    const local = aHoraAsuncion(instanteDeBase(f.venta_fecha));
+    const fechaVenta = javaLocalDateTime(local);
+    const k = claveLocal(fechaVenta);
+    if (k < desde || k >= hasta) continue;
+    const remanente = Math.round(Number(f.monto) - Number(f.cobrado || 0));
+    if (remanente <= 0 || enLote.has(Number(f.cuota_id))) continue;
+    r.push({ cuotaId: Number(f.cuota_id), ventaId: Number(f.venta_id), fechaVenta, remanente,
+      idRemoto: String(f.id_remoto), documento: f.documento ?? null, nombre: f.nombre ?? null });
+  }
+  r.sort((a, b) => a.cuotaId - b.cuotaId);
+  return r;
+}
+
+/** Saldo negativo del último lote aplicado del par que todavía no viajó como ARRASTRE. */
+async function arrastrePendiente(m: EntityManager, empresaParId: number): Promise<RedLote | null> {
+  const ult = await m.getRepository(RedLote).findOne({
+    where: { empresaParId, rol: 'ACREEDORA', estado: E.APLICADO } as any, order: { id: 'DESC' } as any,
+  });
+  if (!ult || Number(ult.total) >= 0) return null;
+  const usado = await m.getRepository(RedLoteItem).count({ where: { tipo: 'ARRASTRE', ajusteDe: ult.uuid } as any });
+  return usado > 0 ? null : ult;
+}
+
+export function datosHash(l: RedLote, items: RedLoteItem[]) {
+  return {
+    uuid: l.uuid, version: l.version, rucAcreedora: l.rucAcreedora, rucEmpleadora: l.rucEmpleadora, tipo: l.tipo,
+    periodo: l.periodo, inicio: l.inicio, corte: l.corte, monedaIso: l.monedaIso, total: montoPlano(Math.round(Number(l.total)), 0),
+    items: items.map((i) => ({
+      itemUuid: i.itemUuid, tipo: i.tipo, idRemoto: i.idRemoto ?? null, documento: i.documento ?? null, nombre: i.nombre ?? null,
+      ventaCreditoId: i.ventaCreditoId ?? null, sucursalId: i.sucursalId ?? null, cuotaId: i.cuotaId ?? null,
+      cuotaSucursalId: i.cuotaSucursalId ?? null, fechaVenta: i.fechaVenta ?? null,
+      monto: montoPlano(Math.round(Number(i.monto)), 0), ajusteDe: i.ajusteDe ?? null,
+    })),
+  };
+}
+
+export function payloadLote(l: RedLote, items: RedLoteItem[]): Record<string, unknown> {
+  const d = datosHash(l, items);
+  return { ...d, idRemotoFuncionario: l.idRemotoFuncionario ?? null, hash: l.hash };
+}
+
+/**
+ * Arma (o rearma, si sigue en BORRADOR) el lote MENSUAL del par para el período. No propone: deja BORRADOR.
+ */
+export async function armarLote(m: EntityManager, empresaParId: number, periodo: string, usuarioId: number | null): Promise<{ lote: RedLote; items: RedLoteItem[] }> {
+  const par = await m.getRepository(RedEmpresaPar).findOne({ where: { id: empresaParId } });
+  if (!par || !par.activo) throw new RedLoteError(`Empresa par inexistente o inactiva: ${empresaParId}`);
+  const { inicio, corte } = rangoPeriodo(periodo);
+  const repo = m.getRepository(RedLote);
+  const previo = await repo.findOne({ where: { empresaParId, periodo, rol: 'ACREEDORA', tipo: 'MENSUAL' } as any, order: { id: 'DESC' } as any });
+  if (previo && previo.estado !== E.BORRADOR && previo.estado !== E.ANULADO) {
+    throw new RedLoteError(`Ya hay un lote ${previo.estado} de ${periodo} con esta empresa`);
+  }
+  const cuotas = await cuotasDelPeriodo(m, empresaParId, inicio, corte);
+  const arr = await arrastrePendiente(m, empresaParId);
+  let lote: RedLote;
+  if (previo && previo.estado === E.BORRADOR) {
+    lote = previo;
+    await m.getRepository(RedLoteItem).delete({ loteId: lote.id });
+  } else {
+    lote = await repo.save(repo.create({
+      uuid: randomUUID(), version: 1, rol: 'ACREEDORA', empresaParId, rucAcreedora: await rucPropio(m), rucEmpleadora: par.ruc,
+      tipo: 'MENSUAL', periodo, inicio, corte, monedaIso: 'PYG', total: 0, estado: E.BORRADOR,
+    }));
+  }
+  const irepo = m.getRepository(RedLoteItem);
+  const nuevos: RedLoteItem[] = cuotas.map((c) => irepo.create({
+    loteId: lote.id, itemUuid: randomUUID(), tipo: 'CONSUMO', idRemoto: c.idRemoto, documento: c.documento, nombre: c.nombre,
+    ventaCreditoId: c.ventaId, sucursalId: null, cuotaId: c.cuotaId, cuotaSucursalId: null, fechaVenta: c.fechaVenta,
+    monto: c.remanente, ajusteDe: null, estadoRevision: 'PENDIENTE',
+  }));
+  if (arr) {
+    nuevos.push(irepo.create({ loteId: lote.id, itemUuid: randomUUID(), tipo: 'ARRASTRE', monto: Math.round(Number(arr.total)), ajusteDe: arr.uuid, estadoRevision: 'PENDIENTE' }));
+  }
+  const items = await irepo.save(nuevos);
+  lote.total = items.reduce((s, i) => s + Math.round(Number(i.monto)), 0);
+  lote.hash = hashLote(datosHash(lote, ordenados(items)));
+  await repo.save(lote);
+  await evento(m, lote, 'ARMADO', null, E.BORRADOR, { items: items.length, total: lote.total }, usuarioId);
+  return { lote, items: ordenados(items) };
+}
+
+function ordenados(items: RedLoteItem[]): RedLoteItem[] {
+  return [...items].sort((a, b) => (a.itemUuid < b.itemUuid ? -1 : a.itemUuid > b.itemUuid ? 1 : 0));
+}
+
+async function itemsDe(m: EntityManager, loteId: number): Promise<RedLoteItem[]> {
+  return ordenados(await m.getRepository(RedLoteItem).find({ where: { loteId } }));
+}
+
+/** Propone (encola LOTE_PROPUESTO) un lote BORRADOR. */
+export async function proponerLote(m: EntityManager, loteId: number, usuarioId: number | null): Promise<RedLote> {
+  const lote = await m.getRepository(RedLote).findOne({ where: { id: loteId } });
+  if (!lote || lote.rol !== 'ACREEDORA') throw new RedLoteError('Lote inexistente');
+  if (lote.estado !== E.BORRADOR) throw new RedLoteError(`El lote está ${lote.estado}: solo se propone un BORRADOR`);
+  const items = await itemsDe(m, lote.id);
+  lote.hash = hashLote(datosHash(lote, items));
+  lote.estado = E.PROPUESTO;
+  await m.getRepository(RedLote).save(lote);
+  await evento(m, lote, LOTE_PROPUESTO, E.BORRADOR, E.PROPUESTO, null, usuarioId);
+  await encolar(m, lote.empresaParId, LOTE_PROPUESTO, payloadLote(lote, items));
+  return lote;
+}
+
+/**
+ * Acreedora recibe LOTE_OBSERVADO: saca los ítems observados, sube la versión y re-propone (v+1).
+ * Una observación de otra versión se ignora.
+ */
+export async function recibirObservado(m: EntityManager, par: RedEmpresaPar, p: any): Promise<void> {
+  const lote = await m.getRepository(RedLote).findOne({ where: { uuid: String(p.uuid), rol: 'ACREEDORA', empresaParId: par.id } as any });
+  if (!lote) throw new RedLoteError(`Lote desconocido: ${p.uuid}`);
+  if (Number(p.version) !== lote.version || lote.estado !== E.PROPUESTO) return;
+  const obs = new Map<string, string>((p.items ?? []).map((x: any) => [String(x.itemUuid), String(x.motivo ?? '')]));
+  const irepo = m.getRepository(RedLoteItem);
+  const items = await itemsDe(m, lote.id);
+  const quedan: RedLoteItem[] = [];
+  for (const i of items) {
+    if (obs.has(i.itemUuid)) await irepo.delete({ id: i.id });
+    else quedan.push(i);
+  }
+  await evento(m, lote, LOTE_OBSERVADO, E.PROPUESTO, E.OBSERVADO, { items: [...obs.entries()] }, null);
+  lote.version += 1;
+  lote.total = quedan.reduce((s, i) => s + Math.round(Number(i.monto)), 0);
+  lote.hash = hashLote(datosHash(lote, quedan));
+  lote.estado = E.PROPUESTO;
+  await m.getRepository(RedLote).save(lote);
+  await evento(m, lote, LOTE_PROPUESTO, E.OBSERVADO, E.PROPUESTO, { version: lote.version }, null);
+  await encolar(m, lote.empresaParId, LOTE_PROPUESTO, payloadLote(lote, quedan));
+}
+
+/**
+ * Acreedora recibe LOTE_CONFIRMADO. Versión vieja: se ignora y se reenvía la vigente. Hash distinto: error.
+ * Queda CONFIRMADO; aplicar (cobro sin caja + deuda CONVENIO) es otro paso (PENDIENTE G4).
+ */
+export async function recibirConfirmado(m: EntityManager, par: RedEmpresaPar, p: any): Promise<void> {
+  const lote = await m.getRepository(RedLote).findOne({ where: { uuid: String(p.uuid), rol: 'ACREEDORA', empresaParId: par.id } as any });
+  if (!lote) throw new RedLoteError(`Lote desconocido: ${p.uuid}`);
+  if (lote.estado !== E.PROPUESTO) return;
+  const items = await itemsDe(m, lote.id);
+  if (Number(p.version) !== lote.version) {
+    await encolar(m, lote.empresaParId, LOTE_PROPUESTO, payloadLote(lote, items));
+    return;
+  }
+  if (String(p.hash) !== lote.hash) throw new RedLoteError(`Hash de la confirmación distinto al del lote ${lote.uuid} v${lote.version}`);
+  lote.estado = E.CONFIRMADO;
+  await m.getRepository(RedLote).save(lote);
+  await evento(m, lote, LOTE_CONFIRMADO, E.PROPUESTO, E.CONFIRMADO, null, null);
+}
+
+/** Lectura `convenioLoteEstado(uuids)`: estado y versión de cada lote conocido. */
+export async function convenioLoteEstado(m: EntityManager, uuids: string[]): Promise<{ uuid: string; version: number; estado: string; hash: string | null }[]> {
+  if (!uuids.length) return [];
+  const ls = await m.getRepository(RedLote).createQueryBuilder('l').where('l.uuid IN (:...u)', { u: uuids }).getMany();
+  return ls.map((l) => ({ uuid: l.uuid, version: l.version, estado: l.estado, hash: l.hash ?? null }));
+}
