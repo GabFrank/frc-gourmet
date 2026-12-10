@@ -4,7 +4,7 @@
  * (rama convenios-f4, 09/12/2026) con RUC de prueba. Si Comercial cambia su hash, esto se rompe.
  */
 import {
-  hashDeuda, hashLote, javaLocalDateTime, montoPlano, textoCanonico, aHoraAsuncion, LoteHash,
+  hashDeuda, hashMovimiento, hashCompensacion, hashLote, javaLocalDateTime, montoPlano, textoCanonico, aHoraAsuncion, LoteHash,
 } from '../electron/services/red/contrato-hash';
 
 let fallas = 0;
@@ -100,6 +100,23 @@ igual('PRESTAMO en «usd» con decimales, cuotas e interés', hashDeuda({
   uuid: 'ae5b2fa7-6283-4b10-8f65-5b6c7d8e9fa0', tipo: 'PRESTAMO', rucAcreedora: RE, rucDeudora: RA, monedaIso: 'usd',
   monto: '1500.5', fechaDocumento: '2026-12-09', fechaVencimiento: '2027-03-31', cuotas: 3, interes: '1.23456', concepto: 'Préstamo',
 }), '6f8c2782009a5c6ac744861a7d87d527d8af91da74dc0a1661da4df2be440510');
+
+console.log('Hash de movimiento y de compensación (vectores de Comercial, convenios-f4 d9eeada9)');
+igual('PAGO en PYG sin devuelve (deuda en mayúsculas)', hashMovimiento('11111111-1111-4111-8111-111111111111',
+  'AAAAAAAA-0000-4000-8000-000000000001', 'PAGO', 1500000, null), '9d20ec08c2783f6980922d17ec37e36e0aebca96a0b2c8cf7114968db77b2f0d');
+igual('DEVOLUCION en USD con devuelve', hashMovimiento('22222222-2222-4222-8222-222222222222',
+  'bbbbbbbb-0000-4000-8000-000000000002', 'DEVOLUCION', '125.50', '33333333-3333-4333-8333-333333333333'), '49bed14a154fbb03bbbdb06d4170c07c66e45b5d3cf24421d0fecb703f4fcedd');
+igual('DESEMBOLSO con monto ya escalado', hashMovimiento('55555555-5555-4555-8555-555555555555',
+  'eeeeeeee-0000-4000-8000-000000000003', 'DESEMBOLSO', '2000000.00'), '7ccde2ecb53741452bdfa1384effb96fd6591c3c7c6c934eafaa698070030bd9');
+let errMov = '';
+try { hashMovimiento('1', '2', 'PAGO', '1.005'); } catch (e: any) { errMov = e.message; }
+igual('movimiento con 3 decimales es error (UNNECESSARY)', /decimales/.test(errMov) ? 'error' : errMov, 'error');
+igual('compensación de 2 ítems desordenados', hashCompensacion('44444444-4444-4444-8444-444444444444', RA, RE, 'PYG', 750000, [
+  { deuda: 'dddddddd-0000-4000-8000-000000000002', monto: 750000 }, { deuda: 'CCCCCCCC-0000-4000-8000-000000000001', monto: 750000 },
+]), '5ed2af329bdc6576b307ff48052c001fd6f397ecb95a27c3a1afa99514edbc8d');
+igual('compensación en USD con HALF_UP en el borde', hashCompensacion('66666666-6666-4666-8666-666666666666', RE, RA, 'USD', '10.005', [
+  { deuda: 'ffffffff-0000-4000-8000-000000000004', monto: '10.005' },
+]), 'd00681b805f992613ecd257424f483fecf51f1c0ffb9993689cf783046b96832');
 
 console.log(`\n${total - fallas}/${total} ok`);
 process.exit(fallas ? 1 : 0);
