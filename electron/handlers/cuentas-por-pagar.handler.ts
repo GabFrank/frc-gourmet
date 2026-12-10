@@ -819,6 +819,7 @@ export function registerCuentasPorPagarHandlers(
       const repo = dataSource.getRepository(CuentaPorPagar);
       const existing = await repo.findOne({ where: { id } });
       if (!existing) throw new Error(`CuentaPorPagar ${id} no encontrada`);
+      await asegurarNoEsDeudaDeRed(dataSource.manager, { cuentaPorPagarId: id });
       existing.estado = CuentaPorPagarEstado.CANCELADO;
       await setEntityUserTracking(dataSource, existing, getCurrentUser()?.id, true);
       await repo.save(existing);

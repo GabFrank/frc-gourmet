@@ -294,6 +294,24 @@ async function main() {
   const eventos = await call('red-convenios-deuda-eventos', a1.id);
   ok(eventos.map((e: any) => e.estadoHasta).join('>') === 'PROPUESTO>CONFIRMADO>APLICADO', 'historial de la deuda: PROPUESTO > CONFIRMADO > APLICADO', eventos.map((e: any) => e.estadoHasta));
 
+  console.log('\n[9] Cada mensaje lo manda solo su rol');
+  const x9 = await tx(A, (m) => proponerDeuda(m, { empresaParId: A.par.id, rolPropio: 'ACREEDORA', tipo: 'PRESTAMO', monedaIso: 'PYG', monto: 90000, concepto: 'rol' }, null));
+  await entregar();
+  const mandarAB = (tipo: string, payload: any, uuid: string) => B.f.inject({ method: 'POST', url: '/graphql', headers: { 'x-convenio-token': claveEnB },
+    payload: { query: RECIBIR, variables: { uuid, tipo, payload: JSON.stringify(payload) } } });
+  const r9 = await mandarAB('DEUDA_CONFIRMADA', { uuid: x9.uuid, hash: x9.hashSha256 }, '9c9c9c9c-9c9c-4c9c-8c9c-9c9c9c9c9c91');
+  ok(/PERMANENTE/.test(JSON.stringify(r9.json())) && (await deuda(B, x9.uuid)).estado === E.PROPUESTO && !(await deuda(B, x9.uuid)).cuentaPorPagarId,
+    'la proponente no puede confirmar su propia deuda en la otra empresa', r9.json());
+  const r9b = await mandarAB('DEUDA_RECHAZADA', { uuid: x9.uuid, hash: x9.hashSha256 }, '9c9c9c9c-9c9c-4c9c-8c9c-9c9c9c9c9c92');
+  ok(/PERMANENTE/.test(JSON.stringify(r9b.json())) && (await deuda(B, x9.uuid)).estado === E.PROPUESTO, 'ni rechazarla', r9b.json());
+  await tx(B, (m) => confirmarDeuda(m, x9.uuid, null, 1));
+  err = null;
+  try { await tx(B, (m) => confirmarDeuda(m, x9.uuid, null, 1)); } catch (e) { err = e; }
+  const cpps9 = await B.ds.query(`SELECT COUNT(*) AS n FROM red_deudas WHERE uuid = '${x9.uuid}' AND cuenta_por_pagar_id IS NOT NULL`);
+  ok(err != null && Number(cpps9[0].n) === 1, 'confirmar dos veces no crea otra CxP', err?.message);
+  await entregar();
+  ok((await deuda(A, x9.uuid)).estado === E.APLICADO, 'la confirmación de la árbitra sí entra');
+
   await A.f.close(); await B.f.close();
   await dsA.destroy(); await dsB.destroy();
   console.log(`\n[red-deuda] ${passed} ok, ${failed} fallas`);

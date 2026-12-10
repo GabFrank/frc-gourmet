@@ -432,6 +432,7 @@ export function registerCuentasPorCobrarHandlers(
       const repo = dataSource.getRepository(CuentaPorCobrar);
       const existing = await repo.findOne({ where: { id } });
       if (!existing) throw new Error(`CuentaPorCobrar ${id} no encontrada`);
+      await asegurarNoEsDeudaDeRed(dataSource.manager, { cuentaPorCobrarId: Number(id) });
       if (existing.estado !== CuentaPorCobrarEstado.ACTIVO) throw new Error('Solo se puede editar cuentas en estado ACTIVO');
       if (Number(existing.montoCobrado) > 0) throw new Error('No se puede editar una cuenta con cobros registrados');
 

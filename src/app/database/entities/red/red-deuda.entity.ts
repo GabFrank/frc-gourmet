@@ -23,6 +23,7 @@ export type RedDeudaTipo = 'SALDO_INICIAL' | 'PRESTAMO' | 'CONVENIO';
 export type RedDeudaRol = 'ACREEDORA' | 'DEUDORA';
 
 @Entity('red_deudas')
+@Index('ix_red_deuda_par_estado', ['empresaParId', 'estado'])
 export class RedDeuda {
   @PrimaryGeneratedColumn()
   id!: number;
@@ -84,9 +85,11 @@ export class RedDeuda {
   @Column({ name: 'error_aplicacion', type: 'varchar', length: 500, nullable: true })
   errorAplicacion?: string | null;
 
+  @Index('ix_red_deuda_cpc')
   @Column({ name: 'cuenta_por_cobrar_id', type: 'int', nullable: true })
   cuentaPorCobrarId?: number | null;
 
+  @Index('ix_red_deuda_cpp')
   @Column({ name: 'cuenta_por_pagar_id', type: 'int', nullable: true })
   cuentaPorPagarId?: number | null;
 

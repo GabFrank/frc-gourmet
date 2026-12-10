@@ -80,7 +80,9 @@ async function evento(m: EntityManager, deudaId: number, desde: string | null, h
 async function cambiarEstado(m: EntityManager, d: RedDeuda, nuevo: RedDeudaEstado, origen: 'LOCAL' | 'PAR',
                              detalle?: string | null, mensajeUuid?: string | null, usuarioId?: number | null): Promise<void> {
   const anterior = d.estado;
-  await m.getRepository(RedDeuda).update({ id: d.id }, { estado: nuevo, version: d.version + 1 });
+  // Condicional a la versión leída: en SQLite no hay bloqueo de fila y dos acciones a la vez leerían el mismo estado.
+  const r = await m.getRepository(RedDeuda).update({ id: d.id, version: d.version }, { estado: nuevo, version: d.version + 1 });
+  if (r.affected === 0) throw new RedDeudaError(`La deuda ${d.uuid} cambió mientras tanto; volvé a cargarla`);
   d.estado = nuevo;
   d.version += 1;
   await evento(m, d.id, anterior, nuevo, origen, detalle, mensajeUuid, usuarioId);
@@ -113,6 +115,12 @@ async function aplicarInterno(m: EntityManager, d: RedDeuda, autor: Usuario | nu
     if (d.estado !== E.APLICADO) await cambiarEstado(m, d, E.APLICADO, 'LOCAL', null, null, usuarioId);
     return;
   }
+  // Reserva la deuda antes de crear las cuentas: una segunda aplicación a la vez no crea otra CxC/CxP.
+  const reserva = await m.createQueryBuilder().update(RedDeuda).set({ version: d.version + 1 })
+    .where('id = :id AND version = :v AND cuenta_por_cobrar_id IS NULL AND cuenta_por_pagar_id IS NULL', { id: d.id, v: d.version })
+    .execute();
+  if (reserva.affected === 0) throw new RedDeudaError(`La deuda ${d.uuid} ya se está aplicando`);
+  d.version += 1;
   const par = await m.getRepository(RedEmpresaPar).findOneOrFail({ where: { id: d.empresaParId } });
   const r = await aplicarDeudaEnCuentas(m, d, par, autor);
   if ('error' in r) return registrarError(m, d, r.error);
@@ -189,8 +197,20 @@ export async function confirmarDeuda(m: EntityManager, uuid: string, autor: Usua
   if (d.propuestoPor !== 'PAR') throw new RedDeudaError('La confirma la otra empresa: esta la propuso');
   if (d.estado !== E.PROPUESTO) throw new RedDeudaError(`No se puede confirmar una deuda en estado ${d.estado}`);
   await cambiarEstado(m, d, E.CONFIRMADO, 'LOCAL', null, null, usuarioId);
-  await aplicarInterno(m, d, autor, usuarioId);
+  // La confirmación sale aunque falle la aplicación local: si no, la otra empresa queda en PROPUESTO para siempre.
   await encolar(m, d.empresaParId, DEUDA_CONFIRMADA, mensaje(d));
+  // Con transacción, un savepoint deshace lo que la aplicación alcanzó a escribir antes de fallar.
+  const qr = m.queryRunner?.isTransactionActive ? m.queryRunner : null;
+  const versionAntes = d.version;
+  if (qr) await qr.query('SAVEPOINT red_deuda_aplicar');
+  try {
+    await aplicarInterno(m, d, autor, usuarioId);
+    if (qr) await qr.query('RELEASE SAVEPOINT red_deuda_aplicar');
+  } catch (e: any) {
+    if (e instanceof RedDeudaError) throw e;
+    if (qr) { await qr.query('ROLLBACK TO SAVEPOINT red_deuda_aplicar'); d.version = versionAntes; }
+    await registrarError(m, d, String(e?.message || e));
+  }
   return d;
 }
 
@@ -331,6 +351,10 @@ export async function recibirDeuda(m: EntityManager, par: RedEmpresaPar, mensaje
   const d = existe;
   const estado = d.estado;
   const motivo = texto(p, 'motivo');
+  // Cada mensaje lo manda un solo rol: la árbitra confirma, rechaza y anula; la proponente pide anular.
+  const deLaArbitra = tipo === DEUDA_CONFIRMADA || tipo === DEUDA_RECHAZADA || (tipo === DEUDA_ANULADA && estado !== E.DESCUADRE);
+  if (deLaArbitra && d.propuestoPor !== 'PROPIO') throw new RedErrorPermanente(`${tipo} lo manda la empresa que no propuso la deuda ${uuid}`);
+  if (tipo === DEUDA_ANULACION_PEDIDA && d.propuestoPor !== 'PAR') throw new RedErrorPermanente(`${tipo} lo manda la empresa que propuso la deuda ${uuid}`);
   switch (tipo) {
     case DEUDA_CONFIRMADA:
       if (d.hashSha256 !== texto(p, 'hash')) {

@@ -38,6 +38,7 @@ import {
 } from '../../src/app/database/entities/financiero/pago-consolidado-enums';
 
 import { aplicarEstadoPagoCuota, revertirEstadoPagoCuota } from './cuentas-por-pagar.handler';
+import { asegurarNoEsDeudaDeRed } from '../services/red/red-deuda-guard';
 import {
   aplicarEstadoPagoLiquidacion,
   revertirEstadoPagoLiquidacion,
@@ -575,7 +576,9 @@ const cobroClienteAdapter: ConceptoAdapter = {
       .where('cuota.estado IN (:...estados)', {
         estados: [CuentaPorCobrarCuotaEstado.PENDIENTE, CuentaPorCobrarCuotaEstado.PARCIAL],
       })
-      .andWhere('cpc.estado = :cpcEstado', { cpcEstado: CuentaPorCobrarEstado.ACTIVO });
+      .andWhere('cpc.estado = :cpcEstado', { cpcEstado: CuentaPorCobrarEstado.ACTIVO })
+      // Las CxC de la red de convenios se cobran desde la red, no desde acá.
+      .andWhere('NOT EXISTS (SELECT 1 FROM red_deudas rd WHERE rd.cuenta_por_cobrar_id = cpc.id AND rd.manual_desde IS NULL)');
 
     if (filtros?.beneficiarioId) qb.andWhere('cli.id = :cid', { cid: filtros.beneficiarioId });
     if (filtros?.monedaId) qb.andWhere('mon.id = :mid', { mid: filtros.monedaId });
@@ -625,6 +628,7 @@ const cobroClienteAdapter: ConceptoAdapter = {
     // (beneficiario unico), asi que es un sumidero: no hay ciclo posible.
     const cuota: any = await findConLock(queryRunner, CuentaPorCobrarCuota, origenId, ['cuentaPorCobrar']);
     if (!cuota) throw new Error(`Cuota de cobro ${origenId} no encontrada`);
+    await asegurarNoEsDeudaDeRed(queryRunner.manager, { cpcCuotaId: origenId });
     if (cuota.estado === CuentaPorCobrarCuotaEstado.COBRADO) {
       throw new Error(`La cuota #${cuota.numero} ya está cobrada`);
     }

@@ -45,6 +45,8 @@ export class RedConveniosDeuda1795600000000 implements MigrationInterface {
       )`);
       await queryRunner.query(`CREATE UNIQUE INDEX "uq_red_deuda_uuid" ON "red_deudas" ("uuid")`);
       await queryRunner.query(`CREATE INDEX "ix_red_deuda_par_estado" ON "red_deudas" ("empresa_par_id", "estado")`);
+      await queryRunner.query(`CREATE INDEX "ix_red_deuda_cpc" ON "red_deudas" ("cuenta_por_cobrar_id")`);
+      await queryRunner.query(`CREATE INDEX "ix_red_deuda_cpp" ON "red_deudas" ("cuenta_por_pagar_id")`);
     }
 
     if (!(await queryRunner.hasTable('red_deuda_eventos'))) {
