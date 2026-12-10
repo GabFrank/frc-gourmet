@@ -7,6 +7,7 @@ import { Usuario } from '../../../src/app/database/entities/personas/usuario.ent
 import { encolar, RedErrorPermanente, registrarManejador } from './red-convenios.service';
 import { hashMovimiento, montoPlano } from './contrato-hash';
 import { cotizacionGs, monedaPorIso } from './red-deuda-cuentas';
+import { compensadoCent, exigirLibre } from './red-compensacion-reservas';
 
 /**
  * Red de convenios, G2b (#381): pagos, desembolsos y devoluciones de las deudas entre empresas. Réplica del
@@ -124,6 +125,11 @@ async function deudaAplicada(m: EntityManager, uuid: string): Promise<RedDeuda> 
   if (!d) throw new RedMovError(`No existe la deuda ${uuid}`);
   if (d.estado !== RedDeudaEstado.APLICADO) throw new RedMovError(`La deuda tiene que estar APLICADO para mover plata (está ${d.estado})`);
   if (d.manualDesde) throw new RedMovError('La deuda se pasó al flujo manual: se gestiona por las pantallas comunes');
+  try {
+    await exigirLibre(m, d.id);
+  } catch (e: any) {
+    throw new RedMovError(e.message);
+  }
   return d;
 }
 
@@ -151,7 +157,7 @@ export async function saldoAbierto(m: EntityManager, d: RedDeuda): Promise<bigin
     ? (await suma(m, d.id, 'DESEMBOLSO', d.rolPropio === 'ACREEDORA' ? 'EMISOR' : 'ARBITRO'))
     : cent(d.monto);
   const pagos = await suma(m, d.id, 'PAGO', d.rolPropio === 'DEUDORA' ? 'EMISOR' : 'ARBITRO');
-  return base - pagos;
+  return base - pagos - (await compensadoCent(m, d.id));
 }
 
 /** Monto en la moneda de la deuda de lo que sale/entra. */
