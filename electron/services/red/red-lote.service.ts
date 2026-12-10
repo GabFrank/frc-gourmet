@@ -3,7 +3,7 @@ import { EntityManager } from 'typeorm';
 import { Empresa } from '../../../src/app/database/entities/sistema/empresa.entity';
 import { RedEmpresaPar } from '../../../src/app/database/entities/red/red-convenios.entity';
 import { RedLote, RedLoteEstado, RedLoteEvento, RedLoteItem } from '../../../src/app/database/entities/red/red-lote.entity';
-import { encolar } from './red-convenios.service';
+import { encolar, RedErrorPermanente, registrarManejador } from './red-convenios.service';
 import { aHoraAsuncion, hashLote, javaLocalDateTime, montoPlano } from './contrato-hash';
 
 /**
@@ -270,9 +270,72 @@ export async function recibirConfirmado(m: EntityManager, par: RedEmpresaPar, p:
   await evento(m, lote, LOTE_CONFIRMADO, E.PROPUESTO, E.CONFIRMADO, null, null);
 }
 
-/** Lectura `convenioLoteEstado(uuids)`: estado y versión de cada lote conocido. */
-export async function convenioLoteEstado(m: EntityManager, uuids: string[]): Promise<{ uuid: string; version: number; estado: string; hash: string | null }[]> {
+// ── Lado EMPLEADORA ─────────────────────────────────────────────────────────
+
+/**
+ * Empleadora recibe LOTE_PROPUESTO: recalcula el hash y el total (si no coinciden, error permanente) y guarda su
+ * copia. Idempotente por (uuid, versión): una versión igual o menor a la que tiene se ignora; una mayor reemplaza
+ * la copia (si todavía no está CONFIRMADO/APLICADO).
+ * PENDIENTE G4: revisión RRHH (confirmar/observar), CONSUMO_CONVENIO en liquidación, deuda CONVENIO automática.
+ */
+export async function recibirPropuesto(m: EntityManager, par: RedEmpresaPar, p: any): Promise<void> {
+  const version = Number(p.version);
+  if (!p.uuid || !Number.isInteger(version) || version < 1) throw new RedErrorPermanente('Lote sin uuid o versión');
+  if (String(p.monedaIso ?? '').toUpperCase() !== 'PYG') throw new RedErrorPermanente('Moneda del lote no soportada');
+  if (String(p.rucAcreedora ?? '').trim() !== par.ruc.trim()) throw new RedErrorPermanente('El RUC acreedor del lote no es el de la empresa par');
+  const items: any[] = Array.isArray(p.items) ? p.items : [];
+  const datos = {
+    uuid: String(p.uuid), version, rucAcreedora: String(p.rucAcreedora), rucEmpleadora: String(p.rucEmpleadora), tipo: p.tipo,
+    periodo: String(p.periodo), inicio: String(p.inicio), corte: String(p.corte), monedaIso: 'PYG', total: p.total,
+    items: items.map((i) => ({ ...i })),
+  };
+  let hash: string; let suma = 0n; let total: bigint;
+  try {
+    hash = hashLote(datos);
+    for (const i of items) suma += BigInt(montoPlano(i.monto, 0));
+    total = BigInt(montoPlano(p.total, 0));
+  } catch (e: any) { throw new RedErrorPermanente(`Lote inválido: ${e?.message ?? e}`); }
+  if (hash !== String(p.hash)) throw new RedErrorPermanente(`Hash del lote ${p.uuid} v${version} no coincide`);
+  if (suma !== total) throw new RedErrorPermanente(`El total del lote ${p.uuid} no es la suma de sus ítems`);
+  const repo = m.getRepository(RedLote);
+  let lote = await repo.findOne({ where: { uuid: datos.uuid, rol: 'EMPLEADORA' } as any });
+  if (lote && (lote.version >= version || ![E.PROPUESTO, E.OBSERVADO].includes(lote.estado))) return;
+  const ant = lote?.estado ?? null;
+  if (lote) {
+    await m.getRepository(RedLoteItem).delete({ loteId: lote.id });
+    Object.assign(lote, { version, total: Number(total), hash, estado: E.PROPUESTO, inicio: datos.inicio, corte: datos.corte, periodo: datos.periodo });
+  } else {
+    lote = repo.create({ uuid: datos.uuid, version, rol: 'EMPLEADORA', empresaParId: par.id, rucAcreedora: datos.rucAcreedora,
+      rucEmpleadora: datos.rucEmpleadora, tipo: p.tipo === 'EGRESO' ? 'EGRESO' : 'MENSUAL', periodo: datos.periodo,
+      idRemotoFuncionario: p.idRemotoFuncionario ?? null, inicio: datos.inicio, corte: datos.corte, monedaIso: 'PYG',
+      total: Number(total), hash, estado: E.PROPUESTO });
+  }
+  lote = await repo.save(lote);
+  const irepo = m.getRepository(RedLoteItem);
+  await irepo.save(items.map((i) => irepo.create({
+    loteId: lote!.id, itemUuid: String(i.itemUuid), tipo: i.tipo, idRemoto: i.idRemoto == null ? null : String(i.idRemoto),
+    documento: i.documento ?? null, nombre: i.nombre ?? null, ventaCreditoId: i.ventaCreditoId ?? null, sucursalId: i.sucursalId ?? null,
+    cuotaId: i.cuotaId ?? null, cuotaSucursalId: i.cuotaSucursalId ?? null, fechaVenta: i.fechaVenta ?? null,
+    monto: Number(montoPlano(i.monto, 0)), ajusteDe: i.ajusteDe ?? null,
+    // En la empleadora el idRemoto es el id local del funcionario.
+    funcionarioLocalId: i.idRemoto != null && /^\d+$/.test(String(i.idRemoto)) ? Number(i.idRemoto) : null,
+    estadoRevision: 'PENDIENTE',
+  })));
+  await evento(m, lote, LOTE_PROPUESTO, ant, E.PROPUESTO, { items: items.length }, null);
+}
+
+/** Registra los manejadores LOTE_* implementados hasta ahora en la recepción de la red. */
+export function registrarManejadoresLote(): void {
+  registrarManejador(LOTE_PROPUESTO, (m, par, _uuid, payload) => recibirPropuesto(m, par, payload));
+  registrarManejador(LOTE_OBSERVADO, (m, par, _uuid, payload) => recibirObservado(m, par, payload));
+  registrarManejador(LOTE_CONFIRMADO, (m, par, _uuid, payload) => recibirConfirmado(m, par, payload));
+}
+
+/** Lectura `convenioLoteEstado(uuids)`: estado y versión de cada lote conocido (del par, si se pasa). */
+export async function convenioLoteEstado(m: EntityManager, uuids: string[], empresaParId?: number): Promise<{ uuid: string; version: number; estado: string; hash: string | null }[]> {
   if (!uuids.length) return [];
-  const ls = await m.getRepository(RedLote).createQueryBuilder('l').where('l.uuid IN (:...u)', { u: uuids }).getMany();
+  const q = m.getRepository(RedLote).createQueryBuilder('l').where('l.uuid IN (:...u)', { u: uuids.slice(0, 200).map(String) });
+  if (empresaParId != null) q.andWhere('l.empresaParId = :par', { par: empresaParId });
+  const ls = await q.getMany();
   return ls.map((l) => ({ uuid: l.uuid, version: l.version, estado: l.estado, hash: l.hash ?? null }));
 }

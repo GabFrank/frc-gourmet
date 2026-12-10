@@ -18,7 +18,7 @@ import { Empresa } from '../src/app/database/entities/sistema/empresa.entity';
 import { hashLote } from '../electron/services/red/contrato-hash';
 import {
   armarLote, convenioLoteEstado, datosHash, deudaUuidLote, LOTE_PROPUESTO, proponerLote, rangoPeriodo,
-  recibirConfirmado, recibirObservado, uuidV3Java,
+  recibirConfirmado, recibirObservado, recibirPropuesto, uuidV3Java,
 } from '../electron/services/red/red-lote.service';
 
 let passed = 0, failed = 0;
@@ -126,6 +126,20 @@ async function main() {
   ok(l.estado === E.CONFIRMADO, 'confirmación vigente: CONFIRMADO', l.estado);
   const est = await convenioLoteEstado(B.manager, [lote.uuid, 'otro']);
   ok(est.length === 1 && est[0].estado === 'CONFIRMADO' && est[0].version === 2, 'convenioLoteEstado', est);
+
+  console.log('\n[5] Empleadora recibe LOTE_PROPUESTO (misma base, rol EMPLEADORA)');
+  const parAcreedora = { id: par.id, ruc: '80000002-2' } as any;
+  const todos = await B.getRepository(RedEnvio).find({ where: { tipo: LOTE_PROPUESTO } as any, order: { id: 'ASC' } as any });
+  const p1 = JSON.parse((todos[0] as any).payload);
+  const p2 = JSON.parse((todos[1] as any).payload);
+  err = ''; try { await recibirPropuesto(B.manager, parAcreedora, { ...p2, hash: 'f'.repeat(64) }); } catch (e: any) { err = e.message; }
+  ok(/Hash/.test(err), 'hash adulterado: error permanente', err);
+  err = ''; try { await recibirPropuesto(B.manager, parAcreedora, { ...p2, total: '1' }); } catch (e: any) { err = e.message; }
+  ok(/Hash|total/.test(err), 'total adulterado: error permanente', err);
+  await recibirPropuesto(B.manager, parAcreedora, p2);
+  await recibirPropuesto(B.manager, parAcreedora, p1);
+  const copia = await B.getRepository(RedLote).findOneByOrFail({ uuid: lote.uuid, rol: 'EMPLEADORA' } as any);
+  ok(copia.version === 2 && Number(copia.total) === 50000 && copia.hash === p2.hash && copia.estado === E.PROPUESTO, 'guarda v2 e ignora la v1 que llega después', copia);
 
   await B.destroy();
   console.log(`\n[red-lote] ${passed} ok, ${failed} fallas`);
