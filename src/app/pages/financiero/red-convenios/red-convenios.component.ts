@@ -12,7 +12,11 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { RedConveniosService, RedEmpresaParRow, RedEnvioRow, RedEstado } from './red-convenios.service';
+import { MatTabsModule } from '@angular/material/tabs';
 import { RedDeudasComponent } from './red-deudas.component';
+import { RedPagosComponent } from './red-pagos.component';
+import { RedCompensacionesComponent } from './red-compensaciones.component';
+import { RedFuncionariosComponent } from './red-funcionarios.component';
 
 /**
  * Red de convenios entre empresas (#381, G1): encender/apagar, empresas par, claves y bandeja de envíos.
@@ -23,7 +27,8 @@ import { RedDeudasComponent } from './red-deudas.component';
   standalone: true,
   imports: [
     CommonModule, FormsModule, MatCardModule, MatButtonModule, MatIconModule, MatSlideToggleModule,
-    MatFormFieldModule, MatInputModule, MatSelectModule, MatTooltipModule, MatSnackBarModule, MatProgressSpinnerModule, RedDeudasComponent,
+    MatFormFieldModule, MatInputModule, MatSelectModule, MatTooltipModule, MatSnackBarModule, MatProgressSpinnerModule, MatTabsModule,
+    RedDeudasComponent, RedPagosComponent, RedCompensacionesComponent, RedFuncionariosComponent,
   ],
   template: `
   <div class="red">
@@ -95,7 +100,12 @@ import { RedDeudasComponent } from './red-deudas.component';
       </mat-card-actions>
     </mat-card>
 
-    <app-red-deudas [empresas]="estado?.empresas || []"></app-red-deudas>
+    <mat-tab-group class="pestanas" animationDuration="0ms" mat-stretch-tabs="false">
+      <mat-tab label="Deudas"><ng-template matTabContent><app-red-deudas [empresas]="estado?.empresas || []"></app-red-deudas></ng-template></mat-tab>
+      <mat-tab label="Pagos"><ng-template matTabContent><app-red-pagos [empresas]="estado?.empresas || []"></app-red-pagos></ng-template></mat-tab>
+      <mat-tab label="Compensaciones"><ng-template matTabContent><app-red-compensaciones [empresas]="estado?.empresas || []"></app-red-compensaciones></ng-template></mat-tab>
+      <mat-tab label="Funcionarios"><ng-template matTabContent><app-red-funcionarios [empresas]="estado?.empresas || []"></app-red-funcionarios></ng-template></mat-tab>
+    </mat-tab-group>
 
     <h3>Bandeja de envíos
       <mat-form-field appearance="outline" class="filtro">

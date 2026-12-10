@@ -26,6 +26,27 @@ export interface RedPropuestaDeuda {
   fechaDocumento?: string | null; fechaVencimiento?: string | null; cuotas?: number | null; interes?: string | null; concepto: string; forzar?: boolean;
 }
 
+export interface RedMovPlata {
+  fuente: 'CAJA_MAYOR' | 'BANCO'; cajaMayorId?: number | null; cuentaBancariaId?: number | null;
+  monedaIso?: string | null; monto: string | number; cotizacion?: string | number | null;
+}
+export interface RedMovimientoRow {
+  id: number; uuid: string; deudaId: number; tipo: string; lado: string; monto: string; monedaSalida?: string | null;
+  montoSalida?: string | null; devuelve?: string | null; estado: string; detalle?: string | null; motivoDiferencia?: string | null;
+  montoRecibido?: string | null; createdAt: string;
+}
+export interface RedCompItemRow { id: number; deudaId: number; deudaUuid: string; monto: string; reservaActiva: boolean }
+export interface RedCompensacionRow {
+  id: number; uuid: string; empresaParId: number; rolPropio: string; monedaIso?: string | null; monto?: string | null;
+  estado: string; venceEn?: string | null; motivo?: string | null; errorAplicacion?: string | null; createdAt: string; items: RedCompItemRow[];
+}
+export interface RedCompItemPedido { deuda: string; monto: number | string }
+export interface RedVinculoRow {
+  id: number; empresaParId: number; tipoDoc: string; documentoCanonico: string; idRemoto: string; nombre?: string | null;
+  clienteId?: number | null; estado: string; autorizacionDescuento: boolean; fechaAutorizacion?: string | null;
+  motivoRevision?: string | null; fechaIngreso?: string | null; fechaEgreso?: string | null; altaAutomatica: boolean; createdAt: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class RedConveniosService {
   private async call<T>(channel: string, ...args: any[]): Promise<T> {
@@ -61,4 +82,36 @@ export class RedConveniosService {
   pedirAnulacionDeuda(uuid: string, motivo: string) { return this.call<RedDeudaRow>('red-convenios-deuda-pedir-anulacion', uuid, motivo); }
   resolverDescuadreDeuda(uuid: string, motivo: string) { return this.call<RedDeudaRow>('red-convenios-deuda-resolver-descuadre', uuid, motivo); }
   aplicarDeuda(uuid: string) { return this.call<RedDeudaRow>('red-convenios-deuda-aplicar', uuid); }
+
+  // G2b: pagos, desembolsos y devoluciones
+  movimientos(deudaId: number) { return this.call<RedMovimientoRow[]>('red-convenios-movimientos', deudaId); }
+  pagar(deudaUuid: string, plata: RedMovPlata) { return this.call<RedMovimientoRow>('red-convenios-mov-pagar', deudaUuid, null, plata); }
+  desembolsar(deudaUuid: string, plata: RedMovPlata) { return this.call<RedMovimientoRow>('red-convenios-mov-desembolsar', deudaUuid, null, plata); }
+  devolver(movOriginalUuid: string, plata: RedMovPlata, motivo?: string) {
+    return this.call<RedMovimientoRow>('red-convenios-mov-devolver', movOriginalUuid, null, plata, motivo);
+  }
+  conciliarMov(movUuid: string, plata: RedMovPlata, motivoDiferencia?: string | null) {
+    return this.call<RedMovimientoRow>('red-convenios-mov-conciliar', movUuid, plata, motivoDiferencia ?? null);
+  }
+  diferenciaMov(movUuid: string, motivo: string) { return this.call<RedMovimientoRow>('red-convenios-mov-diferencia', movUuid, motivo); }
+  pedirAnulacionMov(movUuid: string, motivo: string) { return this.call<RedMovimientoRow>('red-convenios-mov-pedir-anulacion', movUuid, motivo); }
+
+  // G2c: compensaciones
+  compensaciones() { return this.call<RedCompensacionRow[]>('red-convenios-comp-listar'); }
+  proponerComp(items: RedCompItemPedido[], horasRespuesta?: number) { return this.call<RedCompensacionRow>('red-convenios-comp-proponer', items, horasRespuesta); }
+  confirmarComp(uuid: string) { return this.call<RedCompensacionRow>('red-convenios-comp-confirmar', uuid); }
+  rechazarComp(uuid: string, motivo: string) { return this.call<RedCompensacionRow>('red-convenios-comp-rechazar', uuid, motivo); }
+  retirarComp(uuid: string) { return this.call<RedCompensacionRow>('red-convenios-comp-retirar', uuid); }
+  pedirAnulacionComp(uuid: string, motivo: string) { return this.call<RedCompensacionRow>('red-convenios-comp-pedir-anulacion', uuid, motivo); }
+  aceptarAnulacionComp(uuid: string) { return this.call<RedCompensacionRow>('red-convenios-comp-aceptar-anulacion', uuid); }
+  rechazarAnulacionComp(uuid: string, motivo: string) { return this.call<RedCompensacionRow>('red-convenios-comp-rechazar-anulacion', uuid, motivo); }
+
+  // G3: vínculos de funcionarios
+  vinculos(empresaParId?: number | null, estado?: string | null) {
+    return this.call<RedVinculoRow[]>('red-convenios-vinculo-listar', { empresaParId: empresaParId || undefined, estado: estado || undefined });
+  }
+  aprobarVinculo(id: number, limite: number) { return this.call<RedVinculoRow>('red-convenios-vinculo-aprobar', id, limite); }
+  revisarVinculo(id: number, motivo: string) { return this.call<RedVinculoRow>('red-convenios-vinculo-revisar', id, motivo); }
+  vincularCliente(id: number, clienteId: number) { return this.call<RedVinculoRow>('red-convenios-vinculo-vincular', id, clienteId); }
+  autorizacionDescuento(id: number, autorizado: boolean) { return this.call<RedVinculoRow>('red-convenios-vinculo-autorizacion', id, autorizado); }
 }
