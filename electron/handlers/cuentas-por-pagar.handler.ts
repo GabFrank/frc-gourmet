@@ -191,6 +191,8 @@ export async function aplicarPagoCpoCuota(
   },
   currentUser: Usuario | null,
   dataSource: DataSource,
+  /** Interno (G2b): pago de una CxP DEUDA de la red. Va aparte del payload para que no entre por params. */
+  opts: { desdeRedConvenios?: true } = {},
 ): Promise<{ cuota: CuentaPorPagarCuota; cpp: CuentaPorPagar | null; tipoMov: TipoMovimiento }> {
   const monto = Number(payload.monto);
   const fuente = payload.fuente;
@@ -199,7 +201,7 @@ export async function aplicarPagoCpoCuota(
   // Estado de dominio (cuota + CPP). Extraído para poder reutilizarlo desde el
   // pago del cajón del PdV (que asienta un EgresoCaja en vez de un movimiento
   // de Caja Mayor).
-  const { cuota, cpp } = await aplicarEstadoPagoCuota(queryRunner, payload.cuotaId, monto, currentUser, dataSource);
+  const { cuota, cpp } = await aplicarEstadoPagoCuota(queryRunner, payload.cuotaId, monto, currentUser, dataSource, opts.desdeRedConvenios === true);
 
   const esPrestamoFuncionario = cpp?.tipo === CuentaPorPagarTipo.PRESTAMO_FUNCIONARIO;
   const obsPrefix = esPrestamoFuncionario ? 'COBRO' : 'PAGO';
