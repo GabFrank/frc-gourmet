@@ -16,6 +16,9 @@ import {
 } from '../services/red/red-deuda.service';
 import { RedDeudaEvento } from '../../src/app/database/entities/red/red-deuda.entity';
 import { enTransaccionSiPostgres } from '../utils/tx.utils';
+import {
+  conciliarMov, listarMovimientos, pedirAnulacionMov, rechazarMov, RedMovPlata, registrarDesembolso, registrarDevolucion, registrarPago,
+} from '../services/red/red-movimiento.service';
 
 /**
  * Red de convenios (#381, G1): pantallas de empresas par, claves y bandeja. Todo con RED_CONVENIOS_ADMIN.
@@ -170,5 +173,48 @@ export function registerRedConveniosHandlers(dataSource: DataSource, getCurrentU
   ipcMain.handle('red-convenios-deuda-aplicar', async (_e, uuid: string) => {
     await admin();
     return enTx((m) => aplicarDeuda(m, uuid, getCurrentUser(), usuarioId()));
+  });
+
+  // ── G2b: pagos, desembolsos y devoluciones (RED_CONVENIOS_TESORERIA o ADMIN) ──
+  // `plata` se arma campo por campo: ningún flag (p. ej. desdeRedConvenios) llega desde el IPC.
+  const plataDe = (p: any): RedMovPlata => ({
+    fuente: p?.fuente, cajaMayorId: p?.cajaMayorId ?? null, cuentaBancariaId: p?.cuentaBancariaId ?? null,
+    monedaIso: p?.monedaIso ?? null, monto: p?.monto, cotizacion: p?.cotizacion ?? null,
+  });
+  const motivoDe = (x: unknown) => String(x ?? '').trim() || null;
+
+  ipcMain.handle('red-convenios-movimientos', async (_e, deudaId: number) => {
+    await verDeudas();
+    return listarMovimientos(dataSource.manager, Number(deudaId));
+  });
+
+  ipcMain.handle('red-convenios-mov-pagar', async (_e, deudaUuid: string, movUuid: string | null, plata: RedMovPlata) => {
+    await verDeudas();
+    return enTx((m) => registrarPago(m, deudaUuid, movUuid ?? null, plataDe(plata), usuarioId()));
+  });
+
+  ipcMain.handle('red-convenios-mov-desembolsar', async (_e, deudaUuid: string, movUuid: string | null, plata: RedMovPlata) => {
+    await verDeudas();
+    return enTx((m) => registrarDesembolso(m, deudaUuid, movUuid ?? null, plataDe(plata), usuarioId()));
+  });
+
+  ipcMain.handle('red-convenios-mov-devolver', async (_e, movOriginalUuid: string, movUuid: string | null, plata: RedMovPlata, motivo?: string) => {
+    await verDeudas();
+    return enTx((m) => registrarDevolucion(m, movOriginalUuid, movUuid ?? null, plataDe(plata), motivoDe(motivo), usuarioId()));
+  });
+
+  ipcMain.handle('red-convenios-mov-conciliar', async (_e, movUuid: string, plata: RedMovPlata, motivoDiferencia?: string | null) => {
+    await verDeudas();
+    return enTx((m) => conciliarMov(m, movUuid, plataDe(plata), motivoDe(motivoDiferencia), usuarioId()));
+  });
+
+  ipcMain.handle('red-convenios-mov-diferencia', async (_e, movUuid: string, motivo: string) => {
+    await verDeudas();
+    return enTx((m) => rechazarMov(m, movUuid, motivoDe(motivo), usuarioId()));
+  });
+
+  ipcMain.handle('red-convenios-mov-pedir-anulacion', async (_e, movUuid: string, motivo: string) => {
+    await verDeudas();
+    return enTx((m) => pedirAnulacionMov(m, movUuid, motivoDe(motivo), usuarioId()));
   });
 }
