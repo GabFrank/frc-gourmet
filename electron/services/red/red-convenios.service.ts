@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import { DataSource, EntityManager } from 'typeorm';
 import { Empresa } from '../../../src/app/database/entities/sistema/empresa.entity';
+import { Usuario } from '../../../src/app/database/entities/personas/usuario.entity';
 import {
   RedClaveEntrante, RedEmpresaPar, RedEnvio, RedEnvioEstado, RedRecibido,
 } from '../../../src/app/database/entities/red/red-convenios.entity';
@@ -162,7 +163,8 @@ export async function reintentarEnvio(ds: DataSource, id: number): Promise<boole
 // ── Recepción ────────────────────────────────────────────────────────────────
 
 /** Aplica el efecto de un tipo de mensaje dentro de la transacción de recepción. */
-export type ManejadorMensaje = (manager: EntityManager, par: RedEmpresaPar, uuid: string, payload: any) => Promise<void>;
+/** `autor`: el usuario de sistema «Red de convenios» (inactivo, sin roles), para created_by de lo que se aplique. */
+export type ManejadorMensaje = (manager: EntityManager, par: RedEmpresaPar, uuid: string, payload: any, autor: Usuario) => Promise<void>;
 
 const MANEJADORES = new Map<string, ManejadorMensaje>();
 // F1: PING prueba la bandeja de punta a punta, sin efecto.
@@ -180,7 +182,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * DUPLICADO y no hace nada. Si el efecto falla, no queda registrado y la otra empresa reintenta; un
  * `RedErrorPermanente` le dice que no reintente.
  */
-export async function recibirMensaje(ds: DataSource, par: RedEmpresaPar, uuid: string, tipo: string, payload: string | null): Promise<string> {
+export async function recibirMensaje(ds: DataSource, par: RedEmpresaPar, uuid: string, tipo: string, payload: string | null, autor: Usuario): Promise<string> {
   if (!UUID_RE.test(String(uuid))) throw new RedErrorPermanente('uuid inválido');
   const manejador = MANEJADORES.get(String(tipo));
   if (!manejador) throw new RedErrorPermanente(`Tipo de envío no soportado: ${tipo}`);
@@ -193,13 +195,27 @@ export async function recibirMensaje(ds: DataSource, par: RedEmpresaPar, uuid: s
     }
   }
   const uuidNorm = String(uuid).toLowerCase();
+  // SQLite: una sola conexión, dos transacciones intercaladas comparten la misma y el ROLLBACK de una borra la
+  // otra (ver tx.utils.ts). Acá el uuid y su efecto tienen que ser atómicos, así que se reciben de a uno.
+  if (ds.options.type !== 'postgres') return enSerieSqlite(() => aplicarRecibido(ds, par, uuidNorm, tipo, manejador, datos, autor));
+  return aplicarRecibido(ds, par, uuidNorm, tipo, manejador, datos, autor);
+}
+
+let colaSqlite: Promise<unknown> = Promise.resolve();
+function enSerieSqlite<T>(fn: () => Promise<T>): Promise<T> {
+  const r = colaSqlite.then(fn, fn);
+  colaSqlite = r.catch(() => undefined);
+  return r;
+}
+
+async function aplicarRecibido(ds: DataSource, par: RedEmpresaPar, uuidNorm: string, tipo: string, manejador: ManejadorMensaje, datos: any, autor: Usuario): Promise<string> {
   const esUnico = (e: any) => /unique|duplicate/i.test(String(e?.message)) || e?.code === '23505';
   try {
     return await ds.transaction(async (manager) => {
       const ya = await manager.getRepository(RedRecibido).findOne({ where: { uuid: uuidNorm } });
       if (ya) return RESPUESTA_DUPLICADO;
       await manager.getRepository(RedRecibido).insert({ uuid: uuidNorm, empresaParId: par.id, tipo });
-      await manejador(manager, par, uuidNorm, datos);
+      await manejador(manager, par, uuidNorm, datos, autor);
       return RESPUESTA_OK;
     });
   } catch (e: any) {

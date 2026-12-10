@@ -10,6 +10,7 @@ import { FastifyInstance } from 'fastify';
 import { DataSource } from 'typeorm';
 import { empresaPorClave, recibirMensaje, redHabilitada } from '../services/red/red-convenios.service';
 import { Empresa } from '../../src/app/database/entities/sistema/empresa.entity';
+import { getUsuarioSistemaRed } from '../utils/usuario-sistema.utils';
 
 /** Versión del contrato que habla Gourmet (la misma que `convenioPing.versionContrato` de Comercial). */
 export const VERSION_CONTRATO = '1';
@@ -52,7 +53,10 @@ export function registerRedRoutes(fastify: FastifyInstance, dataSource: DataSour
         } } });
       }
 
-      const r = await recibirMensaje(dataSource, par, v.uuid, v.tipo, v.payload ?? null);
+      // Lo que aplique el mensaje queda a nombre del usuario de sistema «Red de convenios» (inactivo, sin roles).
+      let autor;
+      try { autor = await getUsuarioSistemaRed(dataSource); } catch { return reply.code(503).send(error('Servicio no disponible')); }
+      const r = await recibirMensaje(dataSource, par, v.uuid, v.tipo, v.payload ?? null, autor);
       return reply.send({ data: { convenioRecibir: r } });
     } catch (e: any) {
       const msg = String(e?.message ?? e).slice(0, 500);

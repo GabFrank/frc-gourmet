@@ -16,12 +16,14 @@ import { getDataSourceOptions } from '../src/app/database/database.config';
 import { registerRedRoutes, operacionDe } from '../electron/server/red-routes';
 import {
   emitirClaveEntrante, encolar, procesarBandeja, reintentarEnvio, revocarClaveEntrante, esperaSegundos,
-  MAX_INTENTOS, Transporte, RESPUESTA_DUPLICADO,
+  MAX_INTENTOS, Transporte, RESPUESTA_DUPLICADO, registrarManejador,
 } from '../electron/services/red/red-convenios.service';
 import { RedEmpresaPar, RedEnvio, RedRecibido } from '../src/app/database/entities/red/red-convenios.entity';
 import { Empresa } from '../src/app/database/entities/sistema/empresa.entity';
 import { Usuario } from '../src/app/database/entities/personas/usuario.entity';
 import { Persona } from '../src/app/database/entities/personas/persona.entity';
+import { UsuarioRole } from '../src/app/database/entities/personas/usuario-role.entity';
+import { NICKNAME_SISTEMA_RED } from '../electron/utils/usuario-sistema.utils';
 import { hashPassword } from '../electron/utils/password.utils';
 import { clearPermissionCache } from '../electron/utils/auth.utils';
 import { seedPermissions } from '../electron/handlers/permissions.handler';
@@ -115,6 +117,26 @@ async function main() {
   r = await llamar('{ convenioPing { nombre ruc versionContrato empresaParId } }', {});
   ok(r.body.data?.convenioPing?.versionContrato === '1' && r.body.data.convenioPing.empresaParId === parAenB.id
     && r.body.data.convenioPing.ruc === '80000002-2', 'convenioPing devuelve versión 1, RUC propio y la empresa par', r.body);
+
+  console.log('\n[4b] Tamaño, autor de sistema y concurrencia');
+  const grande = await fB.inject({ method: 'POST', url: '/graphql', headers: { 'x-convenio-token': claveDeAenB },
+    payload: { query: RECIBIR, variables: { uuid: '22222222-2222-4222-8222-222222222222', tipo: 'PING', payload: 'x'.repeat(600 * 1024) } } });
+  ok(grande.statusCode === 413, 'cuerpo de más de 512 KB → 413', grande.statusCode);
+  let autorVisto: any = null;
+  registrarManejador('TEST_AUTOR', async (_m, _p, _u, _d, autor) => { autorVisto = autor; });
+  r = await llamar(RECIBIR, { uuid: '33333333-3333-4333-8333-333333333333', tipo: 'TEST_AUTOR', payload: '{}' });
+  const sis = await B.getRepository(Usuario).findOne({ where: { nickname: NICKNAME_SISTEMA_RED } });
+  ok(r.body.data?.convenioRecibir === 'OK' && autorVisto?.id === sis?.id, 'el mensaje se aplica a nombre del usuario de sistema «Red de convenios»', r.body);
+  ok(sis && sis.activo === false && (await B.getRepository(UsuarioRole).count({ where: { usuario: { id: sis.id } } })) === 0,
+    'ese usuario está inactivo y sin roles');
+  const uuidC = '44444444-4444-4444-8444-444444444444';
+  const rs = await Promise.all([1, 2, 3, 4].map(() => llamar(RECIBIR, { uuid: uuidC, tipo: 'PING', payload: '{}' })));
+  // En SQLite (una sola conexión) la recepción va en serie: sin esto, el ROLLBACK de un choque borraba el OK.
+  const res = rs.map((x) => x.body.data?.convenioRecibir ?? 'ERROR').sort();
+  ok(res.filter((x) => x === 'OK').length === 1 && res.filter((x) => x === 'DUPLICADO').length === 3
+    && (await B.getRepository(RedRecibido).count({ where: { uuid: uuidC } })) === 1, '4 entregas simultáneas del mismo uuid: 1 OK, 3 DUPLICADO y un solo registro', res);
+  const reenvio = await llamar(RECIBIR, { uuid: uuidC, tipo: 'PING', payload: '{}' });
+  ok(reenvio.body.data?.convenioRecibir === 'DUPLICADO', 'el reenvío posterior da DUPLICADO', [reenvio.body, rs.map((x) => x.body)]);
 
   console.log('\n[5] Entrega por la bandeja');
   const uuid1 = await A.transaction((m) => encolar(m, parBenA.id, 'PING', {}));
