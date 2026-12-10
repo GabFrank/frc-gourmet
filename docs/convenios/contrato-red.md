@@ -64,6 +64,32 @@ El cierre mensual está detallado en `docs/convenios/contrato-lote.md` de Comerc
   cancelaciones): se gestionan desde la red (G2b). Si se pasan a manual (`manual_desde`), vuelven a las pantallas comunes.
 - `CONVENIO` (deuda de un lote de cierre) se rechaza hasta G4.
 
+## Pagos entre empresas en Gourmet (G2b)
+
+Réplica de `DeudaMovimientoService` de Comercial (F2b). Código: `electron/services/red/red-movimiento.service.ts`,
+tabla `red_deuda_movimientos` (migración 1795700000000), IPC `red-convenios-mov-*` (RED_CONVENIOS_TESORERIA o ADMIN).
+
+- Tipos: `DESEMBOLSO` (la acreedora de un PRESTAMO), `PAGO` (la deudora), `DEVOLUCION` (quien recibió y concilió;
+  lleva `devuelve` = uuid del original). Lado `EMISOR` (manda la plata) / `ARBITRO` (la recibe y decide).
+- Estados: `INFORMADO`, `CONCILIADO`, `DIFERENCIA`, `ANULACION_PENDIENTE`, `ANULADO`. Vigentes (cuentan para saldo y
+  topes): todos menos ANULADO.
+- Mensajes: `MOV_INFORMADO` (emisora → árbitra), `MOV_CONCILIADO` y `MOV_DIFERENCIA` (árbitra → emisora),
+  `MOV_ANULACION_PEDIDA` (emisora → árbitra; si ya estaba conciliado, la árbitra responde `MOV_CONCILIADO`),
+  `MOV_ANULADO` (árbitra → emisora; recién ahí la emisora revierte su salida).
+- Payload: `{uuid, deuda, tipo, monto, hash[, monedaSalida, montoSalida]}` (+ `devuelve` en DEVOLUCION, + `motivo` en
+  DIFERENCIA / ANULACION_PEDIDA). `monto` en la moneda de la deuda con 2 decimales.
+- Hash: `uuid|deuda|tipo|monto(2 decimales, sin redondeo)|devuelve` (vacío si no hay), uuids en minúscula.
+- Recepción: MOV_INFORMADO con el mismo uuid y el mismo hash → no hace nada (DUPLICADO a nivel bandeja); con otro
+  hash, hash que no coincide o tipo que no corresponde al rol → error permanente. Lo demás antes del INFORMADO → reintento.
+- Conciliar con diferencia (|informado − recibido| > 1 en PYG o 0,01 en otra moneda): motivo obligatorio
+  `COMISION_BANCARIA` o `DIFERENCIA_CAMBIO` y tope = min(1 % del monto, ₲ 50.000). En otra moneda los ₲ 50.000 se
+  convierten con la `compraOficial` más reciente (MonedaCambio) y se redondean a 2 decimales hacia abajo; sin
+  cotización vale solo el 1 %. Fuera del tope: la árbitra rechaza (`DIFERENCIA`) y la emisora anula y rehace.
+- Topes de la emisora: un PAGO no supera el saldo abierto; los DESEMBOLSOS no superan el préstamo.
+- Idempotencia local: registrar con el mismo `movUuid` devuelve el movimiento existente.
+- `desdeRedConvenios` (habilita pagar/cobrar la CxP/CxC DEUDA) lo pasa solo el servicio de la red; los IPC arman la
+  plata campo por campo y las pantallas comunes siguen frenadas (`test:red-convenios-mov` [8]).
+
 ## Documento canónico (F3)
 CI: solo dígitos, sin ceros a la izquierda. RUC: `numero-DV` (sin DV = inválido). Otro: sin espacios ni puntos, en mayúsculas.
 
