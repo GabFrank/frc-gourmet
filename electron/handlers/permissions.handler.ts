@@ -36,6 +36,9 @@ const SEED_PERMISOS: Array<{ codigo: string; descripcion: string; modulo: string
   // RRHH - Aguinaldo
   { codigo: 'RRHH_AGUINALDO_APROBAR', descripcion: 'Aprobar aguinaldos (desde el mes de aguinaldo)', modulo: 'RRHH' },
   { codigo: 'RRHH_AGUINALDO_PAGAR', descripcion: 'Pagar y anular el pago de aguinaldos', modulo: 'RRHH' },
+  // Red de convenios entre empresas (#381)
+  { codigo: 'RED_CONVENIOS_ADMIN', descripcion: 'Red de convenios: empresas par, claves, encender y apagar, compensaciones', modulo: 'FINANCIERO' },
+  { codigo: 'RED_CONVENIOS_TESORERIA', descripcion: 'Red de convenios: pagos y cobros de deudas entre empresas', modulo: 'FINANCIERO' },
   // RRHH - Configuración
   { codigo: 'RRHH_CONFIG_EDITAR', descripcion: 'Editar configuración RRHH (IPS, vacaciones, etc.)', modulo: 'RRHH' },
   // Comisiones
