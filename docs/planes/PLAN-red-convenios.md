@@ -19,8 +19,8 @@ Prerrequisito #322 (CPC cancelada cancela sus cuotas, resúmenes ignoran CPC can
 ## 2. Decisiones de diseño
 1. **Mismo contrato que Comercial, sin variantes.** Gourmet implementa los mensajes que ya implementa Comercial
    (F1 transporte, F2a deuda, F2b pagos, F2c compensación, F3 alta/baja, F4 lote). El sobre, la ruta del receptor,
-   la autenticación y los campos de cada mensaje se copian de los DTO de Comercial y quedan escritos en
-   `docs/convenios/contrato-red.md` de Gourmet antes de programar G1 (hoy solo está escrito el de lote).
+   la autenticación y los campos de cada mensaje (resumidos en 4 y 5b, recibidos de Comercial el 09/12) quedan
+   escritos en `docs/convenios/contrato-red.md` de Gourmet como primer commit de G1.
 2. **Empresa par como entidad, contraparte vía cliente/proveedor existentes.** Nueva `empresa_par`
    (ruc, nombre, url_receptor, clave técnica por referencia, `cliente_id` y `proveedor_id` de la empresa en
    Gourmet, `convenio_id` de sus funcionarios, día de corte, `inicio_red`, activo). La deuda con la empresa vive
