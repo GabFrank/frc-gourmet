@@ -36,6 +36,10 @@ import { seedPermissions } from '../electron/handlers/permissions.handler';
 import { seedSystemData } from '../electron/utils/seed-system';
 import { handlerRegistry } from '../electron/utils/handler-registry';
 import { registerRedConveniosHandlers } from '../electron/handlers/red-convenios.handler';
+import { aplicarEstadoPagoCuota } from '../electron/handlers/cuentas-por-pagar.handler';
+import { asegurarNoEsDeudaDeRed, MENSAJE_DEUDA_RED } from '../electron/services/red/red-deuda-guard';
+import { CuentaPorPagarCuota } from '../src/app/database/entities/financiero/cuenta-por-pagar-cuota.entity';
+import { CuentaPorCobrarCuota } from '../src/app/database/entities/financiero/cuenta-por-cobrar-cuota.entity';
 
 let passed = 0, failed = 0;
 function ok(cond: boolean, name: string, extra?: any) {
@@ -261,6 +265,25 @@ async function main() {
   ok(/rechazala/.test(await falla('red-convenios-deuda-pedir-anulacion', deB.uuid, 'x')), 'pedir la anulación de una deuda que propuso la otra empresa se rechaza');
   const conf = await call('red-convenios-deuda-confirmar', deB.uuid);
   ok(conf?.estado === E.APLICADO && !!conf.cuentaPorPagarId, 'confirmar desde la pantalla la aplica (CxP en A)', conf);
+  console.log('\n[8] Las cuentas de la red no se pagan ni cobran por pantallas comunes');
+  const cuotaCpp = await A.ds.getRepository(CuentaPorPagarCuota).findOneOrFail({ where: { cuentaPorPagar: { id: conf.cuentaPorPagarId } } as any });
+  const qr = A.ds.createQueryRunner();
+  await qr.connect();
+  let msg = '';
+  try { await aplicarEstadoPagoCuota(qr, cuotaCpp.id, 1000, admin, A.ds); } catch (e: any) { msg = e?.message; }
+  ok(msg === MENSAJE_DEUDA_RED, 'pagar la cuota de su CxP por el camino común (cuotas, lote, pago consolidado) se frena', msg);
+  const montoAntes = Number(cuotaCpp.montoPagado);
+  ok(Number((await A.ds.getRepository(CuentaPorPagarCuota).findOneOrFail({ where: { id: cuotaCpp.id } })).montoPagado) === montoAntes, 'y no cambia nada');
+  const cuotaCpc = await A.ds.getRepository(CuentaPorCobrarCuota).findOneOrFail({ where: { cuentaPorCobrar: { id: a1.cuentaPorCobrarId } } as any });
+  msg = '';
+  try { await asegurarNoEsDeudaDeRed(A.ds.manager, { cpcCuotaId: cuotaCpc.id }); } catch (e: any) { msg = e?.message; }
+  ok(msg === MENSAJE_DEUDA_RED, 'cobrar una cuota de su CxC también se frena', msg);
+  await A.ds.getRepository(RedDeuda).update({ id: a1.id }, { manualDesde: new Date().toISOString() });
+  msg = '';
+  try { await asegurarNoEsDeudaDeRed(A.ds.manager, { cpcCuotaId: cuotaCpc.id }); } catch (e: any) { msg = e?.message; }
+  ok(msg === '', 'pasada a manual, se puede cobrar por las pantallas comunes', msg);
+  await A.ds.getRepository(RedDeuda).update({ id: a1.id }, { manualDesde: null });
+  await qr.release();
   const eventos = await call('red-convenios-deuda-eventos', a1.id);
   ok(eventos.map((e: any) => e.estadoHasta).join('>') === 'PROPUESTO>CONFIRMADO>APLICADO', 'historial de la deuda: PROPUESTO > CONFIRMADO > APLICADO', eventos.map((e: any) => e.estadoHasta));
 

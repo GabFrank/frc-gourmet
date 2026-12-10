@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron';
+import { asegurarNoEsDeudaDeRed } from '../services/red/red-deuda-guard';
 import { DataSource, EntityManager, In, IsNull } from 'typeorm';
 import { CuentaPorCobrar } from '../../src/app/database/entities/financiero/cuenta-por-cobrar.entity';
 import { cancelarCuotasAbiertasDeCpc } from '../utils/cpc-cuotas.utils';
@@ -451,6 +452,7 @@ export function registerCuentasPorCobrarHandlers(
     await queryRunner.startTransaction();
     try {
       const id = payload.id || payload;
+      await asegurarNoEsDeudaDeRed(queryRunner.manager, { cuentaPorCobrarId: Number(id) });
       const motivo: string = (payload.motivo || 'CANCELACION').toUpperCase();
       const cu = getCurrentUser();
 
@@ -612,6 +614,7 @@ export function registerCuentasPorCobrarHandlers(
     await queryRunner.startTransaction();
     try {
       const cuotaId: number = payload.cuotaId;
+      await asegurarNoEsDeudaDeRed(queryRunner.manager, { cpcCuotaId: cuotaId });
       const montoCobrar: number = Number(payload.montoCobrar);
       const esBanco: boolean = payload.fuente === 'CUENTA_BANCARIA';
       const cajaMayorId: number = payload.cajaMayorId;

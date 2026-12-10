@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron';
+import { asegurarNoEsDeudaDeRed } from '../services/red/red-deuda-guard';
 import { DataSource } from 'typeorm';
 import { CompraCategoria } from '../../src/app/database/entities/compras/compra-categoria.entity';
 import { CompraCuota } from '../../src/app/database/entities/compras/compra-cuota.entity';
@@ -86,7 +87,10 @@ export async function aplicarEstadoPagoCuota(
   monto: number,
   currentUser: Usuario | null,
   dataSource: DataSource,
+  desdeRedConvenios = false,
 ): Promise<{ cuota: CuentaPorPagarCuota; cpp: CuentaPorPagar | null }> {
+  // #381 G2a: una CxP de deuda entre empresas se paga desde la red (G2b), no por las pantallas comunes.
+  if (!desdeRedConvenios) await asegurarNoEsDeudaDeRed(queryRunner.manager, { cppCuotaId: cuotaId });
   const cuotaRepo = queryRunner.manager.getRepository(CuentaPorPagarCuota);
   const cppRepo = queryRunner.manager.getRepository(CuentaPorPagar);
   const cuota = await cuotaRepo.findOne({
@@ -787,6 +791,7 @@ export function registerCuentasPorPagarHandlers(
       const repo = dataSource.getRepository(CuentaPorPagar);
       const existing = await repo.findOne({ where: { id } });
       if (!existing) throw new Error(`CuentaPorPagar ${id} no encontrada`);
+      await asegurarNoEsDeudaDeRed(dataSource.manager, { cuentaPorPagarId: id });
 
       if (data.descripcion) existing.descripcion = data.descripcion.toUpperCase();
       if (data.observacion !== undefined) existing.observacion = data.observacion?.toUpperCase() || undefined;
@@ -1123,6 +1128,7 @@ export function registerCuentasPorPagarHandlers(
     await queryRunner.startTransaction();
     try {
       const cuotaId: number = payload.cuotaId;
+      await asegurarNoEsDeudaDeRed(queryRunner.manager, { cppCuotaId: cuotaId });
       const motivo: string = (payload.motivo || '').toUpperCase();
       const cuotaRepo = queryRunner.manager.getRepository(CuentaPorPagarCuota);
       const cppRepo = queryRunner.manager.getRepository(CuentaPorPagar);
