@@ -4,6 +4,8 @@ import { Empresa } from '../../../src/app/database/entities/sistema/empresa.enti
 import { RedEmpresaPar } from '../../../src/app/database/entities/red/red-convenios.entity';
 import { RedLote, RedLoteEstado, RedLoteEvento, RedLoteItem } from '../../../src/app/database/entities/red/red-lote.entity';
 import { encolar, RedErrorPermanente, registrarManejador } from './red-convenios.service';
+import { proponerDeuda } from './red-deuda.service';
+import { aplicarCobroConsolidadoCpc, revertirCobroConsolidadoCpc } from '../../handlers/cuentas-por-cobrar.handler';
 import { aHoraAsuncion, hashLote, javaLocalDateTime, montoPlano } from './contrato-hash';
 
 /**
@@ -270,6 +272,91 @@ export async function recibirConfirmado(m: EntityManager, par: RedEmpresaPar, p:
   await evento(m, lote, LOTE_CONFIRMADO, E.PROPUESTO, E.CONFIRMADO, null, null);
 }
 
+const qr = (m: EntityManager): any => (m as any).queryRunner ?? { manager: m };
+
+/** Remanente actual de una cuota de CxC CREDITO_VENTA activa, o null si ya no se puede cobrar desde el lote. */
+async function remanenteCuota(m: EntityManager, cuotaId: number): Promise<number | null> {
+  const pg = m.connection.options.type === 'postgres';
+  const f: any[] = await m.query(
+    `SELECT q.monto AS monto, q.monto_cobrado AS cobrado, q.estado AS estado, c.estado AS cestado
+       FROM cuentas_por_cobrar_cuotas q JOIN cuentas_por_cobrar c ON c.id = q.cuenta_por_cobrar_id WHERE q.id = ${pg ? '$1' : '?'}`, [cuotaId]);
+  if (!f.length || f[0].cestado !== 'ACTIVO' || !['PENDIENTE', 'PARCIAL'].includes(f[0].estado)) return null;
+  return Math.round(Number(f[0].monto) - Number(f[0].cobrado || 0));
+}
+
+/**
+ * Acreedora aplica un lote CONFIRMADO (CierreConvenioService.aplicar de Comercial):
+ * 1) revalida cada CONSUMO (cuota abierta y remanente ≥ monto: sin cobro posterior); si algo cambió, saca esos
+ *    ítems, sube la versión y re-propone (devuelve el lote PROPUESTO);
+ * 2) cobra cada cuota sin mover caja ni banco (fuente lógica CUENTA_EMPRESA: MovimientoCliente PAGO sin pago
+ *    consolidado), guardando `movimiento_cliente_id` para poder reabrir;
+ * 3) total > 0: deuda CONVENIO con uuid v3 `convenio-lote-deuda:<lote>:<version>` (DEUDA_PROPUESTA);
+ *    total ≤ 0: sin deuda (el saldo viaja como ARRASTRE en el lote siguiente);
+ * 4) LOTE_APLICADO {uuid, version, hash, deudaUuid}.
+ */
+export async function aplicarLote(m: EntityManager, loteId: number, usuarioId: number | null): Promise<RedLote> {
+  const repo = m.getRepository(RedLote);
+  const lote = await repo.findOne({ where: { id: loteId } });
+  if (!lote || lote.rol !== 'ACREEDORA') throw new RedLoteError('Lote inexistente');
+  if (lote.estado !== E.CONFIRMADO) throw new RedLoteError(`El lote está ${lote.estado}: solo se aplica uno CONFIRMADO`);
+  const irepo = m.getRepository(RedLoteItem);
+  const items = await itemsDe(m, lote.id);
+  const cambiados: RedLoteItem[] = [];
+  for (const i of items) {
+    if (i.tipo !== 'CONSUMO' || i.cuotaId == null) continue;
+    const rem = await remanenteCuota(m, i.cuotaId);
+    if (rem == null || rem < Math.round(Number(i.monto))) cambiados.push(i);
+  }
+  if (cambiados.length) {
+    for (const i of cambiados) await irepo.delete({ id: i.id });
+    const quedan = items.filter((i) => !cambiados.includes(i));
+    lote.version += 1;
+    lote.total = quedan.reduce((s, i) => s + Math.round(Number(i.monto)), 0);
+    lote.hash = hashLote(datosHash(lote, quedan));
+    lote.estado = E.PROPUESTO;
+    await repo.save(lote);
+    await evento(m, lote, 'REVALIDADO', E.CONFIRMADO, E.PROPUESTO, { sacados: cambiados.map((i) => i.itemUuid), version: lote.version }, usuarioId);
+    await encolar(m, lote.empresaParId, LOTE_PROPUESTO, payloadLote(lote, quedan));
+    return lote;
+  }
+  const pg = m.connection.options.type === 'postgres';
+  for (const i of items) {
+    if (i.tipo !== 'CONSUMO' || i.cuotaId == null) continue;
+    await aplicarCobroConsolidadoCpc(qr(m), i.cuotaId, Math.round(Number(i.monto)), 0, null as any, null, m.connection);
+    const mov: any[] = await m.query(
+      `SELECT id FROM movimientos_cliente WHERE cuenta_por_cobrar_cuota_id = ${pg ? '$1' : '?'} ORDER BY id DESC LIMIT 1`, [i.cuotaId]);
+    i.movimientoClienteId = mov.length ? Number(mov[0].id) : null;
+    await irepo.save(i);
+  }
+  lote.deudaUuid = null;
+  if (Number(lote.total) > 0) {
+    const uuid = deudaUuidLote(lote.uuid, lote.version);
+    await proponerDeuda(m, {
+      empresaParId: lote.empresaParId, rolPropio: 'ACREEDORA', tipo: 'CONVENIO', monedaIso: lote.monedaIso,
+      monto: Math.round(Number(lote.total)), concepto: `Convenio ${lote.periodo} lote ${lote.uuid} v${lote.version}`,
+      uuid, desdeLote: true,
+    }, usuarioId);
+    lote.deudaUuid = uuid;
+  }
+  lote.estado = E.APLICADO;
+  lote.fechaAplicado = new Date().toISOString();
+  await repo.save(lote);
+  await evento(m, lote, LOTE_APLICADO, E.CONFIRMADO, E.APLICADO, { deudaUuid: lote.deudaUuid, total: lote.total }, usuarioId);
+  await encolar(m, lote.empresaParId, LOTE_APLICADO, { uuid: lote.uuid, version: lote.version, hash: lote.hash, deudaUuid: lote.deudaUuid ?? null });
+  return lote;
+}
+
+/** Reabre las cuotas cobradas por el lote (anulación): revierte el cobro de cada ítem CONSUMO. */
+export async function reabrirCuotasLote(m: EntityManager, lote: RedLote): Promise<void> {
+  const irepo = m.getRepository(RedLoteItem);
+  for (const i of await itemsDe(m, lote.id)) {
+    if (i.tipo !== 'CONSUMO' || i.cuotaId == null || i.movimientoClienteId == null) continue;
+    await revertirCobroConsolidadoCpc(qr(m), i.cuotaId, Math.round(Number(i.monto)), null as any, null, m.connection);
+    i.movimientoClienteId = null;
+    await irepo.save(i);
+  }
+}
+
 // ── Lado EMPLEADORA ─────────────────────────────────────────────────────────
 
 /**
@@ -324,11 +411,28 @@ export async function recibirPropuesto(m: EntityManager, par: RedEmpresaPar, p: 
   await evento(m, lote, LOTE_PROPUESTO, ant, E.PROPUESTO, { items: items.length }, null);
 }
 
+/** Empleadora recibe LOTE_APLICADO: su copia CONFIRMADA de esa versión pasa a APLICADO (con la deuda). */
+export async function recibirAplicado(m: EntityManager, par: RedEmpresaPar, p: any): Promise<void> {
+  const lote = await m.getRepository(RedLote).findOne({ where: { uuid: String(p.uuid), rol: 'EMPLEADORA', empresaParId: par.id } as any });
+  if (!lote) throw new RedLoteError(`Lote desconocido: ${p.uuid}`);
+  if (lote.estado === E.APLICADO) return;
+  if (Number(p.version) !== lote.version || String(p.hash) !== lote.hash) throw new RedErrorPermanente(`LOTE_APLICADO de otra versión o hash del lote ${p.uuid}`);
+  if (lote.estado !== E.CONFIRMADO) throw new RedLoteError(`El lote ${p.uuid} está ${lote.estado}: falta la confirmación`);
+  const esperado = Number(lote.total) > 0 ? deudaUuidLote(lote.uuid, lote.version) : null;
+  if ((p.deudaUuid ?? null) !== esperado) throw new RedErrorPermanente(`Deuda del lote ${p.uuid} distinta de la esperada`);
+  lote.deudaUuid = esperado;
+  lote.estado = E.APLICADO;
+  lote.fechaAplicado = new Date().toISOString();
+  await m.getRepository(RedLote).save(lote);
+  await evento(m, lote, LOTE_APLICADO, E.CONFIRMADO, E.APLICADO, { deudaUuid: esperado }, null);
+}
+
 /** Registra los manejadores LOTE_* implementados hasta ahora en la recepción de la red. */
 export function registrarManejadoresLote(): void {
   registrarManejador(LOTE_PROPUESTO, (m, par, _uuid, payload) => recibirPropuesto(m, par, payload));
   registrarManejador(LOTE_OBSERVADO, (m, par, _uuid, payload) => recibirObservado(m, par, payload));
   registrarManejador(LOTE_CONFIRMADO, (m, par, _uuid, payload) => recibirConfirmado(m, par, payload));
+  registrarManejador(LOTE_APLICADO, (m, par, _uuid, payload) => recibirAplicado(m, par, payload));
 }
 
 /** Lectura `convenioLoteEstado(uuids)`: estado y versión de cada lote conocido (del par, si se pasa). */

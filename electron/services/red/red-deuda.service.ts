@@ -6,6 +6,8 @@ import { RedDeuda, RedDeudaEstado, RedDeudaEvento, RedDeudaRol, RedDeudaTipo } f
 import { Usuario } from '../../../src/app/database/entities/personas/usuario.entity';
 import { encolar, RedErrorPermanente, registrarManejador } from './red-convenios.service';
 import { escalaMoneda, hashDeuda, montoPlano, textoCanonico } from './contrato-hash';
+import { RedLote } from '../../../src/app/database/entities/red/red-lote.entity';
+import { deudaUuidLote } from './red-lote.service';
 import { aplicarDeudaEnCuentas, monedaPorIso, revertirDeudaEnCuentas } from './red-deuda-cuentas';
 
 /**
@@ -153,12 +155,16 @@ export interface PropuestaDeuda {
   interes?: number | string | null;
   concepto: string;
   forzar?: boolean;
+  /** G4: uuid fijo de la deuda CONVENIO de un lote (deudaUuidLote). Solo con `desdeLote`. */
+  uuid?: string | null;
+  /** G4: la propone el lote de cierre; habilita el tipo CONVENIO. */
+  desdeLote?: boolean;
 }
 
 export async function proponerDeuda(m: EntityManager, p: PropuestaDeuda, usuarioId: number | null): Promise<RedDeuda> {
   const par = await parActiva(m, p.empresaParId);
   if (p.rolPropio !== 'ACREEDORA' && p.rolPropio !== 'DEUDORA') throw new RedDeudaError('El rol tiene que ser ACREEDORA o DEUDORA');
-  if (!TIPOS_PROPONIBLES.has(p.tipo)) throw new RedDeudaError(`Tipo de deuda no válido: ${p.tipo}`);
+  if (!TIPOS_PROPONIBLES.has(p.tipo) && !(p.desdeLote && p.tipo === 'CONVENIO')) throw new RedDeudaError(`Tipo de deuda no válido: ${p.tipo}`);
   const iso = String(p.monedaIso ?? '').trim().toUpperCase();
   if (!(await monedaPorIso(m, iso))) throw new RedDeudaError(`La moneda ${iso} no existe en este sistema`);
   const monto = montoValido(p.monto, iso);
@@ -170,7 +176,7 @@ export async function proponerDeuda(m: EntityManager, p: PropuestaDeuda, usuario
   if (p.fechaVencimiento && !FECHA_RE.test(p.fechaVencimiento)) throw new RedDeudaError('Fecha de vencimiento inválida (AAAA-MM-DD)');
   if (p.cuotas != null && (!Number.isInteger(p.cuotas) || p.cuotas <= 0)) throw new RedDeudaError('Las cuotas tienen que ser un entero mayor a cero');
   const interes = p.interes == null || p.interes === '' ? null : montoPlano(p.interes as any, 4, 'HALF_UP');
-  if (!p.forzar) {
+  if (!p.forzar && !p.desdeLote) {
     const abiertas = await m.getRepository(RedDeuda).createQueryBuilder('d')
       .where('d.empresaParId = :par AND d.tipo = :tipo AND d.monedaIso = :iso AND d.monto = :monto AND d.estado IN (:...est)',
         { par: par.id, tipo: p.tipo, iso, monto, est: ABIERTOS }).getCount();
@@ -178,7 +184,7 @@ export async function proponerDeuda(m: EntityManager, p: PropuestaDeuda, usuario
   }
   const propio = await rucPropio(m);
   const d = m.getRepository(RedDeuda).create({
-    uuid: randomUUID(), empresaParId: par.id, rolPropio: p.rolPropio,
+    uuid: (p.desdeLote && p.uuid) ? p.uuid : randomUUID(), empresaParId: par.id, rolPropio: p.rolPropio,
     rucAcreedora: p.rolPropio === 'ACREEDORA' ? propio : par.ruc,
     rucDeudora: p.rolPropio === 'ACREEDORA' ? par.ruc : propio,
     tipo: p.tipo, monedaIso: iso, monto, fechaDocumento: fDoc, fechaVencimiento: p.fechaVencimiento || null,
@@ -291,8 +297,9 @@ async function recibirPropuesta(m: EntityManager, par: RedEmpresaPar, mensajeUui
   const somosDeudora = propio === rucDeu && par.ruc === rucAcr;
   if (!somosAcreedora && !somosDeudora) throw new RedErrorPermanente('Los RUC de la deuda no son los de estas dos empresas');
   const tipo = texto(p, 'tipo') as RedDeudaTipo;
-  // CONVENIO (deuda de un lote de cierre) llega con G4; hasta entonces no se acepta.
-  if (!TIPOS_PROPONIBLES.has(tipo)) throw new RedErrorPermanente(`Tipo de deuda no válido: ${tipo}`);
+  // CONVENIO (G4): solo si es la deuda de un lote de cierre conocido (uuid = deudaUuidLote(lote, versión)).
+  const deLote = tipo === 'CONVENIO' ? await loteDeDeudaConvenio(m, par.id, uuid) : null;
+  if (!TIPOS_PROPONIBLES.has(tipo) && !deLote) throw new RedErrorPermanente(`Tipo de deuda no válido: ${tipo}`);
   const iso = String(texto(p, 'monedaIso') ?? '').toUpperCase();
   let monto: string;
   try {
@@ -329,8 +336,17 @@ async function recibirPropuesta(m: EntityManager, par: RedEmpresaPar, mensajeUui
   if (!(await monedaPorIso(m, iso))) {
     await cambiarEstado(m, g, E.RECHAZADO, 'LOCAL', `moneda no disponible: ${iso}`, null, null);
     await encolar(m, par.id, DEUDA_RECHAZADA, mensaje(g, `moneda no disponible: ${iso}`));
+    return;
   }
+  // G4: la deuda CONVENIO de un lote confirmado se confirma sola si el monto es el total del lote.
+  if (deLote && Math.round(Number(monto)) === Math.round(Number(deLote.total))) await confirmarDeuda(m, uuid, autor, null);
   void autor;
+}
+
+/** Lote EMPLEADORA del par cuya deuda CONVENIO es `uuid` (confirmado o aplicado). */
+async function loteDeDeudaConvenio(m: EntityManager, parId: number, uuid: string): Promise<RedLote | null> {
+  const ls = await m.getRepository(RedLote).find({ where: { empresaParId: parId, rol: 'EMPLEADORA' } as any });
+  return ls.find((l) => ['CONFIRMADO', 'APLICADO'].includes(l.estado) && deudaUuidLote(l.uuid, l.version) === uuid) ?? null;
 }
 
 /**

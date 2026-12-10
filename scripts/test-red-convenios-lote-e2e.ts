@@ -14,11 +14,12 @@ import { getDataSourceOptions } from '../src/app/database/database.config';
 import { RedEmpresaPar, RedEnvio } from '../src/app/database/entities/red/red-convenios.entity';
 import { RedVinculo, RedVinculoEstado } from '../src/app/database/entities/red/red-vinculo.entity';
 import { RedLote, RedLoteEstado as E } from '../src/app/database/entities/red/red-lote.entity';
+import { RedDeuda } from '../src/app/database/entities/red/red-deuda.entity';
 import { Empresa } from '../src/app/database/entities/sistema/empresa.entity';
 import { hashLote } from '../electron/services/red/contrato-hash';
 import {
   armarLote, convenioLoteEstado, datosHash, deudaUuidLote, LOTE_PROPUESTO, proponerLote, rangoPeriodo,
-  recibirConfirmado, recibirObservado, recibirPropuesto, uuidV3Java,
+  recibirConfirmado, recibirObservado, recibirPropuesto, uuidV3Java, aplicarLote, recibirAplicado, reabrirCuotasLote, LOTE_APLICADO,
 } from '../electron/services/red/red-lote.service';
 
 let passed = 0, failed = 0;
@@ -140,6 +141,36 @@ async function main() {
   await recibirPropuesto(B.manager, parAcreedora, p1);
   const copia = await B.getRepository(RedLote).findOneByOrFail({ uuid: lote.uuid, rol: 'EMPLEADORA' } as any);
   ok(copia.version === 2 && Number(copia.total) === 50000 && copia.hash === p2.hash && copia.estado === E.PROPUESTO, 'guarda v2 e ignora la v1 que llega después', copia);
+
+  console.log('\n[6] Aplicar (acreedora): cobro sin caja, deuda CONVENIO, LOTE_APLICADO');
+  const saldoAntes = Number((await B.query(`SELECT saldo_actual AS s FROM clientes WHERE id = ${cliente}`))[0]?.s ?? 0);
+  l = await aplicarLote(B.manager, lote.id, null);
+  const it = (await B.query(`SELECT cuota_id, movimiento_cliente_id FROM red_lote_items WHERE lote_id = ${lote.id}`)) as any[];
+  const qEst = (await B.query(`SELECT estado, monto_cobrado FROM cuentas_por_cobrar_cuotas WHERE id = ${it[0].cuota_id}`))[0];
+  ok(l.estado === E.APLICADO && l.deudaUuid === deudaUuidLote(l.uuid, l.version), 'APLICADO con deuda uuid v3 (lote, versión)', l);
+  ok(qEst.estado === 'COBRADO' && Number(qEst.monto_cobrado) === 50000 && it[0].movimiento_cliente_id != null, 'cuota cobrada y movimiento guardado', { qEst, it });
+  const saldoDesp = Number((await B.query(`SELECT saldo_actual AS s FROM clientes WHERE id = ${cliente}`))[0]?.s ?? 0);
+  ok(saldoAntes - saldoDesp === 50000, 'saldo del cliente baja 50000', { saldoAntes, saldoDesp });
+  const deuda = await B.getRepository(RedDeuda).findOneBy({ uuid: l.deudaUuid! } as any);
+  ok(!!deuda && deuda.tipo === 'CONVENIO' && Number(deuda.monto) === 50000 && deuda.rolPropio === 'ACREEDORA', 'deuda CONVENIO propuesta', deuda);
+  const ap = await B.getRepository(RedEnvio).find({ where: { tipo: LOTE_APLICADO } as any });
+  ok(ap.length === 1 && JSON.parse((ap[0] as any).payload).deudaUuid === l.deudaUuid, 'encola LOTE_APLICADO', ap.length);
+  err = ''; try { await aplicarLote(B.manager, lote.id, null); } catch (e: any) { err = e.message; }
+  ok(/solo se aplica/.test(err), 'aplicar dos veces: error', err);
+
+  console.log('\n[7] Empleadora recibe LOTE_APLICADO');
+  await B.query(`UPDATE red_lotes SET estado = 'CONFIRMADO' WHERE id = ${copia.id}`);
+  const pAp = JSON.parse((ap[0] as any).payload);
+  await recibirAplicado(B.manager, parAcreedora, pAp);
+  await recibirAplicado(B.manager, parAcreedora, pAp);
+  const cAp = await B.getRepository(RedLote).findOneByOrFail({ id: copia.id });
+  ok(cAp.estado === E.APLICADO && cAp.deudaUuid === l.deudaUuid, 'copia APLICADA con la deuda (idempotente)', cAp);
+
+  console.log('\n[8] Reabrir cuotas (base de la anulación)');
+  await reabrirCuotasLote(B.manager, l);
+  const qR = (await B.query(`SELECT estado, monto_cobrado FROM cuentas_por_cobrar_cuotas WHERE id = ${it[0].cuota_id}`))[0];
+  const saldoR = Number((await B.query(`SELECT saldo_actual AS s FROM clientes WHERE id = ${cliente}`))[0]?.s ?? 0);
+  ok(qR.estado === 'PENDIENTE' && Number(qR.monto_cobrado) === 0 && saldoR === saldoAntes, 'cuota reabierta y saldo repuesto', { qR, saldoR });
 
   await B.destroy();
   console.log(`\n[red-lote] ${passed} ok, ${failed} fallas`);
