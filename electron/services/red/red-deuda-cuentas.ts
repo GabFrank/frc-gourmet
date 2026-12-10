@@ -47,7 +47,7 @@ export async function monedaPorIso(m: EntityManager, iso: string): Promise<Moned
 }
 
 /** Guaraníes por unidad de `moneda` (cotización oficial de compra más reciente hacia la moneda principal). */
-async function cotizacionGs(m: EntityManager, moneda: Moneda): Promise<number | null> {
+export async function cotizacionGs(m: EntityManager, moneda: Moneda): Promise<number | null> {
   if (moneda.principal) return 1;
   const principal = await m.getRepository(Moneda).findOne({ where: { principal: true } });
   if (!principal) return null;
