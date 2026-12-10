@@ -82,23 +82,23 @@ async function main() {
   const otraVez = await esquema();
   ok(TABLAS.every((t) => JSON.stringify(otraVez[t]) === JSON.stringify(con[t])), 'up de nuevo deja las mismas tablas');
 
-  // G2a: RedConveniosDeuda (la última registrada): up / down / up.
-  const DEUDA = ['red_deudas', 'red_deuda_eventos'];
-  ok(/RedConveniosDeuda/.test(migs[migs.length - 1]), 'RedConveniosDeuda es la última migración', migs[migs.length - 1]);
+  // G2c: RedConveniosCompensacion (la última registrada): up / down / up. G2a y G2b quedan cubiertas por el up completo.
+  const DEUDA = ['red_compensaciones', 'red_compensacion_items', 'red_compensacion_eventos'];
+  ok(/RedConveniosCompensacion/.test(migs[migs.length - 1]), 'RedConveniosCompensacion es la última migración', migs[migs.length - 1]);
   const conD = await esquema();
   const difsD: string[] = [];
   for (const meta of ds.entityMetadatas.filter((m) => DEUDA.includes(m.tableName))) {
     const ent = meta.columns.map((c) => c.databaseName).sort();
     if (JSON.stringify(ent) !== JSON.stringify(conD[meta.tableName])) difsD.push(`${meta.tableName}: ${JSON.stringify(ent)} vs ${JSON.stringify(conD[meta.tableName])}`);
   }
-  ok(DEUDA.every((t) => !!conD[t]) && difsD.length === 0, 'G2a: up crea red_deudas y red_deuda_eventos como sus entidades', difsD);
+  ok(DEUDA.every((t) => !!conD[t]) && difsD.length === 0, 'G2c: up crea las tres tablas de compensación como sus entidades', difsD);
   await ds.undoLastMigration({ transaction: 'each' });
   const sinD = await esquema();
   const esperado = { ...conD };
   DEUDA.forEach((t) => delete esperado[t]);
-  ok(canon(sinD) === canon(esperado), 'G2a: down borra solo sus dos tablas');
+  ok(canon(sinD) === canon(esperado), 'G2c: down borra solo sus tres tablas');
   await ds.runMigrations({ transaction: 'each' });
-  ok(canon(await esquema()) === canon(conD), 'G2a: up de nuevo deja el mismo esquema');
+  ok(canon(await esquema()) === canon(conD), 'G2c: up de nuevo deja el mismo esquema');
 
   await ds.destroy();
   console.log(`\n[red-migracion] ${passed} ok, ${failed} fallas`);
