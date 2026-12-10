@@ -257,6 +257,10 @@ async function main() {
     ok(/RED_CONVENIOS/.test(await falla(canal, {})), `sin permiso de la red, ${canal} rebota`);
   }
   actual = admin; clearPermissionCache();
+  ok(/No existe el proveedor/.test(await falla('red-convenios-guardar-empresa', { id: A.par.id, nombre: 'B', ruc: RUC_B, urlApi: 'https://x.test', activo: true, clienteId: A.clienteId, proveedorId: 99999 })),
+    'guardar la empresa con un proveedor que no existe se rechaza');
+  const g = await call('red-convenios-guardar-empresa', { id: A.par.id, nombre: 'B', ruc: RUC_B, urlApi: 'https://x.test', activo: true, clienteId: String(A.clienteId), proveedorId: A.proveedorId });
+  ok(g.clienteId === A.clienteId && g.proveedorId === A.proveedorId, 'guarda el cliente y el proveedor de la empresa par', g);
   const lista = await call('red-convenios-deudas', { empresaParId: A.par.id });
   ok(lista.deudas.length === 7 && lista.saldos.length === 2, 'el administrador ve las deudas y el saldo con la empresa', { n: lista.deudas.length, s: lista.saldos });
   const nueva = await call('red-convenios-deuda-proponer', { empresaParId: A.par.id, rolPropio: 'DEUDORA', tipo: 'PRESTAMO', monedaIso: 'PYG', monto: 250000, concepto: 'desde la pantalla' });

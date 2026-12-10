@@ -2,6 +2,8 @@ import { ipcMain } from 'electron';
 import { DataSource } from 'typeorm';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
 import { Empresa } from '../../src/app/database/entities/sistema/empresa.entity';
+import { Cliente } from '../../src/app/database/entities/personas/cliente.entity';
+import { Proveedor } from '../../src/app/database/entities/compras/proveedor.entity';
 import {
   RedClaveEntrante, RedEmpresaPar, RedEnvio, RedEnvioEstado,
 } from '../../src/app/database/entities/red/red-convenios.entity';
@@ -62,11 +64,17 @@ export function registerRedConveniosHandlers(dataSource: DataSource, getCurrentU
     if (inicioRed && !/^\d{4}-\d{2}-\d{2}$/.test(inicioRed)) throw new Error('Inicio de la red inválido (AAAA-MM-DD)');
     const otra = await pares().findOneBy({ ruc });
     if (otra && otra.id !== data.id) throw new Error(`Ya hay una empresa con el RUC ${ruc}: ${otra.nombre}`);
+    // G2a: el cliente y el proveedor de la empresa par tienen que existir (ahí se cargan sus deudas).
+    const idOpc = (v: any) => (v === null || v === undefined || v === '' ? null : Number(v));
+    const clienteId = idOpc(data.clienteId);
+    const proveedorId = idOpc(data.proveedorId);
+    if (clienteId !== null && !(await dataSource.getRepository(Cliente).findOneBy({ id: clienteId }))) throw new Error(`No existe el cliente n.º ${clienteId}`);
+    if (proveedorId !== null && !(await dataSource.getRepository(Proveedor).findOneBy({ id: proveedorId }))) throw new Error(`No existe el proveedor n.º ${proveedorId}`);
     const fila = data.id ? await pares().findOneByOrFail({ id: data.id }) : pares().create();
     Object.assign(fila, {
       nombre, ruc, urlApi, diaCorte, inicioRed,
       activo: !!data.activo,
-      clienteId: data.clienteId ?? null, proveedorId: data.proveedorId ?? null, convenioId: data.convenioId ?? null,
+      clienteId, proveedorId, convenioId: data.convenioId ?? null,
     });
     return pares().save(fila);
   });
