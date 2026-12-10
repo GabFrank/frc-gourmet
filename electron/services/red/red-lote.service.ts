@@ -264,7 +264,7 @@ export async function recibirConfirmado(m: EntityManager, par: RedEmpresaPar, p:
     await encolar(m, lote.empresaParId, LOTE_PROPUESTO, payloadLote(lote, items));
     return;
   }
-  if (String(p.hash) !== lote.hash) throw new RedLoteError(`Hash de la confirmación distinto al del lote ${lote.uuid} v${lote.version}`);
+  if (String(p.hash) !== lote.hash) throw new RedErrorPermanente(`Hash de la confirmación distinto al del lote ${lote.uuid} v${lote.version}`);
   lote.estado = E.CONFIRMADO;
   await m.getRepository(RedLote).save(lote);
   await evento(m, lote, LOTE_CONFIRMADO, E.PROPUESTO, E.CONFIRMADO, null, null);
