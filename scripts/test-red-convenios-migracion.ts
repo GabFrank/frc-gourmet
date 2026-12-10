@@ -1,0 +1,90 @@
+/**
+ * Migración RedConveniosBase (#381, G1): up / down / up en SQLite y, con RED_PG=<base>, en Postgres.
+ * Verifica que crea solo lo nuevo, que coincide con las entidades, que el interruptor nace apagado y que
+ * el down no toca otras tablas.
+ */
+import 'reflect-metadata';
+import './_electron-mock';
+import * as fs from 'fs';
+import * as path from 'path';
+import { DataSource } from 'typeorm';
+import { getDataSourceOptions } from '../src/app/database/database.config';
+
+let passed = 0, failed = 0;
+function ok(cond: boolean, name: string, extra?: any) {
+  if (cond) { passed++; console.log(`  ✓ ${name}`); }
+  else { failed++; console.error(`  ✗ ${name}`, extra !== undefined ? JSON.stringify(extra) : ''); }
+}
+const TABLAS = ['red_empresas_par', 'red_claves_entrantes', 'red_envios', 'red_recibidos'];
+
+async function main() {
+  const tmpDir = path.resolve(__dirname, '../.tmp');
+  if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
+  const dbFile = path.join(tmpDir, 'test-red-convenios-migracion.db');
+  if (fs.existsSync(dbFile)) fs.unlinkSync(dbFile);
+  const pgDb = process.env['RED_PG'];
+  const ds = pgDb
+    ? new DataSource({ ...(getDataSourceOptions(tmpDir, { type: 'postgres', host: process.env['PGHOST'] || '127.0.0.1', database: pgDb, username: process.env['PGUSER'] || 'postgres', password: process.env['PGPASSWORD'] || '' } as any) as any), synchronize: false, migrationsRun: false })
+    : new DataSource({ ...(getDataSourceOptions(tmpDir) as any), database: dbFile, synchronize: false, migrationsRun: false });
+  await ds.initialize();
+  if (pgDb) { await ds.query('DROP SCHEMA public CASCADE'); await ds.query('CREATE SCHEMA public'); }
+  console.log(`[red-migracion] ${pgDb ? 'postgres' : 'sqlite'}`);
+  const tablaMig = (ds.options as any).migrationsTableName || 'migrations';
+
+  const esquema = async (): Promise<Record<string, string[]>> => {
+    const filas: { t: string; c: string }[] = pgDb
+      ? await ds.query(`SELECT table_name AS t, column_name AS c FROM information_schema.columns WHERE table_schema = 'public'`)
+      : (await Promise.all(
+          (await ds.query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`)).map(async (r: any) =>
+            (await ds.query(`PRAGMA table_info('${r.name}')`)).map((c: any) => ({ t: r.name, c: c.name })),
+          ),
+        )).flat();
+    const out: Record<string, string[]> = {};
+    for (const f of filas) if (f.t !== tablaMig) (out[f.t] ??= []).push(f.c);
+    for (const k of Object.keys(out)) out[k].sort();
+    return out;
+  };
+  const canon = (e: Record<string, string[]>) => JSON.stringify(Object.keys(e).sort().map((t) => [t, e[t]]));
+
+  const migs = ds.migrations.map((m: any) => m.name || m.constructor.name);
+  const nombre = migs.find((n) => /RedConveniosBase/.test(n));
+  ok(!!nombre, 'la migración está registrada');
+  const posteriores = nombre ? migs.length - 1 - migs.indexOf(nombre) : 0;
+  await ds.runMigrations({ transaction: 'each' });
+  for (let i = 0; i < posteriores; i++) await ds.undoLastMigration({ transaction: 'each' });
+
+  // Una empresa cargada antes, para ver que el interruptor nace apagado.
+  const con = await esquema();
+  ok(TABLAS.every((t) => !!con[t]), 'up crea las 4 tablas de la red');
+  ok((con['empresa'] || []).includes('red_convenios_habilitada'), 'up agrega empresa.red_convenios_habilitada');
+  const difs: string[] = [];
+  for (const meta of ds.entityMetadatas.filter((m) => TABLAS.includes(m.tableName) || m.tableName === 'empresa')) {
+    const ent = meta.columns.map((c) => c.databaseName).sort();
+    if (JSON.stringify(ent) !== JSON.stringify(con[meta.tableName])) difs.push(`${meta.tableName}: ${JSON.stringify(ent)} vs ${JSON.stringify(con[meta.tableName])}`);
+  }
+  ok(difs.length === 0, 'las columnas coinciden con las entidades', difs);
+  await ds.query(`INSERT INTO "empresa" ("nombre") VALUES ('DON FRANCO PRUEBA')`);
+  const fila = (await ds.query(`SELECT red_convenios_habilitada AS h FROM "empresa"`))[0];
+  ok(fila && (fila.h === false || fila.h === 0), 'la red nace apagada', fila);
+  for (const t of TABLAS) ok(Number((await ds.query(`SELECT COUNT(*) AS n FROM "${t}"`))[0].n) === 0, `${t} nace vacía`);
+
+  await ds.undoLastMigration({ transaction: 'each' });
+  const despues = await esquema();
+  ok(TABLAS.every((t) => !despues[t]), 'down borra las tablas de la red');
+  ok(!(despues['empresa'] || []).includes('red_convenios_habilitada'), 'down quita la columna de empresa');
+  ok(Number((await ds.query(`SELECT COUNT(*) AS n FROM "empresa"`))[0].n) === 1, 'down conserva los datos de empresa');
+  const conSin = { ...con };
+  TABLAS.forEach((t) => delete conSin[t]);
+  conSin['empresa'] = (con['empresa'] || []).filter((c) => c !== 'red_convenios_habilitada');
+  ok(canon(despues) === canon(conSin), 'down no toca ninguna otra tabla');
+
+  await ds.runMigrations({ transaction: 'each' });
+  const otraVez = await esquema();
+  ok(TABLAS.every((t) => JSON.stringify(otraVez[t]) === JSON.stringify(con[t])), 'up de nuevo deja las mismas tablas');
+
+  await ds.destroy();
+  console.log(`\n[red-migracion] ${passed} ok, ${failed} fallas`);
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });
