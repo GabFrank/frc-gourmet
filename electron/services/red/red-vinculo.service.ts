@@ -26,12 +26,13 @@ const hoy = () => new Date().toISOString().slice(0, 10);
 
 /** Personas (con su cliente, si tiene) cuyo documento canónico coincide. */
 async function candidatos(m: EntityManager, tipoDoc: string, canonico: string): Promise<{ personaId: number; clienteId: number | null }[]> {
-  // El documento de Persona se guarda libre: se filtra por los dígitos y se compara canónico en memoria.
+  // El documento de Persona se guarda libre (con puntos, ceros, espacios): se prefiltra por el último carácter
+  // y se compara el canónico en memoria.
   const filas: any[] = await m.query(
     `SELECT p.id AS persona_id, p.documento, p."tipoDocumento" AS tipo, c.id AS cliente_id
        FROM personas p LEFT JOIN clientes c ON c.persona_id = p.id
-      WHERE p.documento IS NOT NULL AND p.documento LIKE $1`.replace('$1', m.connection.options.type === 'postgres' ? '$1' : '?'),
-    [`%${canonico.split('-')[0].slice(-4)}%`]);
+      WHERE p.documento IS NOT NULL AND TRIM(p.documento) LIKE $1`.replace('$1', m.connection.options.type === 'postgres' ? '$1' : '?'),
+    [`%${canonico.slice(-1)}`]);
   const r: { personaId: number; clienteId: number | null }[] = [];
   for (const f of filas) {
     const t = (f.tipo || 'CI').toUpperCase();

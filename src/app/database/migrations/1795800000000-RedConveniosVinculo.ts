@@ -22,7 +22,7 @@ export class RedConveniosVinculo1795800000000 implements MigrationInterface {
       "documento_canonico" varchar(40) NOT NULL,
       "id_remoto" varchar(60) NOT NULL,
       "nombre" varchar(200) NULL,
-      "version" integer NOT NULL DEFAULT 0,
+      "version" bigint NOT NULL DEFAULT 0,
       "cliente_id" integer NULL,
       "estado" varchar(20) NOT NULL,
       "autorizacion_descuento" boolean NOT NULL DEFAULT ${falso},

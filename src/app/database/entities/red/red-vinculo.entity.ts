@@ -34,7 +34,8 @@ export class RedVinculo {
   @Column({ type: 'varchar', length: 200, nullable: true })
   nombre?: string | null;
 
-  @Column({ type: 'int', default: 0 })
+  /** Versión de la empleadora (en Gourmet, ms desde epoch: bigint). */
+  @Column({ type: 'bigint', default: 0, transformer: { to: (v: number) => v, from: (v: string | number | null) => (v == null ? 0 : Number(v)) } })
   version!: number;
 
   @Column({ name: 'cliente_id', type: 'int', nullable: true })
