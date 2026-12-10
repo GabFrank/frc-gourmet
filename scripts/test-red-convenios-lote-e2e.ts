@@ -1,7 +1,7 @@
 /**
- * Red de convenios, G4 (#381): cierre mensual por lote, lado ACREEDORA (parcial: armar, proponer, observación v2,
- * confirmación vieja/vigente, venta 23:30 del último día del mes, uuid v3 de la deuda, convenioLoteEstado).
- * PENDIENTE: aplicar, empleadora, liquidación CONSUMO_CONVENIO, anulación (ver /estacion/notas/red-g4-progreso.md).
+ * Red de convenios, G4 (#381): cierre mensual por lote en una sola base (acreedora y empleadora): armar, proponer,
+ * observación, confirmación, revisión RRHH, aplicar (cobro sin caja, deuda CONVENIO), revalidación, total 0,
+ * CONSUMO_CONVENIO reservado/liberado y anulación aceptada y rechazada. PENDIENTE: ciclo entre dos instalaciones.
  * RED_PG_B=<base>: corre en Postgres.
  */
 import 'reflect-metadata';
@@ -214,6 +214,20 @@ async function main() {
     'acreedora: lote ANULADO, cuota reabierta y saldo repuesto (idempotente)', { e: lAn.estado, qR, saldoR });
   const armado = await armarLote(B.manager, par.id, '2026-11', null);
   ok(armado.items.some((x) => x.cuotaId === it[0].cuota_id), 'la cuota vuelve a entrar en un lote nuevo del período', armado.items.length);
+
+  console.log('\n[9] Revalidación al aplicar y total 0 sin deuda');
+  await proponerLote(B.manager, armado.lote.id, null);
+  await recibirConfirmado(B.manager, par, { uuid: armado.lote.uuid, version: 1, hash: (await B.getRepository(RedLote).findOneByOrFail({ id: armado.lote.id })).hash });
+  for (const x of armado.items) await B.query(`UPDATE cuentas_por_cobrar_cuotas SET monto_cobrado = 1000, estado = 'PARCIAL' WHERE id = ${x.cuotaId}`);
+  let lv = await aplicarLote(B.manager, armado.lote.id, null);
+  ok(lv.estado === E.PROPUESTO && lv.version === 2 && Number(lv.total) === 0, 'cobro posterior: saca los ítems y re-propone v2', lv);
+  await recibirConfirmado(B.manager, par, { uuid: lv.uuid, version: 2, hash: lv.hash });
+  const nAp = (await B.getRepository(RedEnvio).find({ where: { tipo: LOTE_APLICADO } as any })).length;
+  lv = await aplicarLote(B.manager, armado.lote.id, null);
+  const deudasConv = await B.getRepository(RedDeuda).count({ where: { tipo: 'CONVENIO' } as any });
+  ok(lv.estado === E.APLICADO && lv.deudaUuid == null && deudasConv === 1, 'total 0: APLICADO sin deuda', { lv, deudasConv });
+  const apUlt = await B.getRepository(RedEnvio).find({ where: { tipo: LOTE_APLICADO } as any, order: { id: 'DESC' } as any });
+  ok(apUlt.length === nAp + 1 && JSON.parse((apUlt[0] as any).payload).deudaUuid === null, 'LOTE_APLICADO con deudaUuid null');
 
   await B.destroy();
   console.log(`\n[red-lote] ${passed} ok, ${failed} fallas`);

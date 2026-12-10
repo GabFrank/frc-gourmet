@@ -10,11 +10,9 @@ import { aplicarCobroConsolidadoCpc, revertirCobroConsolidadoCpc } from '../../h
 import { aHoraAsuncion, hashLote, javaLocalDateTime, montoPlano } from './contrato-hash';
 
 /**
- * Red de convenios, G4 (#381): cierre mensual por lote, lado ACREEDORA (armar, proponer, recibir la respuesta).
+ * Red de convenios, G4 (#381): cierre mensual por lote, acreedora y empleadora.
  * Réplica de `CierreConvenioService` / `ConvenioLoteConciliador` de FRC Comercial (contrato-lote.md).
- *
- * PENDIENTE (ver /estacion/notas/red-g4-progreso.md): aplicar (cobro sin caja + deuda CONVENIO), lado empleadora,
- * anulación y manejadores LOTE_* en red-routes.
+ * Acreedora y empleadora: aplicar, revisión, CONSUMO_CONVENIO y anulación (docs/convenios/contrato-red.md, G4).
  */
 
 export const LOTE_PROPUESTO = 'LOTE_PROPUESTO';
@@ -256,7 +254,7 @@ export async function recibirObservado(m: EntityManager, par: RedEmpresaPar, p: 
 
 /**
  * Acreedora recibe LOTE_CONFIRMADO. Versión vieja: se ignora y se reenvía la vigente. Hash distinto: error.
- * Queda CONFIRMADO; aplicar (cobro sin caja + deuda CONVENIO) es otro paso (PENDIENTE G4).
+ * Queda CONFIRMADO; aplicar (cobro sin caja + deuda CONVENIO) es `aplicarLote`.
  */
 export async function recibirConfirmado(m: EntityManager, par: RedEmpresaPar, p: any): Promise<void> {
   const lote = await m.getRepository(RedLote).findOne({ where: { uuid: String(p.uuid), rol: 'ACREEDORA', empresaParId: par.id } as any });
@@ -364,7 +362,7 @@ export async function reabrirCuotasLote(m: EntityManager, lote: RedLote): Promis
  * Empleadora recibe LOTE_PROPUESTO: recalcula el hash y el total (si no coinciden, error permanente) y guarda su
  * copia. Idempotente por (uuid, versión): una versión igual o menor a la que tiene se ignora; una mayor reemplaza
  * la copia (si todavía no está CONFIRMADO/APLICADO).
- * PENDIENTE G4: revisión RRHH (confirmar/observar), CONSUMO_CONVENIO en liquidación, deuda CONVENIO automática.
+ * La revisión RRHH es `revisarLote`.
  */
 export async function recibirPropuesto(m: EntityManager, par: RedEmpresaPar, p: any): Promise<void> {
   const version = Number(p.version);
