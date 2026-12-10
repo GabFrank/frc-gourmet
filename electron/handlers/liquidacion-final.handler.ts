@@ -1,3 +1,4 @@
+import { encolarFuncionario, FUNC_BAJA } from '../services/red/red-vinculo.service';
 import { ipcMain } from 'electron';
 import { DataSource } from 'typeorm';
 import { LiquidacionFinal, LiquidacionFinalEstado } from '../../src/app/database/entities/rrhh/liquidacion-final.entity';
@@ -268,10 +269,13 @@ export function registerLiquidacionFinalHandlers(
       }
 
       // Actualizar funcionario egreso
+      const yaEgresado = !!funcionario.fechaEgreso;
       funcionario.fechaEgreso = egreso;
       funcionario.motivoEgreso = motivoEgreso;
       funcionario.activo = false;
       await queryRunner.manager.save(Funcionario, funcionario);
+      // Red de convenios G3 (#381): aviso de baja a las empresas par, en la misma transacción.
+      if (!yaEgresado) await encolarFuncionario(queryRunner.manager, funcionario, FUNC_BAJA);
 
       await queryRunner.commitTransaction();
       return savedLiq;

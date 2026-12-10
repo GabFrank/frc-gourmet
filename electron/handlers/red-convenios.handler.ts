@@ -20,6 +20,9 @@ import * as comp from '../services/red/red-compensacion.service';
 import {
   conciliarMov, listarMovimientos, pedirAnulacionMov, rechazarMov, RedMovPlata, registrarDesembolso, registrarDevolucion, registrarPago,
 } from '../services/red/red-movimiento.service';
+import {
+  aprobarVinculo, listarVinculos, mandarARevisar, marcarAutorizacionDescuento, vincularManual,
+} from '../services/red/red-vinculo.service';
 
 /**
  * Red de convenios (#381, G1): pantallas de empresas par, claves y bandeja. Todo con RED_CONVENIOS_ADMIN.
@@ -231,4 +234,25 @@ export function registerRedConveniosHandlers(dataSource: DataSource, getCurrentU
   ipcMain.handle('red-convenios-comp-pedir-anulacion', async (_e, uuid: string, motivo: string) => { await admin(); return enTx((m) => comp.pedirAnulacion(m, uuid, motivoDe(motivo), usuarioId())); });
   ipcMain.handle('red-convenios-comp-aceptar-anulacion', async (_e, uuid: string) => { await admin(); return enTx((m) => comp.aceptarAnulacion(m, uuid, usuarioId())); });
   ipcMain.handle('red-convenios-comp-rechazar-anulacion', async (_e, uuid: string, motivo: string) => { await admin(); return enTx((m) => comp.rechazarAnulacion(m, uuid, motivoDe(motivo), usuarioId())); });
+  // ── G3: vínculos de funcionarios de empresas par (#381) ──
+  ipcMain.handle('red-convenios-vinculo-listar', async (_e, filtro?: { empresaParId?: number; estado?: string }) => {
+    await admin();
+    return listarVinculos(dataSource, filtro?.empresaParId ?? null, filtro?.estado ?? null);
+  });
+  ipcMain.handle('red-convenios-vinculo-aprobar', async (_e, id: number, limite: number) => {
+    await admin();
+    return enTx((m) => aprobarVinculo(m, Number(id), Number(limite)));
+  });
+  ipcMain.handle('red-convenios-vinculo-revisar', async (_e, id: number, motivo: string) => {
+    await admin();
+    return enTx((m) => mandarARevisar(m, Number(id), motivo));
+  });
+  ipcMain.handle('red-convenios-vinculo-vincular', async (_e, id: number, clienteId: number) => {
+    await admin();
+    return enTx((m) => vincularManual(m, Number(id), Number(clienteId)));
+  });
+  ipcMain.handle('red-convenios-vinculo-autorizacion', async (_e, id: number, autorizado: boolean) => {
+    await admin();
+    return enTx((m) => marcarAutorizacionDescuento(m, Number(id), !!autorizado));
+  });
 }
