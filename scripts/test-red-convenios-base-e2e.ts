@@ -20,6 +20,15 @@ import {
 } from '../electron/services/red/red-convenios.service';
 import { RedEmpresaPar, RedEnvio, RedRecibido } from '../src/app/database/entities/red/red-convenios.entity';
 import { Empresa } from '../src/app/database/entities/sistema/empresa.entity';
+import { Usuario } from '../src/app/database/entities/personas/usuario.entity';
+import { Persona } from '../src/app/database/entities/personas/persona.entity';
+import { hashPassword } from '../electron/utils/password.utils';
+import { clearPermissionCache } from '../electron/utils/auth.utils';
+import { seedPermissions } from '../electron/handlers/permissions.handler';
+import { seedSystemData } from '../electron/utils/seed-system';
+import { handlerRegistry } from '../electron/utils/handler-registry';
+import { registerRedConveniosHandlers } from '../electron/handlers/red-convenios.handler';
+import { claveSaliente } from '../electron/services/red/red-convenios.worker';
 
 let passed = 0, failed = 0;
 function ok(cond: boolean, name: string, extra?: any) {
@@ -174,6 +183,45 @@ async function main() {
   await B.getRepository(RedEmpresaPar).update({ id: parAenB.id }, { activo: false });
   r = await llamar(RECIBIR, { uuid: '22222222-2222-4222-8222-222222222222', tipo: 'PING', payload: '' }, clave2);
   ok(r.status === 401, 'empresa par inactiva → 401 aunque la clave sea válida');
+
+  console.log('\n[12] Pantallas (IPC): permiso y validaciones');
+  await seedPermissions(A);
+  await seedSystemData(A);
+  const users = A.getRepository(Usuario);
+  const admin = await users.findOne({ where: { nickname: 'admin' } });
+  ok(!!admin, 'admin sembrado');
+  if (admin) { (admin as any).mustChangePassword = false; await users.update({ id: admin.id }, { mustChangePassword: false } as any); }
+  const persona = await A.getRepository(Persona).save(A.getRepository(Persona).create({ nombre: 'CAJERO', apellido: 'RED', activo: true } as any));
+  const cajero = await users.save(users.create({ persona: persona as any, nickname: 'cajero_red', password: await hashPassword('x'), activo: true }));
+  let actual: Usuario | null = cajero;
+  registerRedConveniosHandlers(A, () => actual);
+  const call = (canal: string, ...args: any[]) => handlerRegistry.get(canal)!({ sender: { id: -1 } }, ...args);
+  const falla = async (canal: string, ...args: any[]): Promise<string> => {
+    try { await call(canal, ...args); return ''; } catch (e: any) { return e?.message || String(e); }
+  };
+  clearPermissionCache();
+  for (const canal of ['red-convenios-estado', 'red-convenios-habilitar', 'red-convenios-emitir-clave', 'red-convenios-bandeja']) {
+    ok(/RED_CONVENIOS_ADMIN/.test(await falla(canal, true)), `sin RED_CONVENIOS_ADMIN, ${canal} rebota`);
+  }
+  actual = admin; clearPermissionCache();
+  ok(/RUC inválido/.test(await falla('red-convenios-guardar-empresa', { nombre: 'X', ruc: '123', urlApi: 'https://x.test' })), 'RUC sin DV se rechaza');
+  ok(/https/.test(await falla('red-convenios-guardar-empresa', { nombre: 'X', ruc: '80000009-9', urlApi: 'http://x.test' })), 'URL sin https se rechaza');
+  const nueva = await call('red-convenios-guardar-empresa', { nombre: 'farmacia', ruc: '80000009-9', urlApi: 'https://farmacia.test/', activo: true, diaCorte: 25 });
+  ok(nueva?.id && nueva.nombre === 'FARMACIA' && nueva.urlApi === 'https://farmacia.test', 'guarda la empresa (nombre en mayúsculas, URL sin barra)', nueva);
+  const { clave } = await call('red-convenios-emitir-clave', nueva.id);
+  const estado = await call('red-convenios-estado');
+  const enEstado = estado.empresas.find((e: any) => e.id === nueva.id);
+  ok(!JSON.stringify(estado).includes(clave), 'el estado nunca devuelve la clave emitida');
+  ok(enEstado?.clavesEntrantes?.length === 1 && enEstado.tieneClaveSaliente === false, 'muestra la clave por su prefijo y que falta la saliente', enEstado);
+  ok(/Clave inválida/.test(await falla('red-convenios-guardar-clave-saliente', nueva.id, 'cualquiera')), 'clave saliente con formato inválido se rechaza');
+  await call('red-convenios-guardar-clave-saliente', nueva.id, 'frc_cv_clave_de_prueba_123456');
+  ok((await claveSaliente(nueva.id)) === 'frc_cv_clave_de_prueba_123456', 'la clave saliente queda en el llavero');
+  ok(!JSON.stringify(await A.query('SELECT * FROM red_empresas_par')).includes('frc_cv_clave_de_prueba'), 'y no en la base');
+  const { uuid: uPing } = await call('red-convenios-ping', nueva.id);
+  const bandeja = await call('red-convenios-bandeja', { estado: 'PENDIENTE' });
+  ok(bandeja.some((e: any) => e.uuid === uPing) && bandeja.every((e: any) => e.payload === undefined), 'la bandeja lista el ping sin el contenido');
+  await call('red-convenios-habilitar', true);
+  ok((await call('red-convenios-estado')).habilitada === true, 'se prende desde la pantalla');
 
   await fB.close();
   await A.destroy();
