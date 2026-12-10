@@ -42,11 +42,27 @@ El cierre mensual está detallado en `docs/convenios/contrato-lote.md` de Comerc
 
 ## Hashes (SHA-256 hex) — `electron/services/red/contrato-hash.ts`
 - **Deuda**: `v1|uuid|tipo|rucAcreedora|rucDeudora|MONEDA|monto(escala de la moneda: PYG 0, resto 2; sin redondear)|fechaDocumento|fechaVencimiento|cuotas|interes(escala 4 HALF_UP)|concepto(trim Java + NFC)`.
-- **Movimiento**: `uuid|deudaUuid|tipo|monto(escala 2)|devuelve`, uuid en minúscula.
-- **Compensación**: `uuid|rucProp|rucArb|iso|monto(escala 2)|` + ítems `deuda:monto` ordenados unidos con `;`.
+- **Movimiento**: `uuid|deudaUuid|tipo|monto(escala 2 sin redondear, también PYG: 1500000.00)|devuelve`, uuids en minúscula, `devuelve` null = vacío.
+- **Compensación**: `uuid|rucProp|rucArb|iso|monto(escala 2 HALF_UP)|` + ítems `deuda:monto(escala 2 HALF_UP)` ordenados como `String.compareTo` y unidos con `;`.
 - **Lote**: ver contrato-lote.md. Fechas con `LocalDateTime.toString()` de Java (sin `:00` de segundos, fracción en
   3/6/9 dígitos). `fechaVenta` = creación de la venta a crédito en hora de Asunción.
 - Vectores dorados (generados con la lógica Java de Comercial y RUC de prueba): `scripts/test-red-contrato-hash-e2e.ts`.
+
+## Deudas entre empresas en Gourmet (G2a)
+- Tablas `red_deudas` (una copia por empresa, mismo uuid) y `red_deuda_eventos` (historial). Estados y reglas iguales a
+  `DeudaEmpresaService` de Comercial: PROPUESTO → CONFIRMADO → APLICADO; RECHAZADO; ANULACION_PENDIENTE → ANULADO;
+  DESCUADRE (confirmación con otro hash) → la proponente pide `DEUDA_REVERSION_PEDIDA` y la árbitra revierte.
+- Solo confirma o rechaza la empresa que no propuso; la proponente pide la anulación. Una confirmación que se adelanta a
+  la propuesta es error reintentable; hash que no coincide o RUC ajenos, error permanente.
+- Al aplicar: acreedora → CxC tipo `OTRO` (una cuota, descripción «CONVENIO RED …») al cliente de la empresa par y
+  CARGO en su cuenta (en moneda extranjera, en guaraníes con la cotización oficial de compra más reciente); deudora →
+  CxP tipo `OTRO` al proveedor de la empresa par. Tipo `OTRO` y no uno nuevo porque en SQLite la columna `tipo` tiene un
+  CHECK del Baseline; lo que las identifica es `red_deudas.cuenta_por_cobrar_id / cuenta_por_pagar_id`.
+- Si falta el cliente, el proveedor o la cotización, queda CONFIRMADO con el error a la vista y se reintenta con
+  «Aplicar de nuevo».
+- Esas cuentas no se cobran, pagan ni cancelan por las pantallas comunes (cuotas, lote, pago y cobro consolidado,
+  cancelaciones): se gestionan desde la red (G2b). Si se pasan a manual (`manual_desde`), vuelven a las pantallas comunes.
+- `CONVENIO` (deuda de un lote de cierre) se rechaza hasta G4.
 
 ## Documento canónico (F3)
 CI: solo dígitos, sin ceros a la izquierda. RUC: `numero-DV` (sin DV = inválido). Otro: sin espacios ni puntos, en mayúsculas.
