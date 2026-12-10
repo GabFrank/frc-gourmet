@@ -12,6 +12,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { RedConveniosService, RedEmpresaParRow, RedEnvioRow, RedEstado } from './red-convenios.service';
+import { RedDeudasComponent } from './red-deudas.component';
 
 /**
  * Red de convenios entre empresas (#381, G1): encender/apagar, empresas par, claves y bandeja de envíos.
@@ -22,7 +23,7 @@ import { RedConveniosService, RedEmpresaParRow, RedEnvioRow, RedEstado } from '.
   standalone: true,
   imports: [
     CommonModule, FormsModule, MatCardModule, MatButtonModule, MatIconModule, MatSlideToggleModule,
-    MatFormFieldModule, MatInputModule, MatSelectModule, MatTooltipModule, MatSnackBarModule, MatProgressSpinnerModule,
+    MatFormFieldModule, MatInputModule, MatSelectModule, MatTooltipModule, MatSnackBarModule, MatProgressSpinnerModule, RedDeudasComponent,
   ],
   template: `
   <div class="red">
@@ -53,6 +54,7 @@ import { RedConveniosService, RedEmpresaParRow, RedEnvioRow, RedEstado } from '.
         <span class="chip" [class.ok]="e.activo">{{ e.activo ? 'Activa' : 'Inactiva' }}</span></mat-card-title>
       <mat-card-content>
         <div>{{ e.urlApi }} · corte {{ e.diaCorte || 'fin de mes' }} · desde {{ e.inicioRed || '—' }}</div>
+        <div>Cliente n.º {{ e.clienteId || 'falta' }} · proveedor n.º {{ e.proveedorId || 'falta' }}</div>
         <div>Clave para llamarla: <b>{{ e.tieneClaveSaliente ? 'cargada' : 'falta' }}</b></div>
         <div>Claves con las que nos llama:
           <span *ngFor="let c of e.clavesEntrantes" class="chip" [class.ok]="c.activa">{{ c.prefijo }}…
@@ -83,6 +85,8 @@ import { RedConveniosService, RedEmpresaParRow, RedEnvioRow, RedEstado } from '.
         <mat-form-field appearance="outline" class="ancho"><mat-label>URL de su sistema (https)</mat-label><input matInput [(ngModel)]="form.urlApi"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Día de corte</mat-label><input matInput type="number" min="1" max="31" [(ngModel)]="form.diaCorte"></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Inicio de la red</mat-label><input matInput type="date" [(ngModel)]="form.inicioRed"></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>N.º de cliente (para cobrarle)</mat-label><input matInput type="number" [(ngModel)]="form.clienteId"></mat-form-field>
+        <mat-form-field appearance="outline"><mat-label>N.º de proveedor (para pagarle)</mat-label><input matInput type="number" [(ngModel)]="form.proveedorId"></mat-form-field>
         <mat-slide-toggle [(ngModel)]="form.activo">Activa</mat-slide-toggle>
       </mat-card-content>
       <mat-card-actions>
@@ -90,6 +94,8 @@ import { RedConveniosService, RedEmpresaParRow, RedEnvioRow, RedEstado } from '.
         <button mat-button *ngIf="form.id" (click)="form = nuevaEmpresa()">Cancelar</button>
       </mat-card-actions>
     </mat-card>
+
+    <app-red-deudas [empresas]="estado?.empresas || []"></app-red-deudas>
 
     <h3>Bandeja de envíos
       <mat-form-field appearance="outline" class="filtro">
@@ -148,7 +154,7 @@ export class RedConveniosComponent implements OnInit {
   ngOnInit(): void { this.cargar(); }
 
   nuevaEmpresa(): Partial<RedEmpresaParRow> {
-    return { nombre: '', ruc: '', urlApi: 'https://', activo: false, diaCorte: null, inicioRed: null };
+    return { nombre: '', ruc: '', urlApi: 'https://', activo: false, diaCorte: null, inicioRed: null, clienteId: null, proveedorId: null };
   }
 
   private async hacer(fn: () => Promise<any>, ok?: string) {

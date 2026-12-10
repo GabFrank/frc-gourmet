@@ -126,6 +126,7 @@
     "test:reporte-finanzas": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-reporte-finanzas-e2e.ts",
     "test:cpc-cancelada-cuotas": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-cpc-cancelada-cuotas-e2e.ts",
     "test:red-convenios-base": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-red-convenios-base-e2e.ts",
+    "test:red-convenios-deuda": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-red-convenios-deuda-e2e.ts",
     "test:red-convenios-migracion": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-red-convenios-migracion.ts",
     "test:red-contrato-hash": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-red-contrato-hash-e2e.ts",
     "test:cpc-lote": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-cpc-lote-e2e.ts",

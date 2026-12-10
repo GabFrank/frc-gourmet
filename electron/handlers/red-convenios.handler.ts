@@ -2,12 +2,20 @@ import { ipcMain } from 'electron';
 import { DataSource } from 'typeorm';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
 import { Empresa } from '../../src/app/database/entities/sistema/empresa.entity';
+import { Cliente } from '../../src/app/database/entities/personas/cliente.entity';
+import { Proveedor } from '../../src/app/database/entities/compras/proveedor.entity';
 import {
   RedClaveEntrante, RedEmpresaPar, RedEnvio, RedEnvioEstado,
 } from '../../src/app/database/entities/red/red-convenios.entity';
 import { ensurePermission } from '../utils/auth.utils';
 import { emitirClaveEntrante, encolar, reintentarEnvio, revocarClaveEntrante } from '../services/red/red-convenios.service';
 import { guardarClaveSaliente, tieneClaveSaliente, validarUrlApi } from '../services/red/red-convenios.worker';
+import {
+  aplicarDeuda, confirmarDeuda, listarDeudas, pedirAnulacionDeuda, PropuestaDeuda, proponerDeuda, rechazarDeuda,
+  resolverDescuadreDeuda, saldoDeudas,
+} from '../services/red/red-deuda.service';
+import { RedDeudaEvento } from '../../src/app/database/entities/red/red-deuda.entity';
+import { enTransaccionSiPostgres } from '../utils/tx.utils';
 
 /**
  * Red de convenios (#381, G1): pantallas de empresas par, claves y bandeja. Todo con RED_CONVENIOS_ADMIN.
@@ -56,11 +64,17 @@ export function registerRedConveniosHandlers(dataSource: DataSource, getCurrentU
     if (inicioRed && !/^\d{4}-\d{2}-\d{2}$/.test(inicioRed)) throw new Error('Inicio de la red inválido (AAAA-MM-DD)');
     const otra = await pares().findOneBy({ ruc });
     if (otra && otra.id !== data.id) throw new Error(`Ya hay una empresa con el RUC ${ruc}: ${otra.nombre}`);
+    // G2a: el cliente y el proveedor de la empresa par tienen que existir (ahí se cargan sus deudas).
+    const idOpc = (v: any) => (v === null || v === undefined || v === '' ? null : Number(v));
+    const clienteId = idOpc(data.clienteId);
+    const proveedorId = idOpc(data.proveedorId);
+    if (clienteId !== null && !(await dataSource.getRepository(Cliente).findOneBy({ id: clienteId }))) throw new Error(`No existe el cliente n.º ${clienteId}`);
+    if (proveedorId !== null && !(await dataSource.getRepository(Proveedor).findOneBy({ id: proveedorId }))) throw new Error(`No existe el proveedor n.º ${proveedorId}`);
     const fila = data.id ? await pares().findOneByOrFail({ id: data.id }) : pares().create();
     Object.assign(fila, {
       nombre, ruc, urlApi, diaCorte, inicioRed,
       activo: !!data.activo,
-      clienteId: data.clienteId ?? null, proveedorId: data.proveedorId ?? null, convenioId: data.convenioId ?? null,
+      clienteId, proveedorId, convenioId: data.convenioId ?? null,
     });
     return pares().save(fila);
   });
@@ -106,5 +120,55 @@ export function registerRedConveniosHandlers(dataSource: DataSource, getCurrentU
   ipcMain.handle('red-convenios-reintentar', async (_e, envioId: number) => {
     await admin();
     return { ok: await reintentarEnvio(dataSource, envioId) };
+  });
+
+  // ── G2a: deudas entre empresas (proponer y responder: RED_CONVENIOS_ADMIN; ver: también tesorería) ──
+  const verDeudas = async () => {
+    const u = getCurrentUser();
+    try { await ensurePermission(dataSource, () => u, 'RED_CONVENIOS_TESORERIA'); } catch { await admin(); }
+  };
+  const usuarioId = () => getCurrentUser()?.id ?? null;
+  const enTx = <T>(fn: (m: any) => Promise<T>) => enTransaccionSiPostgres(dataSource, fn);
+
+  ipcMain.handle('red-convenios-deudas', async (_e, filtro?: { empresaParId?: number; estado?: string }) => {
+    await verDeudas();
+    const lista = await listarDeudas(dataSource, filtro?.empresaParId ?? null, filtro?.estado ?? null);
+    const saldos = filtro?.empresaParId ? await saldoDeudas(dataSource, filtro.empresaParId) : [];
+    return { deudas: lista, saldos };
+  });
+
+  ipcMain.handle('red-convenios-deuda-eventos', async (_e, deudaId: number) => {
+    await verDeudas();
+    return dataSource.getRepository(RedDeudaEvento).find({ where: { deudaId }, order: { id: 'ASC' } });
+  });
+
+  ipcMain.handle('red-convenios-deuda-proponer', async (_e, data: PropuestaDeuda) => {
+    await admin();
+    return enTx((m) => proponerDeuda(m, data, usuarioId()));
+  });
+
+  ipcMain.handle('red-convenios-deuda-confirmar', async (_e, uuid: string) => {
+    await admin();
+    return enTx((m) => confirmarDeuda(m, uuid, getCurrentUser(), usuarioId()));
+  });
+
+  ipcMain.handle('red-convenios-deuda-rechazar', async (_e, uuid: string, motivo: string) => {
+    await admin();
+    return enTx((m) => rechazarDeuda(m, uuid, String(motivo ?? '').trim() || null, usuarioId()));
+  });
+
+  ipcMain.handle('red-convenios-deuda-pedir-anulacion', async (_e, uuid: string, motivo: string) => {
+    await admin();
+    return enTx((m) => pedirAnulacionDeuda(m, uuid, String(motivo ?? '').trim() || null, usuarioId()));
+  });
+
+  ipcMain.handle('red-convenios-deuda-resolver-descuadre', async (_e, uuid: string, motivo: string) => {
+    await admin();
+    return enTx((m) => resolverDescuadreDeuda(m, uuid, motivo, usuarioId()));
+  });
+
+  ipcMain.handle('red-convenios-deuda-aplicar', async (_e, uuid: string) => {
+    await admin();
+    return enTx((m) => aplicarDeuda(m, uuid, getCurrentUser(), usuarioId()));
   });
 }

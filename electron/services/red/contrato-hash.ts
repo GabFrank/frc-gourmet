@@ -179,3 +179,24 @@ export function hashDeuda(d: DeudaHashDatos): string {
     textoCanonico(d.concepto),
   ].join('|'));
 }
+
+/**
+ * Hash de un movimiento de plata de una deuda (`DeudaMovimientoService.hash` de Comercial, G2b): monto siempre con
+ * 2 decimales y sin redondeo, también en PYG; uuids en minúscula; `devuelve` null como vacío.
+ */
+export function hashMovimiento(uuid: string, deudaUuid: string, tipo: string, monto: number | string, devuelve?: string | null): string {
+  return sha256([uuid.toLowerCase(), deudaUuid.toLowerCase(), tipo, montoPlano(monto, 2), devuelve ? devuelve.toLowerCase() : ''].join('|'));
+}
+
+/** Orden de `String.compareTo` de Java (unidades UTF-16), no el de localeCompare. */
+const compararJava = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Hash de una compensación (`CompensacionService.hash` de Comercial, G2c): montos con 2 decimales HALF_UP; ítems
+ * «deuda:monto» ordenados y unidos con «;»; RUC tal cual.
+ */
+export function hashCompensacion(uuid: string, rucProponente: string, rucArbitra: string, iso: string, monto: number | string,
+                                 items: { deuda: string; monto: number | string }[]): string {
+  const partes = items.map((it) => `${it.deuda.toLowerCase()}:${montoPlano(it.monto, 2, 'HALF_UP')}`).sort(compararJava);
+  return sha256([uuid.toLowerCase(), rucProponente, rucArbitra, iso, montoPlano(monto, 2, 'HALF_UP'), partes.join(';')].join('|'));
+}

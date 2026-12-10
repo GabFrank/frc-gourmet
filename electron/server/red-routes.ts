@@ -11,6 +11,7 @@ import { DataSource } from 'typeorm';
 import { empresaPorClave, recibirMensaje, redHabilitada } from '../services/red/red-convenios.service';
 import { Empresa } from '../../src/app/database/entities/sistema/empresa.entity';
 import { getUsuarioSistemaRed } from '../utils/usuario-sistema.utils';
+import { registrarManejadoresDeuda } from '../services/red/red-deuda.service';
 
 /** Versión del contrato que habla Gourmet (la misma que `convenioPing.versionContrato` de Comercial). */
 export const VERSION_CONTRATO = '1';
@@ -32,6 +33,7 @@ export function operacionDe(query: unknown): Operacion | null {
 const error = (message: string) => ({ errors: [{ message }] });
 
 export function registerRedRoutes(fastify: FastifyInstance, dataSource: DataSource): void {
+  registrarManejadoresDeuda();
   fastify.post('/graphql', {
     bodyLimit: TAMANO_MAXIMO,
     config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
