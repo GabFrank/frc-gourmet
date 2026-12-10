@@ -29,6 +29,13 @@ import { Proveedor } from '../src/app/database/entities/compras/proveedor.entity
 import { CuentaPorCobrar } from '../src/app/database/entities/financiero/cuenta-por-cobrar.entity';
 import { CuentaPorPagar } from '../src/app/database/entities/financiero/cuenta-por-pagar.entity';
 import { MovimientoCliente } from '../src/app/database/entities/financiero/movimiento-cliente.entity';
+import { Usuario } from '../src/app/database/entities/personas/usuario.entity';
+import { hashPassword } from '../electron/utils/password.utils';
+import { clearPermissionCache } from '../electron/utils/auth.utils';
+import { seedPermissions } from '../electron/handlers/permissions.handler';
+import { seedSystemData } from '../electron/utils/seed-system';
+import { handlerRegistry } from '../electron/utils/handler-registry';
+import { registerRedConveniosHandlers } from '../electron/handlers/red-convenios.handler';
 
 let passed = 0, failed = 0;
 function ok(cond: boolean, name: string, extra?: any) {
@@ -73,6 +80,9 @@ async function preparar(ds: DataSource, nombre: string, ruc: string, rucPar: str
 async function main() {
   const dsA = await nuevaBase('a');
   const dsB = await nuevaBase('b');
+  // Antes de recibir nada: el seed crea el admin solo si no hay usuarios (la recepción crea el de sistema).
+  await seedPermissions(dsA);
+  await seedSystemData(dsA);
   const a0 = await preparar(dsA, 'DON FRANCO A', RUC_A, RUC_B);
   const b0 = await preparar(dsB, 'DON FRANCO B', RUC_B, RUC_A);
   const A: Lado = { ...a0, f: Fastify() };
@@ -222,6 +232,37 @@ async function main() {
   caido = false;
   await entregar();
   ok((await deuda(B, x6.uuid)).estado === E.PROPUESTO, 'al volver la red llega con el reintento');
+
+  console.log('\n[7] Pantallas (IPC): permisos');
+  const users = A.ds.getRepository(Usuario);
+  const admin = await users.findOneOrFail({ where: { nickname: 'admin' } });
+  await users.update({ id: admin.id }, { mustChangePassword: false } as any);
+  (admin as any).mustChangePassword = false;
+  const persona = await A.ds.getRepository(Persona).save(A.ds.getRepository(Persona).create({ nombre: 'CAJERO', apellido: 'RED', activo: true } as any) as any) as unknown as Persona;
+  const cajero = await users.save(users.create({ persona: persona as any, nickname: 'cajero_red', password: await hashPassword('x'), activo: true }));
+  let actual: Usuario | null = cajero;
+  registerRedConveniosHandlers(A.ds, () => actual);
+  const call = (canal: string, ...args: any[]) => handlerRegistry.get(canal)!({ sender: { id: -1 } }, ...args);
+  const falla = async (canal: string, ...args: any[]): Promise<string> => {
+    try { await call(canal, ...args); return ''; } catch (e: any) { return e?.message || String(e); }
+  };
+  clearPermissionCache();
+  for (const canal of ['red-convenios-deudas', 'red-convenios-deuda-proponer', 'red-convenios-deuda-confirmar',
+    'red-convenios-deuda-rechazar', 'red-convenios-deuda-pedir-anulacion', 'red-convenios-deuda-aplicar', 'red-convenios-deuda-resolver-descuadre']) {
+    ok(/RED_CONVENIOS/.test(await falla(canal, {})), `sin permiso de la red, ${canal} rebota`);
+  }
+  actual = admin; clearPermissionCache();
+  const lista = await call('red-convenios-deudas', { empresaParId: A.par.id });
+  ok(lista.deudas.length === 7 && lista.saldos.length === 2, 'el administrador ve las deudas y el saldo con la empresa', { n: lista.deudas.length, s: lista.saldos });
+  const nueva = await call('red-convenios-deuda-proponer', { empresaParId: A.par.id, rolPropio: 'DEUDORA', tipo: 'PRESTAMO', monedaIso: 'PYG', monto: 250000, concepto: 'desde la pantalla' });
+  ok(nueva?.estado === E.PROPUESTO && nueva.usuarioId === admin.id, 'proponer desde la pantalla guarda quién la propuso', nueva);
+  const deB = await tx(B, (m) => proponerDeuda(m, { empresaParId: B.par.id, rolPropio: 'ACREEDORA', tipo: 'PRESTAMO', monedaIso: 'PYG', monto: 90000, concepto: 'de B' }, null));
+  await entregar();
+  ok(/rechazala/.test(await falla('red-convenios-deuda-pedir-anulacion', deB.uuid, 'x')), 'pedir la anulación de una deuda que propuso la otra empresa se rechaza');
+  const conf = await call('red-convenios-deuda-confirmar', deB.uuid);
+  ok(conf?.estado === E.APLICADO && !!conf.cuentaPorPagarId, 'confirmar desde la pantalla la aplica (CxP en A)', conf);
+  const eventos = await call('red-convenios-deuda-eventos', a1.id);
+  ok(eventos.map((e: any) => e.estadoHasta).join('>') === 'PROPUESTO>CONFIRMADO>APLICADO', 'historial de la deuda: PROPUESTO > CONFIRMADO > APLICADO', eventos.map((e: any) => e.estadoHasta));
 
   await A.f.close(); await B.f.close();
   await dsA.destroy(); await dsB.destroy();
