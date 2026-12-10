@@ -37,6 +37,7 @@ import { seedSystemData } from '../electron/utils/seed-system';
 import { handlerRegistry } from '../electron/utils/handler-registry';
 import { registerRedConveniosHandlers } from '../electron/handlers/red-convenios.handler';
 import { aplicarEstadoPagoCuota } from '../electron/handlers/cuentas-por-pagar.handler';
+import { getCuotasCobrablesCliente } from '../electron/handlers/convenios.handler';
 import { asegurarNoEsDeudaDeRed, MENSAJE_DEUDA_RED } from '../electron/services/red/red-deuda-guard';
 import { CuentaPorPagarCuota } from '../src/app/database/entities/financiero/cuenta-por-pagar-cuota.entity';
 import { CuentaPorCobrarCuota } from '../src/app/database/entities/financiero/cuenta-por-cobrar-cuota.entity';
@@ -278,7 +279,9 @@ async function main() {
   msg = '';
   try { await asegurarNoEsDeudaDeRed(A.ds.manager, { cpcCuotaId: cuotaCpc.id }); } catch (e: any) { msg = e?.message; }
   ok(msg === MENSAJE_DEUDA_RED, 'cobrar una cuota de su CxC también se frena', msg);
+  ok((await getCuotasCobrablesCliente(A.ds.manager, A.clienteId)).length === 0, 'el cobro consolidado por convenio no toma las cuotas de la red');
   await A.ds.getRepository(RedDeuda).update({ id: a1.id }, { manualDesde: new Date().toISOString() });
+  ok((await getCuotasCobrablesCliente(A.ds.manager, A.clienteId)).some((c: any) => c.cuentaPorCobrar.id === a1.cuentaPorCobrarId), 'pasada a manual, el cobro consolidado sí la toma');
   msg = '';
   try { await asegurarNoEsDeudaDeRed(A.ds.manager, { cpcCuotaId: cuotaCpc.id }); } catch (e: any) { msg = e?.message; }
   ok(msg === '', 'pasada a manual, se puede cobrar por las pantallas comunes', msg);
