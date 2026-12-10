@@ -10,10 +10,10 @@ Estado del desarrollo (10/12/2026, issue #381):
 |---|---|---|
 | G1 | Empresas par, claves, receptor, bandeja, interruptor | Programada, con pantallas (sin mergear) |
 | G2a | Deudas entre empresas (saldo inicial, préstamo) | Programada, con pantalla (sin mergear) |
-| G2b | Pagos, cobros, desembolsos y devoluciones de esas deudas | Motor e IPC programados; pantalla (en curso) |
-| G2c | Compensación de deudas (CxC contra CxP) | Motor e IPC programados; pantalla (en curso) |
-| G3 | Alta y baja de funcionarios entre empresas | Motor e IPC programados; pantalla (en curso) |
-| G4 | Cierre mensual por lote (descuento en liquidación) | Parcial: armar, proponer y recibir la respuesta del lote; aplicar, revisión RRHH, `CONSUMO_CONVENIO`, anulación, IPC y pantalla (en curso) |
+| G2b | Pagos, cobros, desembolsos y devoluciones de esas deudas | Programada, con pestaña Pagos (sin mergear) |
+| G2c | Compensación de deudas (CxC contra CxP) | Programada, con pestaña Compensaciones (sin mergear) |
+| G3 | Alta y baja de funcionarios entre empresas | Programada, con pestaña Funcionarios (sin mergear) |
+| G4 | Cierre mensual por lote (descuento en liquidación) | Motor e IPC programados (`red-convenios-lote-*`): armar, proponer, revisión RRHH, aplicar con `CONSUMO_CONVENIO` y anulación. Pantalla del lote (en curso) |
 
 Lo marcado «(en curso)» todavía no está en el sistema. Mientras la pantalla de una fase esté «(en curso)», sus
 operaciones existen en el servidor (métodos `red-convenios-*`) pero no tienen botones: no se usan en producción.
@@ -42,11 +42,11 @@ Se asignan en Sistema > Roles y permisos. Hay dos permisos nuevos, del módulo F
 
 | Permiso | Para quién | Qué permite |
 |---|---|---|
-| `RED_CONVENIOS_ADMIN` | Administración (1 o 2 personas) | Ver el menú, dar de alta empresas, emitir y revocar claves, prender y apagar, proponer, confirmar, rechazar, anular y aplicar deudas. Compensaciones y aprobación de vínculos de funcionarios (G2c/G3; pantallas en curso). |
-| `RED_CONVENIOS_TESORERIA` | Tesorería | Ver las deudas y su historial. Registrar pagos, desembolsos, conciliaciones, diferencias, anulaciones y devoluciones de deudas (G2b; pantalla en curso). |
+| `RED_CONVENIOS_ADMIN` | Administración (1 o 2 personas) | Ver el menú, dar de alta empresas, emitir y revocar claves, prender y apagar, proponer, confirmar, rechazar, anular y aplicar deudas. Compensaciones y aprobación de vínculos de funcionarios (G2c/G3). |
+| `RED_CONVENIOS_TESORERIA` | Tesorería | Ver las deudas y su historial. Registrar pagos, desembolsos, conciliaciones, diferencias, anulaciones y devoluciones de deudas (G2b). |
 
 - El menú «Red de convenios» hoy se muestra solo con `RED_CONVENIOS_ADMIN`.
-- **RRHH**: la revisión de los consumos de funcionarios de Don Franco antes de la liquidación (en curso, G4). El
+- **RRHH**: la revisión de los consumos de funcionarios de Don Franco antes de la liquidación (G4: por ahora por IPC/API; pantalla en curso). El
   permiso exacto para RRHH todavía no está definido en el código.
 - El sistema crea solo un usuario técnico «SISTEMA_RED_CONVENIOS» (inactivo y sin roles). Lo que llega de las
   otras empresas queda registrado a su nombre. **No lo actives ni le des roles.**
@@ -63,7 +63,7 @@ No prender la red con ningún par hasta tener todo esto tildado:
       nombre de persona, revisados y corregidos. Es una tarea aparte, con backup y OK de Gabriel.
 - [ ] **Validación legal** del descuento en liquidación (la misma que pidió Comercial).
 - [ ] **Autorización de descuento firmada** por cada funcionario de Don Franco que compra en Bodega o Farmacia.
-      Sin ella, su consumo no entra a la liquidación (en curso, G4).
+      Sin ella, su consumo no entra a la liquidación (G4: por ahora por IPC/API; pantalla en curso).
 - [ ] Cliente y proveedor que representan a cada empresa par, creados en Gourmet (paso 4).
 - [ ] Backup reciente de la base.
 
@@ -155,7 +155,7 @@ dos sentidos → saldos iniciales → recién después, operación diaria.
 ## 9. Operación por fases
 
 - **Préstamos entre empresas** (G2a): proponer PRESTAMO igual que el saldo inicial.
-- **Pagos y cobros** de esas deudas (G2b; pantalla en curso). Siempre informa la que **manda** la plata y
+- **Pagos y cobros** de esas deudas (G2b). Siempre informa la que **manda** la plata y
   concilia la que la **recibe**:
   1. La deudora registra el **pago** (o la acreedora el **desembolso** de un préstamo) indicando caja mayor o
      banco, moneda, monto y cotización si la moneda es otra. Queda **INFORMADO** y viaja al par (`MOV_INFORMADO`).
@@ -186,7 +186,7 @@ dos sentidos → saldos iniciales → recién después, operación diaria.
   de Don Franco en la liquidación como `CONSUMO_CONVENIO` (solo con autorización firmada), la anulación del lote,
   los métodos y la pantalla de lotes.
 
-## 10. Primer mes en paralelo (en curso, G4)
+## 10. Primer mes en paralelo (G4: por ahora por IPC/API; pantalla en curso)
 
 Los primeros 1 o 2 meses:
 - se sigue pidiendo y usando **el PDF de siempre** para descontar,
@@ -219,7 +219,7 @@ Pestaña Bandeja. Revisar **todos los días** los primeros meses, después una v
 - **Si las dos empresas quedan desparejas** (una aplicó y la otra no): no corregir a mano en CxC/CxP. Se reconcilia
   por la red (el receptor ya responde la consulta de estado del lote; la reconciliación del lote está en curso) o se anula de común acuerdo.
 - **Anulaciones**: una deuda se anula con «Pedir anulación» desde quien la propuso, solo mientras está PROPUESTO. Un lote ya
-  aplicado se anula solo si no tiene pagos, compensaciones ni liquidación sin anular (en curso, G4); si no, se
+  aplicado se anula solo si no tiene pagos, compensaciones ni liquidación sin anular (G4: por ahora por IPC/API; pantalla en curso); si no, se
   corrige con un AJUSTE en el lote siguiente.
 - **Clave comprometida**: revocá la clave entrante de ese par y emití otra. Pedile al par que haga lo mismo con la suya.
 - **Pasar una deuda a manual**: existe la marca `manual_desde` que devuelve una cuenta de la red a las pantallas

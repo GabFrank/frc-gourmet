@@ -2,7 +2,7 @@
 
 Tres partes: (a) pruebas automáticas, (b) pruebas manuales con dos instalaciones, (c) pruebas de cobro real y de
 liquidación. G2b (pagos), G2c (compensación) y G3 (alta/baja) ya tienen motor, IPC y suites automáticas; sus pantallas están
-«(en curso)», así que a mano se prueban por IPC/API. G4 (lote) está parcial: lo que falta va marcado «(en curso)».
+«(en curso)», así que a mano se prueban por IPC/API. Actualización 10/12: G2b, G2c y G3 ya tienen pestañas en Financiero > Red de convenios; G4 tiene motor e IPC completos (aplicar, `CONSUMO_CONVENIO`, anulación) y le falta solo la pantalla del lote, así que se prueba por IPC/API. Donde abajo dice «(en curso)» para G2b–G4, vale esta nota.
 
 **Regla de oro**: nunca contra Bodega ni Farmacia reales, ni contra la base de producción de Don Franco. Siempre con
 bases de prueba aisladas (SQLite temporal, una base Postgres de prueba o la copia `donfranco_copia`), RUC de prueba
@@ -25,7 +25,7 @@ mismo transporte que usa FRC Comercial.
 | `npm run test:red-convenios-mov` | `scripts/test-red-convenios-mov-e2e.ts` | G2b: pago parcial y conciliación (payload de Comercial), duplicado y corte de red, pago total con diferencia dentro del tope, desembolso de préstamo, diferencia fuera del tope, rechazo y anulación, devolución, dólares (tope con la cotización `compraOficial`), mensajes alterados o fuera de rol, el flag `desdeRedConvenios` no entra por params. |
 | `npm run test:red-convenios-comp` | `scripts/test-red-convenios-comp-e2e.ts` | G2c: ciclo completo (propuesta, confirmación, aplicación en las dos), duplicado, rechazo, retiro, anulación de común acuerdo y anulación rechazada, hash alterado, permisos. |
 | `npm run test:red-convenios-vinculo` | `scripts/test-red-convenios-vinculo-e2e.ts` | G3: documento canónico (vectores de Comercial), alta con 0/1/más de 1 coincidencias, CI de relleno, versión vieja, baja, duplicado por uuid, tope diario, salientes FUNC_ALTA/FUNC_BAJA, `convenioEstadoFuncionarios`, aprobar con límite, permisos. |
-| `npm run test:red-convenios-lote` | `scripts/test-red-convenios-lote-e2e.ts` | G4 parcial, lado acreedora: armar, proponer, observación y v2, confirmación vieja/vigente, venta 23:30 del último día del mes, uuid v3 de la deuda, `convenioLoteEstado`, recepción de LOTE_PROPUESTO en la empleadora. **(en curso)**: aplicar, liquidación `CONSUMO_CONVENIO`, anulación. |
+| `npm run test:red-convenios-lote` | `scripts/test-red-convenios-lote-e2e.ts` | G4 parcial, lado acreedora: armar, proponer, observación y v2, confirmación vieja/vigente, venta 23:30 del último día del mes, uuid v3 de la deuda, `convenioLoteEstado`, recepción de LOTE_PROPUESTO en la empleadora. aplicar, liquidación `CONSUMO_CONVENIO` y anulación (41/41 en SQLite y Postgres). |
 
 ### En SQLite (por defecto)
 
