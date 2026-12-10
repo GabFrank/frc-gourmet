@@ -114,6 +114,31 @@ Protocolo igual a `CompensacionService` de Comercial:
 ## Documento canónico (F3)
 CI: solo dígitos, sin ceros a la izquierda. RUC: `numero-DV` (sin DV = inválido). Otro: sin espacios ni puntos, en mayúsculas.
 
+## Alta y baja de funcionarios en Gourmet (G3)
+Código: `electron/services/red/red-vinculo.service.ts`, `documento-canonico.ts` (espejo de `DocumentoCanonico.java`),
+tabla `convenio_vinculo` (migración 1795800000000). Test: `npm run test:red-convenios-vinculo` (`RED_PG_B=<base>` para B en Postgres).
+
+- **Payload** (igual que `ConvenioFuncionarioEmisor`). `FUNC_ALTA`: `idRemoto` (id del funcionario, texto), `tipoDoc`
+  (CI/RUC/OTRO), `documento`, `documentoCanonico` (si es válido), `nombre`, `version`, `fechaIngreso` (AAAA-MM-DD).
+  `FUNC_BAJA`: `idRemoto`, `version`, `fechaEgreso`. Nada de sueldo, cargo ni contacto.
+- **Versión**: en Gourmet son ms desde epoch (bigint, monotónica). En la recepción, `version <= guardada` se descarta y
+  responde OK. Una baja sin vínculo se registra (BAJA) para descartar un alta vieja que llegue después.
+- **Recepción FUNC_ALTA** (clave par + idRemoto): documento inválido o de relleno (`esRelleno` de Comercial: menos de 5
+  dígitos, todos iguales, 123123…, 12345…12345678) → `REVISAR`; más de una persona/cliente con el canónico → `REVISAR`;
+  una → `VINCULADO` y entra al convenio del par (`red_empresas_par.convenio_id`) sin tocar su crédito; ninguna → crea
+  Persona + Cliente con crédito apagado y límite 0, en el convenio del par, estado `PENDIENTE_APROBAR`. Más de
+  `TOPE_ALTAS_DIA` (50) altas automáticas por par y día → `REVISAR`. Un vínculo resuelto a mano (`MANUAL:`) no lo pisa un alta.
+- **Recepción FUNC_BAJA**: estado `BAJA`, cliente con crédito apagado y límite 0. No borra ni toca deuda.
+- **Saliente**: `create-funcionario`, `egresar-funcionario` y la liquidación final encolan `FUNC_ALTA`/`FUNC_BAJA` a cada
+  par activa en la misma transacción (con la red apagada, nada).
+- **Lectura** `convenioEstadoFuncionarios(idsRemotos)` en `/graphql` (clave par, máx. 2000): `ACTIVO`, `INACTIVO` con
+  `fechaEgreso`, o `SIN_ADHESION` (id inválido o inexistente).
+- **IPC** (RED_CONVENIOS_ADMIN): `red-convenios-vinculo-listar`, `-aprobar(id, limite)`, `-revisar(id, motivo)`,
+  `-vincular(id, clienteId)`, `-autorizacion(id, autorizado)`.
+- **Diferencias con Comercial**: Comercial activa el crédito solo (límite del par) y lleva `cliente_previo` con
+  `credito = max(propio, convenios)`; Gourmet deja `PENDIENTE_APROBAR` y el límite lo pone una persona. Comercial manda
+  solo a pares con adhesión del funcionario; Gourmet todavía no tiene adhesión y manda a todas las pares activas.
+
 ## Para Gourmet en el lote
 `sucursalId` y `cuotaSucursalId` van null (Gourmet es de una sucursal; aceptado por Comercial). `cuotaId` es el id
 de `cuentas_por_cobrar_cuotas`, único.

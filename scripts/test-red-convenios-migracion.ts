@@ -51,7 +51,13 @@ async function main() {
   ok(!!nombre, 'la migración está registrada');
   const posteriores = nombre ? migs.length - 1 - migs.indexOf(nombre) : 0;
   await ds.runMigrations({ transaction: 'each' });
+  // G3 (#381): convenio_vinculo igual a la entidad; su down la borra (corre en el undo de las posteriores).
+  const conTodo = await esquema();
+  const metaV = ds.entityMetadatas.find((m) => m.tableName === 'convenio_vinculo');
+  ok(!!metaV && JSON.stringify(metaV.columns.map((c) => c.databaseName).sort()) === JSON.stringify(conTodo['convenio_vinculo']),
+    'G3: convenio_vinculo coincide con la entidad', conTodo['convenio_vinculo']);
   for (let i = 0; i < posteriores; i++) await ds.undoLastMigration({ transaction: 'each' });
+  ok(!(await esquema())['convenio_vinculo'], 'G3: down borra convenio_vinculo');
 
   // Una empresa cargada antes, para ver que el interruptor nace apagado.
   const con = await esquema();
@@ -82,9 +88,10 @@ async function main() {
   const otraVez = await esquema();
   ok(TABLAS.every((t) => JSON.stringify(otraVez[t]) === JSON.stringify(con[t])), 'up de nuevo deja las mismas tablas');
 
-  // G2c: RedConveniosCompensacion (la última registrada): up / down / up. G2a y G2b quedan cubiertas por el up completo.
+  // G3 (RedConveniosVinculo) es la última; G2c (RedConveniosCompensacion) la anterior. G2a y G2b quedan cubiertas por el up completo.
   const DEUDA = ['red_compensaciones', 'red_compensacion_items', 'red_compensacion_eventos'];
-  ok(/RedConveniosCompensacion/.test(migs[migs.length - 1]), 'RedConveniosCompensacion es la última migración', migs[migs.length - 1]);
+  ok(/RedConveniosVinculo/.test(migs[migs.length - 1]) && /RedConveniosCompensacion/.test(migs[migs.length - 2]),
+    'RedConveniosVinculo (G3) es la última migración y RedConveniosCompensacion (G2c) la anterior', migs.slice(-2));
   const conD = await esquema();
   const difsD: string[] = [];
   for (const meta of ds.entityMetadatas.filter((m) => DEUDA.includes(m.tableName))) {
@@ -92,9 +99,15 @@ async function main() {
     if (JSON.stringify(ent) !== JSON.stringify(conD[meta.tableName])) difsD.push(`${meta.tableName}: ${JSON.stringify(ent)} vs ${JSON.stringify(conD[meta.tableName])}`);
   }
   ok(DEUDA.every((t) => !!conD[t]) && difsD.length === 0, 'G2c: up crea las tres tablas de compensación como sus entidades', difsD);
+  // G3 primero (es la última): su down borra solo convenio_vinculo.
+  await ds.undoLastMigration({ transaction: 'each' });
+  const sinV = await esquema();
+  const esperadoV = { ...conD };
+  delete esperadoV['convenio_vinculo'];
+  ok(canon(sinV) === canon(esperadoV), 'G3: down borra solo convenio_vinculo');
   await ds.undoLastMigration({ transaction: 'each' });
   const sinD = await esquema();
-  const esperado = { ...conD };
+  const esperado = { ...esperadoV };
   DEUDA.forEach((t) => delete esperado[t]);
   ok(canon(sinD) === canon(esperado), 'G2c: down borra solo sus tres tablas');
   await ds.runMigrations({ transaction: 'each' });
