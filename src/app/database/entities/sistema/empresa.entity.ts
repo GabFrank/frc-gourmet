@@ -73,4 +73,8 @@ export class Empresa extends BaseModel {
   /** Radio (m) dentro del cual se permite fichar. Null → default en el handler. */
   @Column({ type: 'int', name: 'radio_fichaje_metros', nullable: true })
   radioFichajeMetros?: number | null;
+
+  /** Red de convenios entre empresas (#381). Apagada: sin worker ni receptor. */
+  @Column({ type: 'boolean', name: 'red_convenios_habilitada', default: false })
+  redConveniosHabilitada!: boolean;
 }
