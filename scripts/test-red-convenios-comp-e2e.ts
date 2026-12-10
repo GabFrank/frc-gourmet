@@ -47,6 +47,7 @@ import {
 } from '../electron/services/red/red-movimiento.service';
 import { CuentaPorCobrarCuota } from '../src/app/database/entities/financiero/cuenta-por-cobrar-cuota.entity';
 import * as comp from '../electron/services/red/red-compensacion.service';
+import { CajaMayorMovimiento as CMMov } from '../src/app/database/entities/financiero/caja-mayor-movimiento.entity';
 import { saldoAbierto } from '../electron/services/red/red-movimiento.service';
 import { RedCompensacion, RedCompEstado as C } from '../src/app/database/entities/red/red-compensacion.entity';
 
@@ -147,6 +148,18 @@ async function main() {
   };
   const saldo = async (l: Lado, uuid: string) => Number(await saldoAbierto(l.ds.manager, await deuda(l, uuid))) / 100;
   const cmp = (l: Lado, uuid: string) => l.ds.getRepository(RedCompensacion).findOneOrFail({ where: { uuid } });
+  // Contabilidad: pendiente de la CxP (lado deudor) o CxC (lado acreedor) de la deuda, y movimientos de caja mayor.
+  const pendiente = async (l: Lado, uuid: string): Promise<number> => {
+    const d = await deuda(l, uuid);
+    if (d.rolPropio === 'ACREEDORA') {
+      const cs = await l.ds.getRepository(CuentaPorCobrarCuota).createQueryBuilder('c').where('c.cuenta_por_cobrar_id = :id', { id: d.cuentaPorCobrarId }).getMany();
+      return Math.round(cs.reduce((a: number, c: any) => a + Number(c.monto) - Number(c.montoCobrado ?? 0), 0));
+    }
+    const cs = await l.ds.getRepository(CuentaPorPagarCuota).createQueryBuilder('c').where('c.cuenta_por_pagar_id = :id', { id: d.cuentaPorPagarId }).getMany();
+    return Math.round(cs.reduce((a: number, c: any) => a + Number(c.monto) - Number(c.montoPagado ?? 0), 0));
+  };
+  const fotoConta = async () => [await pendiente(A, dAB.uuid), await pendiente(B, dAB.uuid), await pendiente(A, dBA.uuid), await pendiente(B, dBA.uuid),
+    await A.ds.getRepository(CMMov).count(), await B.ds.getRepository(CMMov).count()];
   const estados = async (uuid: string) => `${(await cmp(A, uuid)).estado}/${(await cmp(B, uuid)).estado}`;
 
   console.log('\n[1] Ciclo completo: propuesta, confirmación, aplicación en las dos');
@@ -163,9 +176,13 @@ async function main() {
   ok(/compensación en curso/.test(await falla(() => tx(B, (m) => registrarPago(m, dAB.uuid, null, caja(1000), 1)))), 'pago en la árbitra también bloqueado');
   ok(/árbitra/.test(await falla(() => tx(A, (m) => comp.confirmar(m, c1.uuid, null)))), 'la proponente no confirma');
   const env1 = await A.ds.getRepository(RedEnvio).findOneOrFail({ where: { tipo: 'COMP_PROPUESTA' } });
+  const conta0 = await fotoConta();
   await tx(B, (m) => comp.confirmar(m, c1.uuid, 1));
   ok((await cmp(B, c1.uuid)).estado === C.APLICADO, 'B confirma y aplica');
   await entregar();
+  const conta1 = await fotoConta();
+  ok(conta1.slice(0, 4).every((v, k) => v === conta0[k] - 400000), 'CxC y CxP de las dos deudas bajan 400.000 en las dos', { conta0, conta1 });
+  ok(conta1[4] === conta0[4] && conta1[5] === conta0[5], 'aplicar no mueve caja mayor', { conta0, conta1 });
   ok((await estados(c1.uuid)) === 'APLICADO/APLICADO', 'APLICADO en las dos', await estados(c1.uuid));
   ok(await saldo(A, dAB.uuid) === 600000 && await saldo(B, dAB.uuid) === 600000, 'saldo deuda B→A baja a 600.000 en las dos');
   ok(await saldo(A, dBA.uuid) === 200000 && await saldo(B, dBA.uuid) === 200000, 'saldo deuda A→B baja a 200.000 en las dos');
@@ -229,8 +246,12 @@ async function main() {
   const sAntes = await saldo(B, dBA.uuid);
   await tx(B, (m) => comp.pedirAnulacion(m, c1.uuid, 'ahora sí', 1));
   await entregar();
+  const conta2 = await fotoConta();
   await tx(A, (m) => comp.aceptarAnulacion(m, c1.uuid, null));
   await entregar();
+  const conta3 = await fotoConta();
+  ok(conta3.slice(0, 4).every((v, k) => v === conta2[k] + 400000), 'anular repone CxC y CxP (+400.000) en las dos', { conta2, conta3 });
+  ok(conta3[4] === conta2[4] && conta3[5] === conta2[5], 'anular no mueve caja mayor', { conta2, conta3 });
   ok((await estados(c1.uuid)) === 'ANULADO/ANULADO', 'ANULADO en las dos', await estados(c1.uuid));
   ok(await saldo(A, dBA.uuid) === sAntes + 400000 && await saldo(B, dBA.uuid) === sAntes + 400000, 'saldos vuelven (+400.000) en las dos');
 
