@@ -19,7 +19,8 @@ import { Empresa } from '../src/app/database/entities/sistema/empresa.entity';
 import { hashLote } from '../electron/services/red/contrato-hash';
 import {
   armarLote, convenioLoteEstado, datosHash, deudaUuidLote, LOTE_PROPUESTO, proponerLote, rangoPeriodo,
-  recibirConfirmado, recibirObservado, recibirPropuesto, uuidV3Java, aplicarLote, recibirAplicado, reabrirCuotasLote, LOTE_APLICADO, revisarLote, reservarConsumosConvenio, liberarConsumosConvenio, LOTE_CONFIRMADO,
+  recibirConfirmado, recibirObservado, recibirPropuesto, uuidV3Java, aplicarLote, recibirAplicado, LOTE_APLICADO, revisarLote, reservarConsumosConvenio, liberarConsumosConvenio, LOTE_CONFIRMADO,
+  pedirAnulacionLote, recibirAnulacionPedida, recibirAnulado, recibirAnulacionRechazada, LOTE_ANULADO, LOTE_ANULACION_RECHAZADA, LOTE_ANULACION_PEDIDA,
 } from '../electron/services/red/red-lote.service';
 
 let passed = 0, failed = 0;
@@ -178,11 +179,41 @@ async function main() {
   ok((await reservarConsumosConvenio(B.manager, 77, 9002)).length === 1, 'al anular/regenerar la liquidación queda libre de nuevo');
   await liberarConsumosConvenio(B.manager, 9002);
 
-  console.log('\n[8] Reabrir cuotas (base de la anulación)');
-  await reabrirCuotasLote(B.manager, l);
+  console.log('\n[8] Anulación de un lote APLICADO');
+  const lp = await pedirAnulacionLote(B.manager, lote.id, 'error de carga', null);
+  ok(lp.estado === E.ANULACION_PEDIDA, 'acreedora: ANULACION_PEDIDA', lp.estado);
+  const pAn = JSON.parse(((await B.getRepository(RedEnvio).find({ where: { tipo: LOTE_ANULACION_PEDIDA } as any }))[0] as any).payload);
+  // Rechazo: un ítem en una liquidación no anulada.
+  let liqId = 0;
+  try {
+    liqId = await ins(`INSERT INTO liquidaciones_sueldo (periodo, fecha_inicio, fecha_fin, estado, moneda_pago_id) VALUES (?, ?, ?, ?, ?)`, ['2026-12', '2026-12-01', '2026-12-31', 'BORRADOR', moneda]);
+  } catch (e: any) { console.log('  (sin liquidación de prueba: ' + e.message + ')'); }
+  if (liqId) {
+    await reservarConsumosConvenio(B.manager, 77, liqId);
+    await recibirAnulacionPedida(B.manager, parAcreedora, pAn);
+    const rech = await B.getRepository(RedEnvio).find({ where: { tipo: LOTE_ANULACION_RECHAZADA } as any });
+    ok(rech.length === 1 && /liquidación/.test(JSON.parse((rech[0] as any).payload).motivo), 'empleadora rechaza: ítem en liquidación no anulada', rech.length);
+    await recibirAnulacionRechazada(B.manager, par, JSON.parse((rech[0] as any).payload));
+    const lr = await B.getRepository(RedLote).findOneByOrFail({ id: lote.id });
+    ok(lr.estado === E.APLICADO && /rechazada/.test(lr.motivo ?? ''), 'acreedora vuelve a APLICADO con el motivo', lr);
+    await B.query(`UPDATE liquidaciones_sueldo SET estado = 'ANULADA' WHERE id = ${liqId}`);
+    await pedirAnulacionLote(B.manager, lote.id, 'error de carga', null);
+  }
+  await recibirAnulacionPedida(B.manager, parAcreedora, pAn);
+  const cAn = await B.getRepository(RedLote).findOneByOrFail({ id: copia.id });
+  const envAn = await B.getRepository(RedEnvio).find({ where: { tipo: LOTE_ANULADO } as any });
+  ok(cAn.estado === E.ANULADO && envAn.length === 1, 'empleadora anula su copia y la deuda, responde LOTE_ANULADO', cAn.estado);
+  const dAn = await B.getRepository(RedDeuda).findOneBy({ uuid: l.deudaUuid! } as any);
+  ok(dAn?.estado === 'ANULADO', 'deuda CONVENIO anulada', dAn?.estado);
+  await recibirAnulado(B.manager, par, JSON.parse((envAn[0] as any).payload));
+  await recibirAnulado(B.manager, par, JSON.parse((envAn[0] as any).payload));
+  const lAn = await B.getRepository(RedLote).findOneByOrFail({ id: lote.id });
   const qR = (await B.query(`SELECT estado, monto_cobrado FROM cuentas_por_cobrar_cuotas WHERE id = ${it[0].cuota_id}`))[0];
   const saldoR = Number((await B.query(`SELECT saldo_actual AS s FROM clientes WHERE id = ${cliente}`))[0]?.s ?? 0);
-  ok(qR.estado === 'PENDIENTE' && Number(qR.monto_cobrado) === 0 && saldoR === saldoAntes, 'cuota reabierta y saldo repuesto', { qR, saldoR });
+  ok(lAn.estado === E.ANULADO && qR.estado === 'PENDIENTE' && Number(qR.monto_cobrado) === 0 && saldoR === saldoAntes,
+    'acreedora: lote ANULADO, cuota reabierta y saldo repuesto (idempotente)', { e: lAn.estado, qR, saldoR });
+  const armado = await armarLote(B.manager, par.id, '2026-11', null);
+  ok(armado.items.some((x) => x.cuotaId === it[0].cuota_id), 'la cuota vuelve a entrar en un lote nuevo del período', armado.items.length);
 
   await B.destroy();
   console.log(`\n[red-lote] ${passed} ok, ${failed} fallas`);

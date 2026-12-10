@@ -5,7 +5,7 @@ import { RedEmpresaPar } from '../../../src/app/database/entities/red/red-conven
 import { RedVinculo } from '../../../src/app/database/entities/red/red-vinculo.entity';
 import { RedLote, RedLoteEstado, RedLoteEvento, RedLoteItem } from '../../../src/app/database/entities/red/red-lote.entity';
 import { encolar, RedErrorPermanente, registrarManejador } from './red-convenios.service';
-import { proponerDeuda } from './red-deuda.service';
+import { anularDeudaDeLote, proponerDeuda } from './red-deuda.service';
 import { aplicarCobroConsolidadoCpc, revertirCobroConsolidadoCpc } from '../../handlers/cuentas-por-cobrar.handler';
 import { aHoraAsuncion, hashLote, javaLocalDateTime, montoPlano } from './contrato-hash';
 
@@ -475,6 +475,84 @@ export async function recibirAplicado(m: EntityManager, par: RedEmpresaPar, p: a
   await evento(m, lote, LOTE_APLICADO, E.CONFIRMADO, E.APLICADO, { deudaUuid: esperado }, null);
 }
 
+// ── Anulación de un lote APLICADO ───────────────────────────────────────────
+
+/** Acreedora pide anular un lote APLICADO: ANULACION_PEDIDA y LOTE_ANULACION_PEDIDA. */
+export async function pedirAnulacionLote(m: EntityManager, loteId: number, motivo: string | null, usuarioId: number | null): Promise<RedLote> {
+  const lote = await m.getRepository(RedLote).findOne({ where: { id: loteId } });
+  if (!lote || lote.rol !== 'ACREEDORA') throw new RedLoteError('Lote inexistente');
+  if (lote.estado !== E.APLICADO) throw new RedLoteError(`El lote está ${lote.estado}: solo se anula uno APLICADO`);
+  const problema = lote.deudaUuid ? await anularDeudaDeLote(m, lote.deudaUuid, motivo, true) : null;
+  if (problema) throw new RedLoteError(`La deuda del lote ${problema}: no se puede anular`);
+  lote.estado = E.ANULACION_PEDIDA;
+  lote.motivo = motivo ? motivo.slice(0, 300) : null;
+  await m.getRepository(RedLote).save(lote);
+  await evento(m, lote, LOTE_ANULACION_PEDIDA, E.APLICADO, E.ANULACION_PEDIDA, { motivo }, usuarioId);
+  await encolar(m, lote.empresaParId, LOTE_ANULACION_PEDIDA, { uuid: lote.uuid, version: lote.version, motivo: lote.motivo ?? null });
+  return lote;
+}
+
+/**
+ * Empleadora recibe LOTE_ANULACION_PEDIDA. Rechaza (LOTE_ANULACION_RECHAZADA) si la deuda tiene pagos o
+ * compensaciones o si algún ítem está en una liquidación no anulada; si no, anula su deuda y responde LOTE_ANULADO.
+ */
+export async function recibirAnulacionPedida(m: EntityManager, par: RedEmpresaPar, p: any): Promise<void> {
+  const lote = await m.getRepository(RedLote).findOne({ where: { uuid: String(p.uuid), rol: 'EMPLEADORA', empresaParId: par.id } as any });
+  if (!lote) throw new RedLoteError(`Lote desconocido: ${p.uuid}`);
+  if (lote.estado === E.ANULADO) {
+    await encolar(m, lote.empresaParId, LOTE_ANULADO, { uuid: lote.uuid, version: lote.version });
+    return;
+  }
+  if (lote.estado !== E.APLICADO && lote.estado !== E.CONFIRMADO) throw new RedLoteError(`El lote ${p.uuid} está ${lote.estado}`);
+  const rechazar = async (motivo: string) => {
+    await evento(m, lote, LOTE_ANULACION_RECHAZADA, lote.estado, lote.estado, { motivo }, null);
+    await encolar(m, lote.empresaParId, LOTE_ANULACION_RECHAZADA, { uuid: lote.uuid, version: lote.version, motivo });
+  };
+  const enLiq: any[] = await m.query(
+    `SELECT COUNT(*) AS n FROM red_lote_items i JOIN liquidaciones_sueldo l ON l.id = i.liquidacion_id
+      WHERE i.lote_id = ${lote.id} AND l.estado <> 'ANULADA'`);
+  if (Number(enLiq[0]?.n ?? 0) > 0) return rechazar('hay ítems en una liquidación de sueldo no anulada');
+  const uuidDeuda = lote.deudaUuid ?? (Number(lote.total) > 0 ? deudaUuidLote(lote.uuid, lote.version) : null);
+  if (uuidDeuda) {
+    const problema = await anularDeudaDeLote(m, uuidDeuda, p.motivo ?? null);
+    if (problema) return rechazar(`la deuda ${problema}`);
+  }
+  await m.getRepository(RedLoteItem).createQueryBuilder().update(RedLoteItem).set({ liquidacionId: null as any })
+    .where('lote_id = :id', { id: lote.id }).execute();
+  const ant = lote.estado;
+  lote.estado = E.ANULADO;
+  lote.motivo = p.motivo ? String(p.motivo).slice(0, 300) : null;
+  await m.getRepository(RedLote).save(lote);
+  await evento(m, lote, LOTE_ANULADO, ant, E.ANULADO, null, null);
+  await encolar(m, lote.empresaParId, LOTE_ANULADO, { uuid: lote.uuid, version: lote.version });
+}
+
+/** Acreedora recibe LOTE_ANULADO: reabre las cuotas (revierte los cobros), anula la deuda y el lote. */
+export async function recibirAnulado(m: EntityManager, par: RedEmpresaPar, p: any): Promise<void> {
+  const lote = await m.getRepository(RedLote).findOne({ where: { uuid: String(p.uuid), rol: 'ACREEDORA', empresaParId: par.id } as any });
+  if (!lote) throw new RedLoteError(`Lote desconocido: ${p.uuid}`);
+  if (lote.estado === E.ANULADO) return;
+  if (lote.estado !== E.ANULACION_PEDIDA) throw new RedErrorPermanente(`LOTE_ANULADO de un lote ${lote.estado}`);
+  if (lote.deudaUuid) {
+    const problema = await anularDeudaDeLote(m, lote.deudaUuid, lote.motivo ?? null);
+    if (problema) throw new RedLoteError(`La deuda del lote ${problema}`);
+  }
+  await reabrirCuotasLote(m, lote);
+  lote.estado = E.ANULADO;
+  await m.getRepository(RedLote).save(lote);
+  await evento(m, lote, LOTE_ANULADO, E.ANULACION_PEDIDA, E.ANULADO, null, null);
+}
+
+/** Acreedora recibe LOTE_ANULACION_RECHAZADA: el lote vuelve a APLICADO con el motivo. */
+export async function recibirAnulacionRechazada(m: EntityManager, par: RedEmpresaPar, p: any): Promise<void> {
+  const lote = await m.getRepository(RedLote).findOne({ where: { uuid: String(p.uuid), rol: 'ACREEDORA', empresaParId: par.id } as any });
+  if (!lote || lote.estado !== E.ANULACION_PEDIDA) return;
+  lote.estado = E.APLICADO;
+  lote.motivo = `anulación rechazada: ${String(p.motivo ?? '')}`.slice(0, 300);
+  await m.getRepository(RedLote).save(lote);
+  await evento(m, lote, LOTE_ANULACION_RECHAZADA, E.ANULACION_PEDIDA, E.APLICADO, { motivo: p.motivo ?? null }, null);
+}
+
 // ── Liquidación de sueldo (empleadora): concepto CONSUMO_CONVENIO ─────────────
 
 /**
@@ -506,6 +584,9 @@ export function registrarManejadoresLote(): void {
   registrarManejador(LOTE_OBSERVADO, (m, par, _uuid, payload) => recibirObservado(m, par, payload));
   registrarManejador(LOTE_CONFIRMADO, (m, par, _uuid, payload) => recibirConfirmado(m, par, payload));
   registrarManejador(LOTE_APLICADO, (m, par, _uuid, payload) => recibirAplicado(m, par, payload));
+  registrarManejador(LOTE_ANULACION_PEDIDA, (m, par, _uuid, payload) => recibirAnulacionPedida(m, par, payload));
+  registrarManejador(LOTE_ANULACION_RECHAZADA, (m, par, _uuid, payload) => recibirAnulacionRechazada(m, par, payload));
+  registrarManejador(LOTE_ANULADO, (m, par, _uuid, payload) => recibirAnulado(m, par, payload));
 }
 
 /** Lectura `convenioLoteEstado(uuids)`: estado y versión de cada lote conocido (del par, si se pasa). */

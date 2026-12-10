@@ -141,6 +141,31 @@ async function revertirAplicada(m: EntityManager, d: RedDeuda, mensajeUuid: stri
   await cambiarEstado(m, d, E.ANULADO, 'PAR', 'revertida por descuadre' + (motivo ? `: ${motivo}` : ''), mensajeUuid, null);
 }
 
+/**
+ * G4: anula localmente la deuda CONVENIO de un lote (anulación del lote acordada por LOTE_ANULACION_PEDIDA/ANULADO).
+ * Devuelve el problema (texto) si no se puede: compensaciones vigentes, pagos o cobros hechos. Sin deuda: null.
+ */
+export async function anularDeudaDeLote(m: EntityManager, uuid: string, motivo: string | null, soloVerificar = false): Promise<string | null> {
+  const d = await m.getRepository(RedDeuda).findOne({ where: { uuid } });
+  if (!d || d.estado === E.ANULADO || d.estado === E.RECHAZADO) return null;
+  const comp: any[] = await m.query(
+    `SELECT COUNT(*) AS n FROM red_compensacion_items i JOIN red_compensaciones c ON c.id = i.compensacion_id
+      WHERE i.deuda_id = ${d.id} AND c.estado NOT IN ('ANULADO', 'RECHAZADO', 'RETIRADO')`);
+  if (Number(comp[0]?.n ?? 0) > 0) return 'tiene compensaciones vigentes';
+  if (d.estado === E.APLICADO) {
+    if (soloVerificar) {
+      const t: any[] = await m.query(
+        `SELECT COALESCE((SELECT monto_pagado FROM cuentas_por_pagar WHERE id = ${d.cuentaPorPagarId ?? 0}), 0) AS p,
+                COALESCE((SELECT monto_cobrado FROM cuentas_por_cobrar WHERE id = ${d.cuentaPorCobrarId ?? 0}), 0) AS c`);
+      return Number(t[0]?.p ?? 0) > 0.005 || Number(t[0]?.c ?? 0) > 0.005 ? 'tiene pagos o cobros' : null;
+    }
+    const problema = await revertirDeudaEnCuentas(m, d);
+    if (problema) return problema;
+  }
+  if (!soloVerificar) await cambiarEstado(m, d, E.ANULADO, 'LOCAL', 'anulación del lote' + (motivo ? `: ${motivo}` : ''), null, null);
+  return null;
+}
+
 // ── Operaciones locales (administración, RED_CONVENIOS_ADMIN) ───────────────
 
 export interface PropuestaDeuda {
