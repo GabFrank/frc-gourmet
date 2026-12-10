@@ -208,6 +208,8 @@ async function main() {
   ok(/https/.test(await falla('red-convenios-guardar-empresa', { nombre: 'X', ruc: '80000009-9', urlApi: 'http://x.test' })), 'URL sin https se rechaza');
   const nueva = await call('red-convenios-guardar-empresa', { nombre: 'farmacia', ruc: '80000009-9', urlApi: 'https://farmacia.test/', activo: true, diaCorte: 25 });
   ok(nueva?.id && nueva.nombre === 'FARMACIA' && nueva.urlApi === 'https://farmacia.test', 'guarda la empresa (nombre en mayúsculas, URL sin barra)', nueva);
+  ok(/Ya hay una empresa con el RUC/.test(await falla('red-convenios-guardar-empresa', { nombre: 'otra', ruc: '80000009-9', urlApi: 'https://otra.test' })), 'RUC repetido se rechaza con mensaje claro');
+  ok((await call('red-convenios-guardar-empresa', { ...nueva, diaCorte: 20 }))?.diaCorte === 20, 'editar la misma empresa no choca con su propio RUC');
   const { clave } = await call('red-convenios-emitir-clave', nueva.id);
   const estado = await call('red-convenios-estado');
   const enEstado = estado.empresas.find((e: any) => e.id === nueva.id);

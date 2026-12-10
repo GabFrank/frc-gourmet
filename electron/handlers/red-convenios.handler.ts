@@ -54,6 +54,8 @@ export function registerRedConveniosHandlers(dataSource: DataSource, getCurrentU
     if (diaCorte !== null && !(Number.isInteger(diaCorte) && diaCorte >= 1 && diaCorte <= 31)) throw new Error('Día de corte inválido');
     const inicioRed = data.inicioRed ? String(data.inicioRed) : null;
     if (inicioRed && !/^\d{4}-\d{2}-\d{2}$/.test(inicioRed)) throw new Error('Inicio de la red inválido (AAAA-MM-DD)');
+    const otra = await pares().findOneBy({ ruc });
+    if (otra && otra.id !== data.id) throw new Error(`Ya hay una empresa con el RUC ${ruc}: ${otra.nombre}`);
     const fila = data.id ? await pares().findOneByOrFail({ id: data.id }) : pares().create();
     Object.assign(fila, {
       nombre, ruc, urlApi, diaCorte, inicioRed,
