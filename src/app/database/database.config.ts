@@ -366,6 +366,8 @@ import { TiendaPagoDinelco1794900000000 } from './migrations/1794900000000-Tiend
 import { TiendaTarjetaGuardada1795000000000 } from './migrations/1795000000000-TiendaTarjetaGuardada';
 import { TicketDisenos1795200000000 } from './migrations/1795200000000-TicketDisenos';
 import { AguinaldoSeparado1795300000000 } from './migrations/1795300000000-AguinaldoSeparado';
+import { RedConveniosBase1795400000000 } from './migrations/1795400000000-RedConveniosBase';
+import { RedEmpresaPar, RedClaveEntrante, RedEnvio, RedRecibido } from './entities/red/red-convenios.entity';
 import { TotemAutoatencion1795400000000 } from './migrations/1795400000000-TotemAutoatencion';
 import { TotemFase21795500000000 } from './migrations/1795500000000-TotemFase2';
 import { CuentaCliente } from './entities/pedidos-online/cuenta-cliente.entity';
@@ -642,6 +644,11 @@ function getEntitiesList(): any[] {
       OnboardingTaskOverride,
       // Sistema (config global)
       Empresa,
+      // Red de convenios entre empresas (#381)
+      RedEmpresaPar,
+      RedClaveEntrante,
+      RedEnvio,
+      RedRecibido,
       MenuConfig,
       TicketDiseno,
       TicketDisenoHistorial,
@@ -887,6 +894,7 @@ function getMigrations(driverType: 'sqlite' | 'postgres'): Function[] {
     // Diseñador de tickets térmicos (diseños por tipo e impresora + historial)
     TicketDisenos1795200000000,
     AguinaldoSeparado1795300000000,
+    RedConveniosBase1795400000000,
     TotemAutoatencion1795400000000,
     TotemFase21795500000000,
   ];

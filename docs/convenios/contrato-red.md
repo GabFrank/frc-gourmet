@@ -1,0 +1,56 @@
+# Contrato de la red de convenios (versión "1") — lado Gourmet
+
+Fuente: FRC Comercial, rama `bot/ceo-frc-comercial/convenios-f4` (PRs #751→#759), consultado el 09/12/2026.
+El cierre mensual está detallado en `docs/convenios/contrato-lote.md` de Comercial. Plan: `docs/planes/PLAN-red-convenios.md`.
+
+## Transporte (F1)
+- `POST <urlApi>/graphql`, solo https, cabecera `X-Convenio-Token: frc_cv_…`.
+- Cuerpo: `{ "query": "mutation($uuid: String!, $tipo: String!, $payload: String!) { convenioRecibir(uuid: $uuid, tipo: $tipo, payload: $payload) }", "variables": { uuid, tipo, payload } }`.
+  `payload` es el JSON del mensaje serializado como texto. El emisor se sabe por la clave.
+- Lecturas: `convenioPing { nombre ruc versionContrato empresaParId }`, `convenioLoteEstado(uuids)`,
+  `convenioEstadoFuncionarios(idsRemotos)` (estas dos, en G3/G4).
+- Respuestas: `data.convenioRecibir` = `"OK"` (aplicado) o `"DUPLICADO"` (ese uuid ya estaba, no se aplica).
+  Error: `errors[0].message`; si contiene `PERMANENTE: `, quien envía no reintenta.
+- Clave: token opaco. Cada empresa emite la clave con la que la llama la otra y guarda solo su SHA-256.
+  Puede haber varias activas para rotar. Con la red apagada se rechaza siempre.
+- Bandeja de salida: «al menos una vez», reenvío con el mismo uuid; espera 60, 120, 240 s… hasta 1 h;
+  20 intentos; 2 s conexión y 5 s respuesta. El receptor registra el uuid en la misma transacción que el efecto.
+
+### En Gourmet (G1)
+- Receptor: `electron/server/red-routes.ts` (`POST /graphql` mínimo: solo `convenioRecibir` y `convenioPing`;
+  apagado → 404; sin clave válida de empresa par activa → 401; otra operación → error permanente).
+- Servicio: `electron/services/red/red-convenios.service.ts` (claves, bandeja, recepción idempotente, registro
+  de manejadores por tipo). Worker: `red-convenios.worker.ts` (solo en modo servidor, cada 30 s).
+- Clave saliente (la que emitió la otra empresa): en el llavero del sistema (keytar), nunca en la base.
+- Tablas: `red_empresas_par`, `red_claves_entrantes`, `red_envios`, `red_recibidos`; interruptor
+  `empresa.red_convenios_habilitada` (false por defecto).
+
+## Mensajes
+| Fase | Tipos | Campos del payload |
+|---|---|---|
+| F1 | `PING` | — |
+| F2a | `DEUDA_PROPUESTA` | uuid, tipo (SALDO_INICIAL/PRESTAMO), rucAcreedora, rucDeudora, monedaIso, monto, fechaDocumento, fechaVencimiento, cuotas, interes, concepto, hash |
+| F2a | `DEUDA_CONFIRMADA`, `DEUDA_RECHAZADA`, `DEUDA_ANULACION_PEDIDA`, `DEUDA_ANULADA`, `DEUDA_REVERSION_PEDIDA` | uuid, hash, motivo? |
+| F2b | `MOV_INFORMADO`, `MOV_CONCILIADO`, `MOV_ANULADO` | uuid, deuda, tipo (DESEMBOLSO/PAGO/DEVOLUCION), monto, hash, monedaSalida?, montoSalida?, devuelve? |
+| F2b | `MOV_DIFERENCIA`, `MOV_ANULACION_PEDIDA` | lo mismo + motivo |
+| F2c | `COMP_PROPUESTA` | uuid, rucProponente, rucArbitra, monedaIso, monto, items[{deuda, monto}], hash |
+| F2c | `COMP_CONFIRMADA`, `_RECHAZADA`, `_RETIRADA`, `_ANULACION_PEDIDA`, `_ANULADA`, `_ANULACION_RECHAZADA` | uuid, motivo? |
+| F2c | `COMP_RETIRO_PEDIDO` | uuid, hash |
+| F3 | `FUNC_ALTA` | idRemoto, tipoDoc (RUC si tiene «-», si no CI), documento, documentoCanonico?, nombre, version, fechaIngreso |
+| F3 | `FUNC_BAJA` | idRemoto, version, fechaEgreso |
+| F4 | `LOTE_*` | ver contrato-lote.md |
+
+## Hashes (SHA-256 hex) — `electron/services/red/contrato-hash.ts`
+- **Deuda**: `v1|uuid|tipo|rucAcreedora|rucDeudora|MONEDA|monto(escala de la moneda: PYG 0, resto 2; sin redondear)|fechaDocumento|fechaVencimiento|cuotas|interes(escala 4 HALF_UP)|concepto(trim Java + NFC)`.
+- **Movimiento**: `uuid|deudaUuid|tipo|monto(escala 2)|devuelve`, uuid en minúscula.
+- **Compensación**: `uuid|rucProp|rucArb|iso|monto(escala 2)|` + ítems `deuda:monto` ordenados unidos con `;`.
+- **Lote**: ver contrato-lote.md. Fechas con `LocalDateTime.toString()` de Java (sin `:00` de segundos, fracción en
+  3/6/9 dígitos). `fechaVenta` = creación de la venta a crédito en hora de Asunción.
+- Vectores dorados (generados con la lógica Java de Comercial y RUC de prueba): `scripts/test-red-contrato-hash-e2e.ts`.
+
+## Documento canónico (F3)
+CI: solo dígitos, sin ceros a la izquierda. RUC: `numero-DV` (sin DV = inválido). Otro: sin espacios ni puntos, en mayúsculas.
+
+## Para Gourmet en el lote
+`sucursalId` y `cuotaSucursalId` van null (Gourmet es de una sucursal; aceptado por Comercial). `cuotaId` es el id
+de `cuentas_por_cobrar_cuotas`, único.

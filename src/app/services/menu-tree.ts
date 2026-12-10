@@ -105,6 +105,7 @@ import { ForceChangePasswordDialogComponent } from 'src/app/auth/force-change-pa
 import { PrinterSettingsComponent } from 'src/app/components/printer-settings/printer-settings.component';
 import { SectoresImpresorasSettingsComponent } from 'src/app/components/sectores-impresoras-settings/sectores-impresoras-settings.component';
 import { ListTicketDisenosComponent } from 'src/app/pages/configuracion/disenador-tickets/list-ticket-disenos/list-ticket-disenos.component';
+import { RedConveniosComponent } from 'src/app/pages/financiero/red-convenios/red-convenios.component';
 
 /**
  * ÁRBOL DE MENÚ — FUENTE ÚNICA DE VERDAD del sidenav Y del buscador global.
@@ -294,6 +295,9 @@ export const MENU_TREE: MenuNode[] = [
       { id: 'financiero-dashboard', label: 'Dashboard', icon: 'dashboard', permiso: 'FINANCIERO_DASHBOARD_VER',
         keywords: ['financiero', 'dashboard'],
         action: { component: FinancieroDashboardComponent, title: 'Financiero Dashboard', tabId: 'financiero-dashboard-tab', data: NAV } },
+      { id: 'red-convenios', label: 'Red de convenios', icon: 'hub', permiso: 'RED_CONVENIOS_ADMIN',
+        keywords: ['convenios', 'red', 'empresas', 'bodega', 'farmacia'],
+        action: { component: RedConveniosComponent, title: 'Red de convenios', tabId: 'red-convenios-tab', data: NAV } },
       { id: 'cajas', label: 'Cajas', icon: 'point_of_sale', permiso: 'FINANCIERO_CAJA_VER',
         keywords: ['cajas', 'arqueo', 'apertura', 'cierre'],
         action: { component: ListCajasComponent, title: 'Cajas', tabId: 'cajas-tab', data: NAV } },
