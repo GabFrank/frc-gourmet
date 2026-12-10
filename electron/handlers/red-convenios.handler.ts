@@ -16,6 +16,7 @@ import {
 } from '../services/red/red-deuda.service';
 import { RedDeudaEvento } from '../../src/app/database/entities/red/red-deuda.entity';
 import { enTransaccionSiPostgres } from '../utils/tx.utils';
+import * as comp from '../services/red/red-compensacion.service';
 import {
   conciliarMov, listarMovimientos, pedirAnulacionMov, rechazarMov, RedMovPlata, registrarDesembolso, registrarDevolucion, registrarPago,
 } from '../services/red/red-movimiento.service';
@@ -217,4 +218,17 @@ export function registerRedConveniosHandlers(dataSource: DataSource, getCurrentU
     await verDeudas();
     return enTx((m) => pedirAnulacionMov(m, movUuid, motivoDe(motivo), usuarioId()));
   });
+
+  // ── G2c: compensación de saldos cruzados (solo RED_CONVENIOS_ADMIN) ──
+  ipcMain.handle('red-convenios-comp-listar', async () => { await admin(); return comp.listar(dataSource.manager); });
+  ipcMain.handle('red-convenios-comp-proponer', async (_e, items: comp.RedCompItemPedido[], horasRespuesta?: number) => {
+    await admin();
+    return enTx((m) => comp.proponer(m, items, Number(horasRespuesta) > 0 ? Number(horasRespuesta) : 72, usuarioId()));
+  });
+  ipcMain.handle('red-convenios-comp-confirmar', async (_e, uuid: string) => { await admin(); return enTx((m) => comp.confirmar(m, uuid, usuarioId())); });
+  ipcMain.handle('red-convenios-comp-rechazar', async (_e, uuid: string, motivo: string) => { await admin(); return enTx((m) => comp.rechazar(m, uuid, motivoDe(motivo), usuarioId())); });
+  ipcMain.handle('red-convenios-comp-retirar', async (_e, uuid: string) => { await admin(); return enTx((m) => comp.retirar(m, uuid, usuarioId())); });
+  ipcMain.handle('red-convenios-comp-pedir-anulacion', async (_e, uuid: string, motivo: string) => { await admin(); return enTx((m) => comp.pedirAnulacion(m, uuid, motivoDe(motivo), usuarioId())); });
+  ipcMain.handle('red-convenios-comp-aceptar-anulacion', async (_e, uuid: string) => { await admin(); return enTx((m) => comp.aceptarAnulacion(m, uuid, usuarioId())); });
+  ipcMain.handle('red-convenios-comp-rechazar-anulacion', async (_e, uuid: string, motivo: string) => { await admin(); return enTx((m) => comp.rechazarAnulacion(m, uuid, motivoDe(motivo), usuarioId())); });
 }

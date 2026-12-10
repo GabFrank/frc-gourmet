@@ -90,6 +90,27 @@ tabla `red_deuda_movimientos` (migración 1795700000000), IPC `red-convenios-mov
 - `desdeRedConvenios` (habilita pagar/cobrar la CxP/CxC DEUDA) lo pasa solo el servicio de la red; los IPC arman la
   plata campo por campo y las pantallas comunes siguen frenadas (`test:red-convenios-mov` [8]).
 
+## Compensación de saldos cruzados (F2c / G2c)
+Estado: implementado. Tablas `red_compensaciones`, `red_compensacion_items`, `red_compensacion_eventos` (migración
+1795750000000); servicio `electron/services/red/red-compensacion.service.ts`; IPC `red-convenios-comp-*` (solo
+RED_CONVENIOS_ADMIN); e2e `npm run test:red-convenios-comp` (SQLite y Postgres con `RED_PG_B`).
+Asientos: igual que G2b, el asiento contable de cada ítem va por `usarAsientosComp` (flag `desdeRedConvenios`, sin
+caja); por defecto solo marca `aplicado_en`, que es lo que baja el saldo abierto de la deuda.
+
+Protocolo igual a `CompensacionService` de Comercial:
+- `COMP_PROPUESTA` (uuid, rucProponente, rucArbitra, monedaIso, monto, items[{deuda, monto}], hash). `deuda` es el
+  uuid en minúscula; montos con 2 decimales HALF_UP. Hash `hashCompensacion` (contrato-hash.ts, vectores dorados):
+  `uuid|rucProp|rucArb|iso|monto|` + ítems `deuda:monto` ordenados y unidos con `;`.
+- Respuestas con `{uuid, motivo?}`: `COMP_CONFIRMADA`, `COMP_RECHAZADA` (motivo obligatorio), `COMP_RETIRO_PEDIDO` →
+  `COMP_RETIRADA` (o `COMP_CONFIRMADA` si la árbitra ya había confirmado), `COMP_ANULACION_PEDIDA` → `COMP_ANULADA` o
+  `COMP_ANULACION_RECHAZADA`. Un retiro de una propuesta nunca registrada deja una lápida RETIRADO.
+- Estados: PROPUESTO, RETIRO_PENDIENTE, CONFIRMADO, APLICADO, DESCUADRE, ANULACION_PENDIENTE, RECHAZADO, RETIRADO,
+  ANULADO. Con reserva (deudas bloqueadas para pagos): PROPUESTO, RETIRO_PENDIENTE, CONFIRMADO, DESCUADRE,
+  ANULACION_PENDIENTE.
+- Ítems: solo deudas APLICADO, no manuales, del mismo par y moneda; los dos lados (ACREEDORA y DEUDORA) suman lo
+  mismo y cada ítem ≤ saldo abierto. Aplicar baja la CxC y la CxP DEUDA sin mover caja; lo aplicado y no revertido
+  resta del saldo abierto. Anular es de común acuerdo y revierte lo aplicado.
+
 ## Documento canónico (F3)
 CI: solo dígitos, sin ceros a la izquierda. RUC: `numero-DV` (sin DV = inválido). Otro: sin espacios ni puntos, en mayúsculas.
 

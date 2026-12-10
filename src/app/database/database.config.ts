@@ -371,6 +371,8 @@ import { RedEmpresaPar, RedClaveEntrante, RedEnvio, RedRecibido } from './entiti
 import { RedDeuda, RedDeudaEvento } from './entities/red/red-deuda.entity';
 import { RedConveniosDeuda1795600000000 } from './migrations/1795600000000-RedConveniosDeuda';
 import { RedDeudaMovimiento } from './entities/red/red-deuda-movimiento.entity';
+import { RedCompensacion, RedCompensacionItem, RedCompensacionEvento } from './entities/red/red-compensacion.entity';
+import { RedConveniosCompensacion1795750000000 } from './migrations/1795750000000-RedConveniosCompensacion';
 import { RedConveniosMovimientos1795700000000 } from './migrations/1795700000000-RedConveniosMovimientos';
 import { TotemAutoatencion1795400000000 } from './migrations/1795400000000-TotemAutoatencion';
 import { TotemFase21795500000000 } from './migrations/1795500000000-TotemFase2';
@@ -656,6 +658,9 @@ function getEntitiesList(): any[] {
       RedDeuda,
       RedDeudaEvento,
       RedDeudaMovimiento,
+      RedCompensacion,
+      RedCompensacionItem,
+      RedCompensacionEvento,
       MenuConfig,
       TicketDiseno,
       TicketDisenoHistorial,
@@ -906,6 +911,7 @@ function getMigrations(driverType: 'sqlite' | 'postgres'): Function[] {
     TotemFase21795500000000,
     RedConveniosDeuda1795600000000,
     RedConveniosMovimientos1795700000000,
+    RedConveniosCompensacion1795750000000,
   ];
 }
 
