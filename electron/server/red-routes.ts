@@ -14,6 +14,7 @@ import { Empresa } from '../../src/app/database/entities/sistema/empresa.entity'
 import { getUsuarioSistemaRed } from '../utils/usuario-sistema.utils';
 import { registrarManejadoresDeuda } from '../services/red/red-deuda.service';
 import { registrarManejadoresMovimiento, usarAsientos } from '../services/red/red-movimiento.service';
+import { registrarManejadoresCompensacion } from '../services/red/red-compensacion.service';
 
 /** Versión del contrato que habla Gourmet (la misma que `convenioPing.versionContrato` de Comercial). */
 export const VERSION_CONTRATO = '1';
@@ -38,6 +39,7 @@ export function registerRedRoutes(fastify: FastifyInstance, dataSource: DataSour
   registrarManejadoresDeuda();
   registrarManejadoresMovimiento();
   usarAsientos(asientosRedMov);
+  registrarManejadoresCompensacion();
   fastify.post('/graphql', {
     bodyLimit: TAMANO_MAXIMO,
     config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
