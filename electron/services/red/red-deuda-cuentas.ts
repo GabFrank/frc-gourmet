@@ -14,6 +14,7 @@ import { RedEmpresaPar } from '../../../src/app/database/entities/red/red-conven
 import { RedDeuda } from '../../../src/app/database/entities/red/red-deuda.entity';
 import { Usuario } from '../../../src/app/database/entities/personas/usuario.entity';
 import { ajustarSaldoCliente } from '../../utils/saldo-atomico.utils';
+import { cancelarCuotasAbiertasDeCpc } from '../../utils/cpc-cuotas.utils';
 
 /**
  * Red de convenios, G2a (#381): cómo una deuda entre empresas entra en las cuentas de Gourmet.
@@ -131,7 +132,7 @@ export async function revertirDeudaEnCuentas(m: EntityManager, d: RedDeuda): Pro
         estado: CuentaPorCobrarEstado.CANCELADO, fechaCancelacion: new Date(),
         motivoCancelacion: 'Revertida por descuadre de la red de convenios',
       });
-      await m.getRepository(CuentaPorCobrarCuota).update({ cuentaPorCobrar: { id: cpc.id } } as any, { estado: CuentaPorCobrarCuotaEstado.CANCELADO });
+      await cancelarCuotasAbiertasDeCpc(m, cpc.id);
       if (montoGs > 0) {
         await m.getRepository(MovimientoCliente).save(m.getRepository(MovimientoCliente).create({
           cliente: { id: cpc.cliente.id } as any, tipo: MovimientoClienteTipo.AJUSTE_NEGATIVO, monto: montoGs, fecha: new Date(),
