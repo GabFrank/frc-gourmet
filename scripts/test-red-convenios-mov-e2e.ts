@@ -170,6 +170,7 @@ async function main() {
   await tx(A, (m) => conciliarMov(m, p1.uuid, caja(400000), null, null));
   await entregar();
   ok((await mov(A, p1.uuid)).estado === S.CONCILIADO && (await mov(B, p1.uuid)).estado === S.CONCILIADO, 'conciliado en las dos');
+  ok(Number((await A.ds.getRepository(CuentaPorCobrar).findOneOrFail({ where: { id: (await deuda(A, d1.uuid)).cuentaPorCobrarId! } as any })).montoCobrado) === 400000, 'asiento: la CxC DEUDA de A baja 400.000 al conciliar');
   ok(await saldoCaja(A) === cajaA0 + 400000 && (await mov(A, p1.uuid)).movimientoCajaId != null, 'asiento: la caja mayor de A ingresa 400.000 al conciliar');
   // Pago rechazado y anulado: la emisora repone la CxP y la caja.
   const cajaB1 = await saldoCaja(B);

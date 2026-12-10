@@ -7,6 +7,8 @@ import { CajaMayorMovimiento } from '../../../src/app/database/entities/financie
 import { TipoMovimiento } from '../../../src/app/database/entities/financiero/caja-mayor-enums';
 import { MovimientoBancario, MovimientoBancarioTipo } from '../../../src/app/database/entities/financiero/movimiento-bancario.entity';
 import { FormasPago as FormaPago } from '../../../src/app/database/entities/compras/forma-pago.entity';
+import { CuentaPorCobrarCuota } from '../../../src/app/database/entities/financiero/cuenta-por-cobrar-cuota.entity';
+import { aplicarCobroConsolidadoCpc } from '../../handlers/cuentas-por-cobrar.handler';
 import { aplicarEstadoPagoCuota, revertirEstadoPagoCuota } from '../../handlers/cuentas-por-pagar.handler';
 import { actualizarSaldoCajaMayor } from '../../handlers/caja-mayor-utils';
 import { registrarMovimientoBancario } from '../../utils/movimiento-bancario.utils';
@@ -20,8 +22,8 @@ import { monedaPorIso } from './red-deuda-cuentas';
  * - Emisora (salida): PAGO baja la cuota abierta de la CxP DEUDA (estado de dominio, con el flag interno
  *   `desdeRedConvenios`) y asienta el egreso en caja mayor o banco; DESEMBOLSO / DEVOLUCION, solo el egreso.
  *   `pagoId` = id de la cuota de CxP pagada; `movimientoCajaId` = id del movimiento de caja mayor o bancario.
- * - Receptora (entrada): ingreso en caja mayor o banco por lo recibido. El cobro de la CxC DEUDA queda pendiente
- *   (aplicarCobroConsolidadoCpc pide un pago consolidado; ver notas G2b).
+ * - Receptora (entrada): PAGO cobra la cuota de la CxC DEUDA por lo informado (PAGO por lo recibido + AJUSTE_NEGATIVO
+ *   por la diferencia aceptada) e ingresa lo recibido en caja mayor o banco. `cobroId` = id de la cuota de CxC.
  * - MOV_ANULADO en la emisora: repone la cuota y asienta el contra-movimiento (AJUSTE_POSITIVO).
  *
  * Las observaciones llevan «RED MOV <uuid>» para ubicar el asiento al revertir.
@@ -83,9 +85,23 @@ export const asientosRedMov: AsientosRedMov = {
   },
 
   async entrada(m, x, d, plata) {
+    let cobroId: number | null = null;
+    if (x.tipo === 'PAGO') {
+      if (!d.cuentaPorCobrarId) throw new Error('La deuda no tiene su cuenta por cobrar');
+      const cuotas = await m.getRepository(CuentaPorCobrarCuota).createQueryBuilder('c')
+        .where('c.cuenta_por_cobrar_id = :id', { id: d.cuentaPorCobrarId }).orderBy('c.numero', 'ASC').getMany();
+      const cuota = cuotas.find((c: any) => Number(c.montoCobrado) < Number(c.monto) - 0.005);
+      if (!cuota) throw new Error('La cuenta por cobrar de la deuda no tiene cuotas abiertas');
+      // La deuda baja por lo informado: PAGO por lo recibido y AJUSTE_NEGATIVO por la diferencia aceptada (motivo en el mov).
+      const informado = Number(x.monto);
+      const recibido = Math.round(Number(plata.monto) * Number(plata.cotizacion ?? 1) * 100) / 100;
+      const diferencia = Math.max(0, Math.round((informado - recibido) * 100) / 100);
+      await aplicarCobroConsolidadoCpc(qr(m), cuota.id, informado, diferencia, null as any, null, m.connection);
+      cobroId = cuota.id;
+    }
     const movimientoCajaId = await asentar(m, x, d, plata, 1, TipoMovimiento.INGRESO_OPERACION_FINANCIERA,
       `COBRO ${x.tipo} DEUDA RED #${d.id}`);
-    return { cobroId: null, movimientoCajaId };
+    return { cobroId, movimientoCajaId };
   },
 
   async revertir(m, x, d) {
