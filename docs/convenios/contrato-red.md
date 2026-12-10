@@ -91,8 +91,11 @@ tabla `red_deuda_movimientos` (migración 1795700000000), IPC `red-convenios-mov
   plata campo por campo y las pantallas comunes siguen frenadas (`test:red-convenios-mov` [8]).
 
 ## Compensación de saldos cruzados (F2c / G2c)
-Estado: tablas y migración listas (`red_compensaciones`, `red_compensacion_items`, `red_compensacion_eventos`,
-1795750000000); **servicio, IPC y e2e pendientes** (ver `/estacion/notas/red-g2c-progreso.md`).
+Estado: implementado. Tablas `red_compensaciones`, `red_compensacion_items`, `red_compensacion_eventos` (migración
+1795750000000); servicio `electron/services/red/red-compensacion.service.ts`; IPC `red-convenios-comp-*` (solo
+RED_CONVENIOS_ADMIN); e2e `npm run test:red-convenios-comp` (SQLite y Postgres con `RED_PG_B`).
+Asientos: igual que G2b, el asiento contable de cada ítem va por `usarAsientosComp` (flag `desdeRedConvenios`, sin
+caja); por defecto solo marca `aplicado_en`, que es lo que baja el saldo abierto de la deuda.
 
 Protocolo igual a `CompensacionService` de Comercial:
 - `COMP_PROPUESTA` (uuid, rucProponente, rucArbitra, monedaIso, monto, items[{deuda, monto}], hash). `deuda` es el
