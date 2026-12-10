@@ -43,6 +43,9 @@ import { hashMovimiento } from '../electron/services/red/contrato-hash';
 import {
   conciliarMov, pedirAnulacionMov, rechazarMov, registrarDesembolso, registrarDevolucion, registrarPago, topeDiferencia,
 } from '../electron/services/red/red-movimiento.service';
+import { CajaMayor } from '../src/app/database/entities/financiero/caja-mayor.entity';
+import { CajaMayorSaldo } from '../src/app/database/entities/financiero/caja-mayor-saldo.entity';
+import { FormasPago } from '../src/app/database/entities/compras/forma-pago.entity';
 import { CuentaPorCobrarCuota } from '../src/app/database/entities/financiero/cuenta-por-cobrar-cuota.entity';
 
 let passed = 0, failed = 0;
@@ -81,6 +84,9 @@ async function preparar(ds: DataSource, nombre: string, ruc: string, rucPar: str
   const persona = await ds.getRepository(Persona).save(ds.getRepository(Persona).create({ nombre: `EMPRESA ${rucPar}` } as any) as any) as unknown as Persona;
   const cliente = await ds.getRepository(Cliente).save(ds.getRepository(Cliente).create({ persona: { id: persona.id }, credito: true } as any) as any) as unknown as Cliente;
   const prov = await ds.getRepository(Proveedor).save(ds.getRepository(Proveedor).create({ nombre: `EMPRESA ${rucPar}` } as any) as any) as unknown as Proveedor;
+  // G2b: caja mayor (id 1) y forma de pago para los asientos de plata.
+  if ((await ds.getRepository(FormasPago).count()) === 0) await ds.getRepository(FormasPago).save(ds.getRepository(FormasPago).create({ nombre: 'EFECTIVO', movimentaCaja: true, principal: true } as any));
+  await ds.getRepository(CajaMayor).save(ds.getRepository(CajaMayor).create({ nombre: 'CAJA MAYOR RED', estado: 'ABIERTA', fechaApertura: new Date() } as any));
   const par = await ds.getRepository(RedEmpresaPar).save({ nombre: `PAR ${rucPar}`, ruc: rucPar, urlApi: 'https://x.test', activo: true, clienteId: cliente.id, proveedorId: prov.id });
   return { ds, par, clienteId: cliente.id, proveedorId: prov.id };
 }
@@ -144,8 +150,15 @@ async function main() {
   }
 
   console.log('\n[1] Pago parcial, conciliación y payload de Comercial');
+  // G2b: asientos de plata (caja mayor 1 en cada base; CxP DEUDA en la deudora).
+  const saldoCaja = async (l: Lado) => (await l.ds.getRepository(CajaMayorSaldo).find()).reduce((t, x: any) => t + Number(x.saldo), 0);
+  const pagadoCpp = async (l: Lado, deudaUuid: string) => Number((await l.ds.getRepository(CuentaPorPagar).findOneOrFail({ where: { id: (await deuda(l, deudaUuid)).cuentaPorPagarId! } as any })).montoPagado);
   const d1 = await nuevaDeuda('SALDO_INICIAL', 'PYG', 1000000);
+  const cajaB0 = await saldoCaja(B); const cajaA0 = await saldoCaja(A);
   const p1 = await tx(B, (m) => registrarPago(m, d1.uuid, null, caja(400000), 1));
+  ok(await pagadoCpp(B, d1.uuid) === 400000, 'asiento: la CxP DEUDA de B baja 400.000');
+  ok(await saldoCaja(B) === cajaB0 - 400000, 'asiento: la caja mayor de B egresa 400.000');
+  ok(p1.pagoId != null && p1.movimientoCajaId != null, 'asiento: el movimiento guarda pagoId y movimientoCajaId', p1);
   ok(p1.estado === S.INFORMADO && p1.lado === 'EMISOR' && p1.monto === '400000.00', 'B (deudora) informa el pago parcial', p1);
   ok(p1.hashSha256 === hashMovimiento(p1.uuid, d1.uuid, 'PAGO', '400000', null), 'hash del movimiento igual al de Comercial');
   const env1 = await B.ds.getRepository(RedEnvio).findOneOrFail({ where: { tipo: 'MOV_INFORMADO' } });
@@ -157,6 +170,18 @@ async function main() {
   await tx(A, (m) => conciliarMov(m, p1.uuid, caja(400000), null, null));
   await entregar();
   ok((await mov(A, p1.uuid)).estado === S.CONCILIADO && (await mov(B, p1.uuid)).estado === S.CONCILIADO, 'conciliado en las dos');
+  ok(await saldoCaja(A) === cajaA0 + 400000 && (await mov(A, p1.uuid)).movimientoCajaId != null, 'asiento: la caja mayor de A ingresa 400.000 al conciliar');
+  // Pago rechazado y anulado: la emisora repone la CxP y la caja.
+  const cajaB1 = await saldoCaja(B);
+  const pr = await tx(B, (m) => registrarPago(m, d1.uuid, null, caja(50000), 1));
+  ok(await pagadoCpp(B, d1.uuid) === 450000 && await saldoCaja(B) === cajaB1 - 50000, 'asiento: pago a anular baja CxP y caja');
+  await entregar();
+  await tx(A, (m) => rechazarMov(m, pr.uuid, 'no entró', null));
+  await entregar();
+  await tx(B, (m) => pedirAnulacionMov(m, pr.uuid, 'no salió', 1));
+  await entregar();
+  ok((await mov(B, pr.uuid)).estado === S.ANULADO, 'pago rechazado y anulado');
+  ok(await pagadoCpp(B, d1.uuid) === 400000 && await saldoCaja(B) === cajaB1, 'asiento: MOV_ANULADO repone la CxP y la caja de B');
 
   console.log('\n[2] Duplicado y corte de red');
   ok((await tB(B.par, env1)) === 'DUPLICADO', 'reenviar MOV_INFORMADO → DUPLICADO');
@@ -191,7 +216,9 @@ async function main() {
   const d2 = await nuevaDeuda('PRESTAMO', 'PYG', 2000000);
   ok(/empresa que presta/.test(await falla(() => tx(B, (m) => registrarDesembolso(m, d2.uuid, null, caja(1), 1)))), 'la deudora no desembolsa');
   ok(/supera el préstamo/.test(await falla(() => tx(A, (m) => registrarDesembolso(m, d2.uuid, null, caja(2000001), null)))), 'desembolsar más que el préstamo se rechaza');
+  const cajaA2 = await saldoCaja(A);
   const x2 = await tx(A, (m) => registrarDesembolso(m, d2.uuid, null, caja(2000000), null));
+  ok(await saldoCaja(A) === cajaA2 - 2000000, 'asiento: el desembolso egresa de la caja mayor de A');
   await entregar();
   // tope = min(20.000, 50.000) = 20.000; entró 1.970.000 → diferencia 30.000
   ok(/supera el tope/.test(await falla(() => tx(B, (m) => conciliarMov(m, x2.uuid, caja(1970000), 'COMISION_BANCARIA', 1)))), 'diferencia fuera del tope → error');
@@ -204,6 +231,7 @@ async function main() {
   ok((await mov(A, x2.uuid)).estado === S.ANULACION_PENDIENTE, 'A queda ANULACION_PENDIENTE');
   await entregar();
   ok((await mov(B, x2.uuid)).estado === S.ANULADO && (await mov(A, x2.uuid)).estado === S.ANULADO, 'la árbitra anula y la emisora lo ve ANULADO');
+  ok(await saldoCaja(A) === cajaA2, 'asiento: la anulación repone la caja mayor de A');
   const x2b = await tx(A, (m) => registrarDesembolso(m, d2.uuid, null, caja(2000000), null));
   ok(x2b.estado === S.INFORMADO, 'anulado no cuenta: se vuelve a desembolsar el total');
   await entregar();
