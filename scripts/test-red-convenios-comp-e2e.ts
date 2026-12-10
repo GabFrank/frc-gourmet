@@ -2,6 +2,8 @@
  * Red de convenios, G2c compensación (#381): dos instalaciones de Gourmet hablando por el receptor real con
  * el protocolo COMP_* de `CompensacionService` de FRC Comercial. RED_PG_B=<base>: la instalación B en Postgres.
  */
+import { CajaMayor } from '../src/app/database/entities/financiero/caja-mayor.entity';
+import { FormasPago } from '../src/app/database/entities/compras/forma-pago.entity';
 import 'reflect-metadata';
 import './_electron-mock';
 import * as path from 'path';
@@ -84,6 +86,9 @@ async function preparar(ds: DataSource, nombre: string, ruc: string, rucPar: str
   const persona = await ds.getRepository(Persona).save(ds.getRepository(Persona).create({ nombre: `EMPRESA ${rucPar}` } as any) as any) as unknown as Persona;
   const cliente = await ds.getRepository(Cliente).save(ds.getRepository(Cliente).create({ persona: { id: persona.id }, credito: true } as any) as any) as unknown as Cliente;
   const prov = await ds.getRepository(Proveedor).save(ds.getRepository(Proveedor).create({ nombre: `EMPRESA ${rucPar}` } as any) as any) as unknown as Proveedor;
+  // G2b: caja mayor (id 1) y forma de pago para los asientos de plata.
+  if ((await ds.getRepository(FormasPago).count()) === 0) await ds.getRepository(FormasPago).save(ds.getRepository(FormasPago).create({ nombre: 'EFECTIVO', movimentaCaja: true, principal: true } as any));
+  await ds.getRepository(CajaMayor).save(ds.getRepository(CajaMayor).create({ nombre: 'CAJA MAYOR RED', estado: 'ABIERTA', fechaApertura: new Date() } as any));
   const par = await ds.getRepository(RedEmpresaPar).save({ nombre: `PAR ${rucPar}`, ruc: rucPar, urlApi: 'https://x.test', activo: true, clienteId: cliente.id, proveedorId: prov.id });
   return { ds, par, clienteId: cliente.id, proveedorId: prov.id };
 }
