@@ -98,6 +98,17 @@ export class RedCompensacionItem {
 
   @Column({ type: 'varchar', length: 30 })
   monto!: string;
+
+  /** La deuda queda bloqueada para pagos mientras la compensación está en curso (`CompensacionReservas`). */
+  @Column({ name: 'reserva_activa', type: 'boolean', default: false })
+  reservaActiva!: boolean;
+
+  /** ISO; aplicado y no revertido = baja el saldo abierto de la deuda. */
+  @Column({ name: 'aplicado_en', type: 'varchar', length: 30, nullable: true })
+  aplicadoEn?: string | null;
+
+  @Column({ name: 'revertido_en', type: 'varchar', length: 30, nullable: true })
+  revertidoEn?: string | null;
 }
 
 @Entity('red_compensacion_eventos')

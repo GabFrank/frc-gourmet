@@ -44,7 +44,10 @@ export class RedConveniosCompensacion1795750000000 implements MigrationInterface
         "compensacion_id" integer NOT NULL,
         "deuda_id" integer NOT NULL,
         "deuda_uuid" varchar(36) NOT NULL,
-        "monto" varchar(30) NOT NULL
+        "monto" varchar(30) NOT NULL,
+        "reserva_activa" boolean NOT NULL DEFAULT ${falso},
+        "aplicado_en" varchar(30) NULL,
+        "revertido_en" varchar(30) NULL
       )`);
       await queryRunner.query(`CREATE INDEX "ix_red_comp_item_comp" ON "red_compensacion_items" ("compensacion_id")`);
       await queryRunner.query(`CREATE INDEX "ix_red_comp_item_deuda" ON "red_compensacion_items" ("deuda_id")`);
