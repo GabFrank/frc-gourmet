@@ -38,6 +38,8 @@ function ok(cond: boolean, name: string, extra?: any) {
   else { failed++; console.error(`  ✗ ${name}`, extra !== undefined ? JSON.stringify(extra) : ''); }
 }
 
+// Copiado tal cual de Comercial: ConvenioBandejaScheduler.RECIBIR (rama bot/ceo-frc-comercial/convenios-f4, blob 7dace9aa),
+// enviado por ConvenioParCliente a <urlApi>/graphql con X-Convenio-Token; non-2xx o `errors` = falla, «PERMANENTE: » = sin reintento.
 const RECIBIR = 'mutation($uuid: String!, $tipo: String!, $payload: String!) { convenioRecibir(uuid: $uuid, tipo: $tipo, payload: $payload) }';
 
 async function nuevaBase(nombre: string): Promise<DataSource> {
