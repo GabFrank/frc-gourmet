@@ -33,21 +33,52 @@ Prerrequisito #322 (CPC cancelada cancela sus cuotas, resúmenes ignoran CPC can
 3. **`deuda_empresa` bilateral**: uuid compartido, tipo PRESTAMO | SALDO_INICIAL | CONVENIO, estados
    PROPUESTO → CONFIRMADO → APLICADO (+ ANULADO), moneda cualquiera, monto entero en PYG / 2 decimales en USD,
    vencimiento, cuotas e interés opcionales (interés 0). Al APLICAR genera la CxC o la CxP local.
-4. **Receptor propio, no `/api/rpc`**: ruta `POST /api/red/...` (la que use Comercial) con clave técnica por empresa
-   par (hash en la base, comparación en tiempo constante), lista blanca de tipos de mensaje, límite de tamaño y
-   rate limit. Corre como un usuario de sistema «Red de convenios» inactivo y sin roles (mismo patrón que
-   `SISTEMA_ONLINE` de #357). Nada del receptor llama handlers genéricos.
-5. **Bandeja de salida** `red_envio` (uuid, empresa_par, tipo, cuerpo JSON, estado PENDIENTE/ENVIADO/ERROR_PERMANENTE,
-   intentos, próximo intento, último error) y bandeja de entrada `red_recibido` (uuid de envío UNIQUE → responde
-   `DUPLICADO`). Worker `setInterval` como el de acreditaciones (backoff exponencial hasta 1 h, tope de días y
-   aviso). El mensaje se inserta en la misma transacción que el cambio de negocio.
+4. **Receptor propio, no `/api/rpc`**, compatible con el transporte de Comercial (F1, #752): Comercial llama
+   `POST <urlApi>/graphql` (solo https) con cabecera `X-Convenio-Token: frc_cv_…` y la mutation
+   `convenioRecibir(uuid, tipo, payload: String)` (payload = JSON serializado); lecturas `convenioPing`,
+   `convenioLoteEstado(uuids)`, `convenioEstadoFuncionarios(idsRemotos)`. Gourmet no tiene GraphQL: se agrega una
+   ruta `POST /graphql` **mínima** que reconoce solo esas 4 operaciones (parseo con `graphql` de npm, sin esquema
+   general) y responde con la forma GraphQL `{data}` / `{errors:[{message}]}`. Respuestas: `"OK"`, `"DUPLICADO"`,
+   error reintentable, o error con `PERMANENTE: ` en el mensaje. Antes de programar G1 se lee el emisor de
+   Comercial (`BandejaSalidaService.java`) para copiar exacto el documento GraphQL y las variables que manda.
+   Clave: token opaco; cada lado emite la clave con la que lo llama el otro y guarda solo su SHA-256; varias
+   vigentes para rotar sin corte; comparación en tiempo constante. Con la red apagada se rechaza siempre.
+   Lista blanca de operaciones, límite de tamaño y rate limit. Corre como un usuario de sistema «Red de convenios»
+   inactivo y sin roles (patrón `SISTEMA_ONLINE` de #357). Nada del receptor llama handlers genéricos.
+5. **Bandeja de salida** `red_envio` (uuid, empresa_par, tipo, payload, estado PENDIENTE/ENVIADO/ERROR,
+   intentos, próximo intento, último error) y bandeja de entrada `red_recibido` (uuid UNIQUE, registrado en la
+   misma transacción que el efecto → `DUPLICADO`). Worker `setInterval` como el de acreditaciones con los mismos
+   tiempos que Comercial: 60, 120, 240 s… hasta 1 h, máximo 20 intentos, 2 s para conectar y 5 s de respuesta;
+   reenvío con el mismo uuid; error PERMANENTE → ERROR sin reintento y aviso en la bandeja. El mensaje se inserta en
+   la misma transacción que el cambio de negocio.
+5b. **Catálogo de mensajes (versión de contrato "1")**, copiado de Comercial:
+   - F2a `DEUDA_PROPUESTA` (uuid, tipo SALDO_INICIAL/PRESTAMO, rucAcreedora, rucDeudora, monedaIso, monto,
+     fechaDocumento, fechaVencimiento, cuotas, interes, concepto, hash — `DeudaHash.java`); `DEUDA_CONFIRMADA`,
+     `_RECHAZADA`, `_ANULACION_PEDIDA`, `_ANULADA`, `_REVERSION_PEDIDA` (uuid, hash, motivo).
+   - F2b `MOV_INFORMADO` (uuid, deuda, tipo DESEMBOLSO/PAGO/DEVOLUCION, monto, hash, monedaSalida?, montoSalida?,
+     devuelve?), `MOV_CONCILIADO`, `MOV_ANULADO`, `MOV_DIFERENCIA` (+motivo), `MOV_ANULACION_PEDIDA`.
+     Hash `uuid|deudaUuid|tipo|monto(escala 2)|devuelve`, uuid en minúscula.
+   - F2c `COMP_PROPUESTA` (uuid, rucProponente, rucArbitra, monedaIso, monto, items[{deuda, monto}], hash),
+     `COMP_CONFIRMADA`, `_RECHAZADA`, `_RETIRADA`, `_ANULACION_PEDIDA`, `_ANULADA`, `_ANULACION_RECHAZADA`,
+     `COMP_RETIRO_PEDIDO`. Hash `uuid|rucProp|rucArb|iso|monto(esc.2)|` + ítems `deuda:monto` ordenados unidos con `;`.
+   - F3 `FUNC_ALTA` (idRemoto, tipoDoc, documento, documentoCanonico?, nombre, version, fechaIngreso),
+     `FUNC_BAJA` (idRemoto, version, fechaEgreso). `version` creciente: se descartan las viejas. Documento canónico
+     como `DocumentoCanonico.java`: CI solo dígitos sin ceros a la izquierda; RUC `numero-DV` (sin DV = inválido);
+     otro sin espacios ni puntos y en mayúsculas.
+   - F4 `LOTE_*` según `contrato-lote.md`.
+   Los hash de deuda, movimiento y compensación también llevan vectores dorados generados con el código de Comercial.
 6. **Interruptor general** `red_convenios.habilitada` (por defecto apagado) y por empresa par. Apagado: no hay
    worker, el receptor responde 404 y no aparece el menú. Así se mergea sin cambiar nada en Don Franco.
 7. **Sucursal**: Gourmet es de una sucursal. En los ítems del lote, `sucursalId` y `cuotaSucursalId` = null
-   (a confirmar con Comercial que lo acepta en el hash como vacío).
+   (confirmado por Comercial: vacío en el hash, null al leer). `cuotaId` = id de `cuentas_por_cobrar_cuotas`
+   (PK, único). `fechaVenta` = fecha y hora de creación de la venta a crédito (`venta.created_at`, hora local de
+   Asunción); null en AJUSTE y ARRASTRE.
 8. **Hash v1 compatible con Java**: `LocalDateTime.toString()` (omite segundos en :00, recorta fracciones a
-   3/6/9 dígitos) y `BigDecimal.toPlainString()` en escala 0, nombre trim+NFC. Se implementa un formateador propio
-   con **vectores dorados** que genera Comercial (mismos lotes → mismo hash en los dos lados).
+   3/6/9 dígitos) y `BigDecimal.toPlainString()` en escala 0, nombre trim+NFC (espacios internos se conservan),
+   monedaIso en mayúscula. Formateador propio probado con los **vectores dorados** de Comercial (generador en su
+   estación, `Vec.java`): A `eedcd386…dfac19` (segundos en :00 y con segundos, nombre con espacios), B
+   `fe84efe2…8deacec` (fracción .123, nulos, AJUSTE, «pyg» en minúscula), C `defc7167…304e5888` (lote sin ítems).
+   El test compara el hash completo de 64 caracteres.
 
 ## 3. Fases en Gourmet (alineadas con Comercial)
 Cada fase en su rama y su PR, apilados como en Comercial; se mergean juntos al final en orden (a confirmar con
@@ -71,7 +102,7 @@ Gabriel, como hizo con Comercial). Todo apagado.
   Franco con convenio → ALTA/BAJA a cada par.
 - **G4 — Cierre mensual por lote** (contrato-lote.md):
   - **Gourmet acreedora**: arma el lote por par con `inicio ≤ fecha de venta < corte` (fecha de venta =
-    `venta.fecha_cierre` de la venta a crédito; confirmar con Comercial), una línea por cuota abierta de CPC
+    `venta.created_at`), una línea por cuota abierta de CPC
     CREDITO_VENTA de clientes del convenio vinculados; propone, recibe OBSERVADO/CONFIRMADO, revalida al aplicar
     (cuota sin cobro, remanente ≥ monto) y aplica con un **cobro consolidado de fuente nueva
     `CUENTA_EMPRESA`**: cobra las cuotas (MovimientoCliente PAGO) sin mover caja y genera la deuda CONVENIO
@@ -117,6 +148,11 @@ Gabriel, como hizo con Comercial). Todo apagado.
 - **Personas mal cruzadas** (CI de relleno, duplicados): solo documento canónico; ambiguos a revisión; fase 0 de
   limpieza antes de prender.
 - **Hash distinto entre Java y TS**: vectores dorados obligatorios en los tests.
+- **Zona horaria de `created_at`**: en Postgres de Don Franco puede guardarse sin zona o en UTC según el driver.
+  Se verifica en la copia de Don Franco y el formateador convierte siempre a hora de Asunción; test con una venta
+  de las 23:30 del último día del mes (debe caer en el mes correcto).
+- **Gourmet sin GraphQL**: la ruta `/graphql` mínima solo acepta las 4 operaciones; cualquier otra → error. Test de
+  que no expone nada más y de que sin token o con la red apagada responde error.
 - **Consultas viejas que suman CxC/CxP**: los tipos DEUDA_EMPRESA se excluyen explícitamente; test de regresión de
   resúmenes de caja mayor, saldo de cliente y reportes de CxP.
 
@@ -132,6 +168,7 @@ Gabriel, como hizo con Comercial). Todo apagado.
 - Pantallas de Comercial (desktop/PWA).
 
 ## 9. Pendientes antes de programar
-- De Comercial: contrato escrito de F1–F3 (sobre, ruta, autenticación, campos) y vectores dorados del hash.
+- De Comercial: ya pasó el contrato de F1–F4 y los vectores del lote (09/12). Falta: vectores de los hash de
+  deuda, movimiento y compensación, y el documento GraphQL exacto del emisor (lo leo en su PR #759).
 - De Gabriel: OK del plan y si los PRs de Gourmet se mergean juntos al final como en Comercial.
 - De las administraciones (no frena el código): saldos, diferencias y responsables.
