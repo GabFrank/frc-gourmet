@@ -162,6 +162,30 @@ Gabriel, como hizo con Comercial). Todo apagado.
 - Sin cambios a datos existentes en las migraciones. La carga de saldos iniciales y la limpieza de fase 0 son
   aparte, con backup y OK de Gabriel.
 
+## 7b. Observaciones de la auditoría del plan (09/12, aprobada) y cómo se resuelven
+1. **Revertir lo ya operado** (no lo cubre el `down`): anular un lote APLICADO en Gourmet anula el cobro consolidado
+   CUENTA_EMPRESA (reabre las cuotas, anula los MovimientoCliente PAGO con `anulado=true` y repone el saldo del
+   cliente) y anula la CxC/deuda CONVENIO. Si algún ítem ya está en una liquidación no anulada, se rechaza y se corrige
+   con AJUSTE en el lote siguiente (como el contrato). Con el interruptor apagado los mensajes en vuelo quedan
+   PENDIENTE en la bandeja y salen al volver a prender; si las dos empresas quedan desparejas, se reconcilia con
+   `convenioLoteEstado`. Test de cada camino.
+2. **Datos**: las migraciones no tocan datos existentes; la operación sí (cobrar cuotas, altas, bajas). Eso se
+   revierte por anulación (punto 1) y por la bandeja de revisión, no por `down`.
+3. **ALTA entrante sin coincidencia**: no se habilita crédito sola. Queda «pendiente de aprobar» con límite 0;
+   un usuario con `RED_CONVENIOS_ADMIN` la aprueba y fija el límite. Tope de altas automáticas por día y aviso.
+4. **Escalas y contrato**: lote en PYG escala 0; deuda, movimiento y compensación con escala 2 (como Comercial),
+   así no se truncan monedas extranjeras. G2a/G2b/G2c no se programan sin sus vectores dorados ni el documento
+   GraphQL exacto; el contrato queda congelado en versión "1" y los tests dorados detectan cualquier cambio de
+   Comercial antes del merge de ellos.
+5. **Consentimiento y tope legal**: CONSUMO_CONVENIO solo entra a la liquidación si el funcionario tiene la
+   autorización de descuento registrada (marca + fecha en su vínculo); sin ella, el ítem queda para cobrar aparte.
+   El descuento sigue limitado por el neto restante, como hoy los consumos. Solo viaja el documento necesario para
+   cruzar (sin sueldo, cargo ni contacto). Antes de prender: misma validación legal que pidió Comercial.
+6. **Worker**: corre solo en el proceso del servidor (no en clientes Electron) y toma cada envío con un
+   `UPDATE … WHERE estado='PENDIENTE'` condicional (lock). Tope de diferencia en moneda extranjera: 1 % o el
+   equivalente a ₲ 50.000 por la cotización del día, el menor. Enums nuevos guardados como texto: el `down` es
+   reversible y se prueba up/down/up en Postgres.
+
 ## 8. Fuera de alcance
 - PdV, cobro de ventas y facturación: no cambian.
 - Limpieza de datos de fase 0 (CI de relleno, duplicados, tipos con nombre de persona): tarea aparte con OK.
