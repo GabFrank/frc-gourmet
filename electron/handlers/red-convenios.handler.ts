@@ -1,3 +1,5 @@
+import { RedLote, RedLoteEvento, RedLoteItem } from '../../src/app/database/entities/red/red-lote.entity';
+import { aplicarLote, armarLote, pedirAnulacionLote, proponerLote, revisarLote, RevisionItem } from '../services/red/red-lote.service';
 import { ipcMain } from 'electron';
 import { DataSource } from 'typeorm';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
@@ -177,6 +179,60 @@ export function registerRedConveniosHandlers(dataSource: DataSource, getCurrentU
   ipcMain.handle('red-convenios-deuda-aplicar', async (_e, uuid: string) => {
     await admin();
     return enTx((m) => aplicarDeuda(m, uuid, getCurrentUser(), usuarioId()));
+  });
+
+  // ── G4: cierre mensual por lote (acreedora: RED_CONVENIOS_ADMIN; revisión de la empleadora: RRHH o ADMIN) ──
+  const rrhhLote = async () => {
+    const u = getCurrentUser();
+    try { await ensurePermission(dataSource, () => u, 'RRHH_LIQUIDACION_GENERAR'); } catch { await admin(); }
+  };
+  ipcMain.handle('red-convenios-lote-listar', async (_e, filtro?: { empresaParId?: number; rol?: string; estado?: string }) => {
+    await rrhhLote();
+    const q = dataSource.getRepository(RedLote).createQueryBuilder('l').orderBy('l.id', 'DESC').take(500);
+    if (filtro?.empresaParId) q.andWhere('l.empresaParId = :p', { p: filtro.empresaParId });
+    if (filtro?.rol) q.andWhere('l.rol = :r', { r: filtro.rol });
+    if (filtro?.estado) q.andWhere('l.estado = :e', { e: filtro.estado });
+    return q.getMany();
+  });
+  ipcMain.handle('red-convenios-lote-detalle', async (_e, loteId: number) => {
+    await rrhhLote();
+    const lote = await dataSource.getRepository(RedLote).findOne({ where: { id: loteId } });
+    if (!lote) throw new Error('Lote inexistente');
+    const items = await dataSource.getRepository(RedLoteItem).find({ where: { loteId }, order: { id: 'ASC' } });
+    const eventos = await dataSource.getRepository(RedLoteEvento).find({ where: { loteId }, order: { id: 'ASC' } });
+    return { lote, items, eventos };
+  });
+  ipcMain.handle('red-convenios-lote-armar', async (_e, empresaParId: number, periodo: string) => {
+    await admin();
+    return enTx((m) => armarLote(m, empresaParId, periodo, usuarioId()));
+  });
+  ipcMain.handle('red-convenios-lote-proponer', async (_e, loteId: number) => {
+    await admin();
+    return enTx((m) => proponerLote(m, loteId, usuarioId()));
+  });
+  ipcMain.handle('red-convenios-lote-aplicar', async (_e, loteId: number) => {
+    await admin();
+    return enTx((m) => aplicarLote(m, loteId, usuarioId()));
+  });
+  ipcMain.handle('red-convenios-lote-anular', async (_e, loteId: number, motivo: string) => {
+    await admin();
+    return enTx((m) => pedirAnulacionLote(m, loteId, String(motivo ?? '').trim() || null, usuarioId()));
+  });
+  /** Empleadora: confirmar todo (revision vacía) u observar ítems ({itemUuid, observar}); `descuento` fuerza la marca. */
+  ipcMain.handle('red-convenios-lote-revisar', async (_e, loteId: number, revision: RevisionItem[]) => {
+    await rrhhLote();
+    return enTx((m) => revisarLote(m, loteId, Array.isArray(revision) ? revision : [], usuarioId()));
+  });
+  ipcMain.handle('red-convenios-lote-confirmar', async (_e, loteId: number, descuentos?: RevisionItem[]) => {
+    await rrhhLote();
+    const rev = (Array.isArray(descuentos) ? descuentos : []).map((r) => ({ itemUuid: r.itemUuid, descuento: r.descuento ?? null }));
+    return enTx((m) => revisarLote(m, loteId, rev, usuarioId()));
+  });
+  ipcMain.handle('red-convenios-lote-observar', async (_e, loteId: number, items: { itemUuid: string; motivo: string }[]) => {
+    await rrhhLote();
+    const rev = (Array.isArray(items) ? items : []).map((r) => ({ itemUuid: r.itemUuid, observar: String(r.motivo ?? '').trim() || 'observado' }));
+    if (!rev.length) throw new Error('Indicá qué ítems se observan');
+    return enTx((m) => revisarLote(m, loteId, rev, usuarioId()));
   });
 
   // ── G2b: pagos, desembolsos y devoluciones (RED_CONVENIOS_TESORERIA o ADMIN) ──
