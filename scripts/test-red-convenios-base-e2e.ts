@@ -47,9 +47,13 @@ async function nuevaBase(nombre: string): Promise<DataSource> {
   if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
   const dbFile = path.join(tmpDir, `test-red-convenios-${nombre}.db`);
   if (fs.existsSync(dbFile)) fs.unlinkSync(dbFile);
-  const base = getDataSourceOptions(tmpDir);
-  const ds = new DataSource({ ...(base as any), database: dbFile, synchronize: false, migrationsRun: false });
+  // RED_PG_B=<base>: la instalación B (la que recibe) corre en Postgres, como el servidor de Don Franco.
+  const pg = nombre === 'b' ? process.env['RED_PG_B'] : undefined;
+  const ds = pg
+    ? new DataSource({ ...(getDataSourceOptions(tmpDir, { type: 'postgres', host: process.env['PGHOST'] || '127.0.0.1', database: pg, username: process.env['PGUSER'] || 'postgres', password: process.env['PGPASSWORD'] || '' } as any) as any), synchronize: false, migrationsRun: false })
+    : new DataSource({ ...(getDataSourceOptions(tmpDir) as any), database: dbFile, synchronize: false, migrationsRun: false });
   await ds.initialize();
+  if (pg) { await ds.query('DROP SCHEMA public CASCADE'); await ds.query('CREATE SCHEMA public'); }
   await ds.runMigrations({ transaction: 'each' });
   return ds;
 }
@@ -133,12 +137,29 @@ async function main() {
     'ese usuario está inactivo y sin roles');
   const uuidC = '44444444-4444-4444-8444-444444444444';
   const rs = await Promise.all([1, 2, 3, 4].map(() => llamar(RECIBIR, { uuid: uuidC, tipo: 'PING', payload: '{}' })));
-  // En SQLite (una sola conexión) la recepción va en serie: sin esto, el ROLLBACK de un choque borraba el OK.
+  // SQLite: la recepción va en serie. Postgres (RED_PG_B): transacciones reales y el índice único decide.
   const res = rs.map((x) => x.body.data?.convenioRecibir ?? 'ERROR').sort();
   ok(res.filter((x) => x === 'OK').length === 1 && res.filter((x) => x === 'DUPLICADO').length === 3
     && (await B.getRepository(RedRecibido).count({ where: { uuid: uuidC } })) === 1, '4 entregas simultáneas del mismo uuid: 1 OK, 3 DUPLICADO y un solo registro', res);
   const reenvio = await llamar(RECIBIR, { uuid: uuidC, tipo: 'PING', payload: '{}' });
   ok(reenvio.body.data?.convenioRecibir === 'DUPLICADO', 'el reenvío posterior da DUPLICADO', [reenvio.body, rs.map((x) => x.body)]);
+
+  // Un efecto que falla no deja el uuid registrado (el reenvío lo vuelve a aplicar) y, en SQLite, no deshace
+  // una transacción ajena que estaba en curso (una venta, por ejemplo).
+  let fallar = true;
+  registrarManejador('TEST_FALLA', async () => { if (fallar) throw new Error('falla de prueba'); });
+  const uuidF = '55555555-5555-4555-8555-555555555555';
+  const ajena = B.transaction(async (m) => {
+    await m.getRepository(Persona).save(m.getRepository(Persona).create({ nombre: 'PERSONA AJENA EN CURSO', activo: true }));
+    await new Promise((res) => setTimeout(res, 300));
+  });
+  const rf = await llamar(RECIBIR, { uuid: uuidF, tipo: 'TEST_FALLA', payload: '{}' });
+  await ajena;
+  ok(!!rf.body.errors && !/PERMANENTE/.test(rf.body.errors[0].message), 'un efecto que falla vuelve como error reintentable', rf.body);
+  ok((await B.getRepository(RedRecibido).count({ where: { uuid: uuidF } })) === 0, 'y no deja el uuid registrado');
+  ok((await B.getRepository(Persona).count({ where: { nombre: 'PERSONA AJENA EN CURSO' } })) === 1, 'la transacción ajena en curso no se deshizo');
+  fallar = false;
+  ok((await llamar(RECIBIR, { uuid: uuidF, tipo: 'TEST_FALLA', payload: '{}' })).body.data?.convenioRecibir === 'OK', 'el reenvío lo aplica');
 
   console.log('\n[5] Entrega por la bandeja');
   const uuid1 = await A.transaction((m) => encolar(m, parBenA.id, 'PING', {}));

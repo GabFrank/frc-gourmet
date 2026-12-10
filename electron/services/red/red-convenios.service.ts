@@ -196,7 +196,7 @@ export async function recibirMensaje(ds: DataSource, par: RedEmpresaPar, uuid: s
   }
   const uuidNorm = String(uuid).toLowerCase();
   // SQLite: una sola conexión, dos transacciones intercaladas comparten la misma y el ROLLBACK de una borra la
-  // otra (ver tx.utils.ts). Acá el uuid y su efecto tienen que ser atómicos, así que se reciben de a uno.
+  // otra (ver tx.utils.ts). Por eso en SQLite la recepción va de a una y sin transacción propia (aplicarRecibido).
   if (ds.options.type !== 'postgres') return enSerieSqlite(() => aplicarRecibido(ds, par, uuidNorm, tipo, manejador, datos, autor));
   return aplicarRecibido(ds, par, uuidNorm, tipo, manejador, datos, autor);
 }
@@ -210,6 +210,25 @@ function enSerieSqlite<T>(fn: () => Promise<T>): Promise<T> {
 
 async function aplicarRecibido(ds: DataSource, par: RedEmpresaPar, uuidNorm: string, tipo: string, manejador: ManejadorMensaje, datos: any, autor: Usuario): Promise<string> {
   const esUnico = (e: any) => /unique|duplicate/i.test(String(e?.message)) || e?.code === '23505';
+  if (ds.options.type !== 'postgres') {
+    // SQLite: NO se abre transacción propia. Con una sola conexión, un ROLLBACK de la red podría deshacer una
+    // venta u otra transacción ajena en curso (tx.utils.ts). Ya vamos en serie: se registra el uuid (índice
+    // único) y, si el efecto falla, se borra para que el reenvío lo vuelva a aplicar.
+    if (await ds.getRepository(RedRecibido).findOne({ where: { uuid: uuidNorm } })) return RESPUESTA_DUPLICADO;
+    try {
+      await ds.getRepository(RedRecibido).insert({ uuid: uuidNorm, empresaParId: par.id, tipo });
+    } catch (e: any) {
+      if (esUnico(e)) return RESPUESTA_DUPLICADO;
+      throw e;
+    }
+    try {
+      await manejador(ds.manager, par, uuidNorm, datos, autor);
+    } catch (e) {
+      await ds.getRepository(RedRecibido).delete({ uuid: uuidNorm });
+      throw e;
+    }
+    return RESPUESTA_OK;
+  }
   try {
     return await ds.transaction(async (manager) => {
       const ya = await manager.getRepository(RedRecibido).findOne({ where: { uuid: uuidNorm } });
