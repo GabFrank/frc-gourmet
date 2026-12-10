@@ -23,6 +23,7 @@ import { Usuario } from './src/app/database/entities/personas/usuario.entity';
 // Import the new handler registration functions
 import { installHandlerRegistry, handlerRegistryCount } from './electron/utils/handler-registry';
 import { startServer, stopServer } from './electron/server/server';
+import { startRedConveniosWorker } from './electron/services/red/red-convenios.worker';
 import { registerAllAppHandlers } from './electron/utils/register-all-handlers';
 import { iniciarRuntimeMusica } from './electron/services/musica-runtime.service';
 import { startAcreditacionesScheduler } from './electron/handlers/banking.handler';
@@ -288,6 +289,8 @@ function initializeDatabase() {
           keyPath: settings.network?.keyPath,
           lanUrl: settings.network?.lanUrl,
         }).catch((e) => console.error('[server] Error al arrancar Fastify:', e));
+        // Red de convenios (#381): la bandeja de salida corre solo en el servidor. Apagada no hace nada.
+        startRedConveniosWorker(dataSource);
       } else {
         console.log(`[server] Modo '${settings.mode}', no se arranca Fastify.`);
       }
