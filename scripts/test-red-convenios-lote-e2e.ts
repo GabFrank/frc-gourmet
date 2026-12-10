@@ -19,7 +19,7 @@ import { Empresa } from '../src/app/database/entities/sistema/empresa.entity';
 import { hashLote } from '../electron/services/red/contrato-hash';
 import {
   armarLote, convenioLoteEstado, datosHash, deudaUuidLote, LOTE_PROPUESTO, proponerLote, rangoPeriodo,
-  recibirConfirmado, recibirObservado, recibirPropuesto, uuidV3Java, aplicarLote, recibirAplicado, reabrirCuotasLote, LOTE_APLICADO,
+  recibirConfirmado, recibirObservado, recibirPropuesto, uuidV3Java, aplicarLote, recibirAplicado, reabrirCuotasLote, LOTE_APLICADO, revisarLote, reservarConsumosConvenio, liberarConsumosConvenio, LOTE_CONFIRMADO,
 } from '../electron/services/red/red-lote.service';
 
 let passed = 0, failed = 0;
@@ -159,12 +159,24 @@ async function main() {
   ok(/solo se aplica/.test(err), 'aplicar dos veces: error', err);
 
   console.log('\n[7] Empleadora recibe LOTE_APLICADO');
-  await B.query(`UPDATE red_lotes SET estado = 'CONFIRMADO' WHERE id = ${copia.id}`);
+  const conf = await revisarLote(B.manager, copia.id, [], null);
+  const cItems = await B.query(`SELECT descuento_liquidacion AS d, estado_revision AS e FROM red_lote_items WHERE lote_id = ${copia.id}`);
+  ok(conf.estado === E.CONFIRMADO && cItems.every((x: any) => (x.d === true || x.d === 1) && x.e === 'CONFIRMADO'), 'RRHH confirma: ítems con autorización de descuento', cItems);
+  const envConf = await B.getRepository(RedEnvio).find({ where: { tipo: LOTE_CONFIRMADO } as any });
+  ok(envConf.length === 1 && JSON.parse((envConf[0] as any).payload).hash === copia.hash, 'encola LOTE_CONFIRMADO con el hash', envConf.length);
   const pAp = JSON.parse((ap[0] as any).payload);
   await recibirAplicado(B.manager, parAcreedora, pAp);
   await recibirAplicado(B.manager, parAcreedora, pAp);
   const cAp = await B.getRepository(RedLote).findOneByOrFail({ id: copia.id });
   ok(cAp.estado === E.APLICADO && cAp.deudaUuid === l.deudaUuid, 'copia APLICADA con la deuda (idempotente)', cAp);
+
+  console.log('\n[7b] Liquidación: CONSUMO_CONVENIO reservado y liberado');
+  const res1 = await reservarConsumosConvenio(B.manager, 77, 9001);
+  const res2 = await reservarConsumosConvenio(B.manager, 77, 9002);
+  ok(res1.length === 1 && Number(res1[0].monto) === 50000 && res2.length === 0, 'entra una vez en la liquidación (no en otra)', { r1: res1.length, r2: res2.length });
+  await liberarConsumosConvenio(B.manager, 9001);
+  ok((await reservarConsumosConvenio(B.manager, 77, 9002)).length === 1, 'al anular/regenerar la liquidación queda libre de nuevo');
+  await liberarConsumosConvenio(B.manager, 9002);
 
   console.log('\n[8] Reabrir cuotas (base de la anulación)');
   await reabrirCuotasLote(B.manager, l);

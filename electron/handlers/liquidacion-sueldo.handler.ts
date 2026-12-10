@@ -3,6 +3,7 @@ import { ipcMain } from 'electron';
 import { Between, DataSource, Not } from 'typeorm';
 import { LiquidacionSueldo } from '../../src/app/database/entities/rrhh/liquidacion-sueldo.entity';
 import { LiquidacionItem } from '../../src/app/database/entities/rrhh/liquidacion-item.entity';
+import { liberarConsumosConvenio, reservarConsumosConvenio } from '../services/red/red-lote.service';
 import { LiquidacionConcepto } from '../../src/app/database/entities/rrhh/liquidacion-concepto.entity';
 import { LiquidacionComision } from '../../src/app/database/entities/rrhh/liquidacion-comision.entity';
 import { LiquidacionComisionEstado } from '../../src/app/database/entities/rrhh/regla-comision-enums';
@@ -59,6 +60,7 @@ const SEED_CONCEPTOS: Array<{ codigo: string; descripcion: string; esHaber: bool
   { codigo: 'COMISION', descripcion: 'Comision por ventas', esHaber: true, esCalculadoAuto: true },
   { codigo: 'PRESTAMO_CUOTA', descripcion: 'Cuota de prestamo', esHaber: false, esCalculadoAuto: true },
   { codigo: 'CREDITO_CONSUMO', descripcion: 'Consumo a credito (cliente)', esHaber: false, esCalculadoAuto: true },
+  { codigo: 'CONSUMO_CONVENIO', descripcion: 'Consumo en empresa en convenio (red)', esHaber: false, esCalculadoAuto: true },
 ];
 
 export async function seedLiquidacionConceptos(dataSource: DataSource) {
@@ -876,6 +878,12 @@ export function registerLiquidacionSueldoHandlers(
         }
       }
 
+      // 7b) Red de convenios G4 (#381): consumos confirmados de lotes de cierre con autorización de descuento.
+      await liberarConsumosConvenio(queryRunner.manager, liq.id);
+      for (const ri of await reservarConsumosConvenio(queryRunner.manager, funcionarioId, liq.id)) {
+        await crearItem('CONSUMO_CONVENIO', `Consumo convenio ${ri.fechaVenta ?? ''}`.trim(), Number(ri.monto), LiquidacionItemTipo.DESCUENTO, ri.id, 'RED_LOTE_ITEM');
+      }
+
       // 8) Aguinaldo: solo si se pidió («Incluir aguinaldo aprobado»), y solo el
       //    APROBADO que no esté reservado en otra liquidación. Queda reservado
       //    (liquidacion_id) hasta que se pague o se libere. Antes entraba solo
@@ -1193,6 +1201,9 @@ export function registerLiquidacionSueldoHandlers(
           .set({ liquidacionId: null as any })
           .where('id = :id AND liquidacion_id = :lid', { id: item.referenciaId, lid: liq.id })
           .execute();
+      }
+      if (item.referenciaTipo === 'RED_LOTE_ITEM' && item.referenciaId) {
+        await liberarConsumosConvenio(queryRunner.manager, liq.id, item.referenciaId);
       }
       if (item.referenciaTipo === 'AGUINALDO') {
         // Sacar el aguinaldo del sueldo lo libera para pagarlo aparte.
@@ -1528,6 +1539,7 @@ export function registerLiquidacionSueldoHandlers(
 
       // Aguinaldo reservado en esta liquidación sin pagar: se libera.
       await liberarAguinaldoReservado(queryRunner, liq.id);
+      await liberarConsumosConvenio(queryRunner.manager, liq.id);
 
       liq.estado = LiquidacionSueldoEstado.ANULADA;
       liq.observacion = (liq.observacion ? liq.observacion + ' | ' : '') + 'ANULADA: ' + (motivo || '');

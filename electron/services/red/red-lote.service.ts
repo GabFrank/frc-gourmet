@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'crypto';
 import { EntityManager } from 'typeorm';
 import { Empresa } from '../../../src/app/database/entities/sistema/empresa.entity';
 import { RedEmpresaPar } from '../../../src/app/database/entities/red/red-convenios.entity';
+import { RedVinculo } from '../../../src/app/database/entities/red/red-vinculo.entity';
 import { RedLote, RedLoteEstado, RedLoteEvento, RedLoteItem } from '../../../src/app/database/entities/red/red-lote.entity';
 import { encolar, RedErrorPermanente, registrarManejador } from './red-convenios.service';
 import { proponerDeuda } from './red-deuda.service';
@@ -411,6 +412,53 @@ export async function recibirPropuesto(m: EntityManager, par: RedEmpresaPar, p: 
   await evento(m, lote, LOTE_PROPUESTO, ant, E.PROPUESTO, { items: items.length }, null);
 }
 
+export interface RevisionItem { itemUuid: string; observar?: string | null; descuento?: boolean | null }
+
+/**
+ * Empleadora (RRHH) revisa un lote PROPUESTO. Con algún ítem observado → OBSERVADO y LOTE_OBSERVADO {uuid, version,
+ * items:[{itemUuid, motivo}]}; si no → CONFIRMADO y LOTE_CONFIRMADO {uuid, version, hash}.
+ * Al confirmar, `descuento_liquidacion` de cada CONSUMO = `descuento` explícito o, si no viene, la autorización
+ * guardada en un RedVinculo del par con id_remoto = id local del funcionario (en la empleadora el vínculo se usa como
+ * marca de autorización; cliente_id queda null). Sin autorización, el consumo queda para cobrar aparte.
+ */
+export async function revisarLote(m: EntityManager, loteId: number, revision: RevisionItem[], usuarioId: number | null): Promise<RedLote> {
+  const repo = m.getRepository(RedLote);
+  const lote = await repo.findOne({ where: { id: loteId } });
+  if (!lote || lote.rol !== 'EMPLEADORA') throw new RedLoteError('Lote inexistente');
+  if (lote.estado !== E.PROPUESTO) throw new RedLoteError(`El lote está ${lote.estado}: solo se revisa uno PROPUESTO`);
+  const irepo = m.getRepository(RedLoteItem);
+  const items = await itemsDe(m, lote.id);
+  const porUuid = new Map(revision.map((r) => [String(r.itemUuid), r]));
+  const observados = items.filter((i) => (porUuid.get(i.itemUuid)?.observar ?? '').trim());
+  if (observados.length) {
+    for (const i of observados) {
+      i.estadoRevision = 'OBSERVADO';
+      i.motivoObservacion = String(porUuid.get(i.itemUuid)!.observar).trim().slice(0, 300);
+      await irepo.save(i);
+    }
+    lote.estado = E.OBSERVADO;
+    await repo.save(lote);
+    await evento(m, lote, LOTE_OBSERVADO, E.PROPUESTO, E.OBSERVADO, { items: observados.map((i) => i.itemUuid) }, usuarioId);
+    await encolar(m, lote.empresaParId, LOTE_OBSERVADO, { uuid: lote.uuid, version: lote.version,
+      items: observados.map((i) => ({ itemUuid: i.itemUuid, motivo: i.motivoObservacion })) });
+    return lote;
+  }
+  for (const i of items) {
+    i.estadoRevision = 'CONFIRMADO';
+    const r = porUuid.get(i.itemUuid);
+    if (i.tipo === 'CONSUMO' && i.funcionarioLocalId != null) {
+      i.descuentoLiquidacion = r?.descuento != null ? !!r.descuento
+        : (await m.getRepository(RedVinculo).count({ where: { empresaParId: lote.empresaParId, idRemoto: String(i.funcionarioLocalId), autorizacionDescuento: true } as any })) > 0;
+    } else i.descuentoLiquidacion = false;
+    await irepo.save(i);
+  }
+  lote.estado = E.CONFIRMADO;
+  await repo.save(lote);
+  await evento(m, lote, LOTE_CONFIRMADO, E.PROPUESTO, E.CONFIRMADO, null, usuarioId);
+  await encolar(m, lote.empresaParId, LOTE_CONFIRMADO, { uuid: lote.uuid, version: lote.version, hash: lote.hash });
+  return lote;
+}
+
 /** Empleadora recibe LOTE_APLICADO: su copia CONFIRMADA de esa versión pasa a APLICADO (con la deuda). */
 export async function recibirAplicado(m: EntityManager, par: RedEmpresaPar, p: any): Promise<void> {
   const lote = await m.getRepository(RedLote).findOne({ where: { uuid: String(p.uuid), rol: 'EMPLEADORA', empresaParId: par.id } as any });
@@ -425,6 +473,31 @@ export async function recibirAplicado(m: EntityManager, par: RedEmpresaPar, p: a
   lote.fechaAplicado = new Date().toISOString();
   await m.getRepository(RedLote).save(lote);
   await evento(m, lote, LOTE_APLICADO, E.CONFIRMADO, E.APLICADO, { deudaUuid: esperado }, null);
+}
+
+// ── Liquidación de sueldo (empleadora): concepto CONSUMO_CONVENIO ─────────────
+
+/**
+ * Ítems CONSUMO confirmados de lotes EMPLEADORA (CONFIRMADO/APLICADO) de un funcionario con autorización de descuento
+ * que todavía no están en otra liquidación: entran como CONSUMO_CONVENIO. Los marca con `liquidacion_id`.
+ */
+export async function reservarConsumosConvenio(m: EntityManager, funcionarioId: number, liquidacionId: number): Promise<RedLoteItem[]> {
+  const items = await m.getRepository(RedLoteItem).createQueryBuilder('i')
+    .innerJoin(RedLote, 'l', 'l.id = i.loteId')
+    .where('l.rol = :rol AND l.estado IN (:...est)', { rol: 'EMPLEADORA', est: [E.CONFIRMADO, E.APLICADO] })
+    .andWhere("i.tipo = 'CONSUMO' AND i.estadoRevision = 'CONFIRMADO' AND i.descuentoLiquidacion = :t", { t: true })
+    .andWhere('i.funcionarioLocalId = :f AND (i.liquidacionId IS NULL OR i.liquidacionId = :lid)', { f: funcionarioId, lid: liquidacionId })
+    .orderBy('i.id', 'ASC').getMany();
+  if (items.length) await m.getRepository(RedLoteItem).update(items.map((i) => i.id), { liquidacionId });
+  return items;
+}
+
+/** Libera los ítems de convenio reservados en una liquidación (regenerar, borrar el ítem, anular). */
+export async function liberarConsumosConvenio(m: EntityManager, liquidacionId: number, itemId?: number): Promise<void> {
+  const q = m.getRepository(RedLoteItem).createQueryBuilder().update(RedLoteItem).set({ liquidacionId: null as any })
+    .where('liquidacion_id = :lid', { lid: liquidacionId });
+  if (itemId != null) q.andWhere('id = :id', { id: itemId });
+  await q.execute();
 }
 
 /** Registra los manejadores LOTE_* implementados hasta ahora en la recepción de la red. */
