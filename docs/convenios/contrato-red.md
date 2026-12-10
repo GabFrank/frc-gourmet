@@ -142,3 +142,20 @@ tabla `convenio_vinculo` (migración 1795800000000). Test: `npm run test:red-con
 ## Para Gourmet en el lote
 `sucursalId` y `cuotaSucursalId` van null (Gourmet es de una sucursal; aceptado por Comercial). `cuotaId` es el id
 de `cuentas_por_cobrar_cuotas`, único.
+
+## Cierre mensual por lote en Gourmet (G4) — PARCIAL
+Código: `electron/services/red/red-lote.service.ts`; tablas `red_lotes` (una fila por lote y `rol` ACREEDORA/EMPLEADORA,
+único por `(uuid, rol)`), `red_lote_items`, `red_lote_eventos` (migración 1795900000000). Test:
+`npm run test:red-convenios-lote` (`RED_PG_B=<base>` en Postgres).
+- **Acreedora**: `armarLote(par, periodo)` deja un BORRADOR con una línea CONSUMO por cuota abierta (PENDIENTE/PARCIAL)
+  de CPC `CREDITO_VENTA` ACTIVA de un cliente con vínculo VINCULADO al par, cuya venta (`ventas.created_at`, pasado a
+  hora de Asunción) cae en `[inicio, corte)`; `inicio`/`corte` = primer día del mes y del siguiente a las 00:00
+  (`2026-11-01T00:00`). Monto = remanente de la cuota (escala 0). Una cuota ya en otro lote no anulado no se repite.
+  Si el último lote APLICADO del par tuvo total < 0 y no viajó, entra un ARRASTRE con `ajusteDe` = uuid de ese lote.
+  `proponerLote` encola LOTE_PROPUESTO. LOTE_OBSERVADO de la versión vigente saca los ítems observados y re-propone
+  v+1; LOTE_CONFIRMADO de versión vieja se ignora y se reenvía la vigente; con hash distinto es error.
+- **Empleadora**: LOTE_PROPUESTO recalcula hash y suma de ítems = total (si no, error permanente) y guarda la copia;
+  una versión ≤ a la guardada se ignora.
+- Lectura `convenioLoteEstado(uuids)`: `[{uuid, version, estado, hash}]` de los lotes de ese par (hasta 200 uuids).
+- Deuda del lote: uuid v3 (`nameUUIDFromBytes`) de `convenio-lote-deuda:<lote>:<version>` (`deudaUuidLote`).
+- Falta (ver notas de progreso): aplicar, revisión RRHH, CONSUMO_CONVENIO en liquidación, anulación, IPC.
