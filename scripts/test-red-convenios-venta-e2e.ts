@@ -14,6 +14,7 @@ import { getDataSourceOptions } from '../src/app/database/database.config';
 import { registerRedRoutes } from '../electron/server/red-routes';
 import { emitirClaveEntrante, encolar, procesarBandeja, Transporte } from '../electron/services/red/red-convenios.service';
 import * as rv from '../electron/services/red/red-venta.service';
+import { cargarDeudaPedidoACuenta } from '../electron/utils/credito-tienda.utils';
 import { RedEmpresaPar, RedEnvio, RedRecibido } from '../src/app/database/entities/red/red-convenios.entity';
 import { RedVinculo, RedVinculoEstado as E } from '../src/app/database/entities/red/red-vinculo.entity';
 import { RedLimite, RedVenta } from '../src/app/database/entities/red/red-venta.entity';
@@ -173,6 +174,29 @@ async function main() {
   console.log('\n[8] Sincronización inicial idempotente');
   ok(await err(() => B.transaction((m) => rv.sincronizarVentasIniciales(m, parEnB.id, '2026-01-01'))) === '', 'corre sin error');
   ok((await B.getRepository(RedRecibido).count()) >= 0, 'ok');
+
+  console.log('\n[9] Período en el borde (hora de Asunción, -03:00)');
+  ok(rv.periodoVenta('2026-12-31T23:59:59-03:00') === '2026-12', '31/12 23:59:59 → 2026-12');
+  ok(rv.periodoVenta('2027-01-01T00:00:00-03:00') === '2027-01', '01/01 00:00:00 → 2027-01');
+  ok(rv.periodoVenta('2027-01-01T02:59:59Z') === '2026-12', '02:59:59 UTC del 01/01 sigue siendo 2026-12 en Asunción');
+
+  console.log('\n[10] Pedido web a cuenta de un vinculado');
+  await B.getRepository(Cliente).update({ id: cliVin.id }, { credito: true, activo: true, limite_credito: 10000000 } as any);
+  await B.getRepository(RedLimite).clear();
+  await B.transaction((m) => encolar(m, parEnB.id, 'PING', {}));
+  await entregar();
+  // Venta, caja y moneda de prueba no existen en esta base: se apagan las FK solo para este caso (SQLite).
+  if (B.options.type === 'sqlite' || (B.options.type as string) === 'better-sqlite3') await B.query('PRAGMA foreign_keys = OFF');
+  const antes = await B.getRepository(RedVenta).count({ where: { rol: 'VENDEDORA' } as any });
+  const ped: any = { id: 9901, numero: 'W-9901', clienteId: cliVin.id, total: 70000 };
+  const rPed = await err(() => B.transaction((m) => cargarDeudaPedidoACuenta(m, { pedido: ped, ventaId: 9901, cajaId: 1, monedaId: 1 })));
+  const vPed = await B.getRepository(RedVenta).findOne({ where: { rol: 'VENDEDORA', ventaId: 9901 } as any });
+  ok(rPed === '' && !!vPed && vPed.monto === 70000 && vPed.estado === 'VIGENTE', 'la deuda del pedido crea la venta de la red en la misma transacción', { rPed, vPed });
+  ok((await B.getRepository(RedVenta).count({ where: { rol: 'VENDEDORA' } as any })) === antes + 1, 'una sola venta de la red');
+  await B.getRepository(RedEnvio).insert({ uuid: crypto.randomUUID(), empresaParId: parEnB.id, tipo: 'PING', payload: '{}', estado: 'ERROR' as any, intentos: 20, proximoIntento: 0 });
+  const rPed2 = await err(() => B.transaction((m) => cargarDeudaPedidoACuenta(m, { pedido: { ...ped, id: 9902, numero: 'W-9902' }, ventaId: 9902, cajaId: 1, monedaId: 1 })));
+  ok(/Sin conexión/.test(rPed2) && !(await B.getRepository(RedVenta).findOne({ where: { ventaId: 9902 } as any })), 'sin conexión: el pedido a cuenta se rechaza y no queda deuda', rPed2);
+  await B.getRepository(RedEnvio).delete({ estado: 'ERROR' as any });
 
   await fA.close(); await fB.close(); await A.destroy(); await B.destroy();
   console.log(`\n[red-venta] ${passed} ok, ${failed} fallas`);
