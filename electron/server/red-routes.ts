@@ -17,13 +17,14 @@ import { registrarManejadoresMovimiento, usarAsientos } from '../services/red/re
 import { registrarManejadoresCompensacion, usarAsientosComp } from '../services/red/red-compensacion.service';
 import { asientosRedComp } from '../services/red/red-compensacion-asientos';
 import { estadoFuncionarios, registrarManejadoresVinculo } from '../services/red/red-vinculo.service';
-import { convenioLoteEstado, registrarManejadoresLote } from '../services/red/red-lote.service';
+import { registrarManejadoresVenta } from '../services/red/red-venta.service';
+import { registrarManejadoresCierre } from '../services/red/red-cierre.service';
 
 /** Versión del contrato que habla Gourmet (la misma que `convenioPing.versionContrato` de Comercial). */
 export const VERSION_CONTRATO = '1';
 const TAMANO_MAXIMO = 512 * 1024;
 
-type Operacion = 'convenioRecibir' | 'convenioPing' | 'convenioEstadoFuncionarios' | 'convenioLoteEstado';
+type Operacion = 'convenioRecibir' | 'convenioPing' | 'convenioEstadoFuncionarios';
 
 /** Qué operación pide el documento GraphQL. Solo se acepta un único campo raíz de la lista blanca. */
 export function operacionDe(query: unknown): Operacion | null {
@@ -34,7 +35,6 @@ export function operacionDe(query: unknown): Operacion | null {
   if (unicos[0] === 'convenioRecibir' && /^\s*mutation\b/.test(query)) return 'convenioRecibir';
   if (unicos[0] === 'convenioPing' && !/^\s*mutation\b/.test(query)) return 'convenioPing';
   if (unicos[0] === 'convenioEstadoFuncionarios' && !/^\s*mutation\b/.test(query)) return 'convenioEstadoFuncionarios';
-  if (unicos[0] === 'convenioLoteEstado' && !/^\s*mutation\b/.test(query)) return 'convenioLoteEstado';
   return null;
 }
 
@@ -47,7 +47,8 @@ export function registerRedRoutes(fastify: FastifyInstance, dataSource: DataSour
   usarAsientosComp(asientosRedComp);
   registrarManejadoresCompensacion();
   registrarManejadoresVinculo();
-  registrarManejadoresLote();
+  registrarManejadoresVenta();
+  registrarManejadoresCierre();
   fastify.post('/graphql', {
     bodyLimit: TAMANO_MAXIMO,
     config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
@@ -71,11 +72,6 @@ export function registerRedRoutes(fastify: FastifyInstance, dataSource: DataSour
 
       if (op === 'convenioEstadoFuncionarios') {
         return reply.send({ data: { convenioEstadoFuncionarios: await estadoFuncionarios(dataSource, par, v.idsRemotos ?? v.ids) } });
-      }
-
-      if (op === 'convenioLoteEstado') {
-        const uuids = Array.isArray(v.uuids) ? v.uuids : [];
-        return reply.send({ data: { convenioLoteEstado: await convenioLoteEstado(dataSource.manager, uuids, par.id) } });
       }
 
       // Lo que aplique el mensaje queda a nombre del usuario de sistema «Red de convenios» (inactivo, sin roles).

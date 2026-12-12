@@ -1,14 +1,14 @@
 # Contrato de la red de convenios (versión "1") — lado Gourmet
 
 Fuente: FRC Comercial, rama `bot/ceo-frc-comercial/convenios-f4` (PRs #751→#759), consultado el 09/12/2026.
-El cierre mensual está detallado en `docs/convenios/contrato-lote.md` de Comercial. Plan: `docs/planes/PLAN-red-convenios.md`.
+El cierre mensual (G4 v2, venta por venta) está detallado en `docs/convenios/contrato-venta.md` de Comercial (página Loom «red-convenios-contrato-venta»); el cierre por lote se eliminó. Plan: `docs/planes/PLAN-red-convenios.md`.
 
 ## Transporte (F1)
 - `POST <urlApi>/graphql`, solo https, cabecera `X-Convenio-Token: frc_cv_…`.
 - Cuerpo: `{ "query": "mutation($uuid: String!, $tipo: String!, $payload: String!) { convenioRecibir(uuid: $uuid, tipo: $tipo, payload: $payload) }", "variables": { uuid, tipo, payload } }`.
   `payload` es el JSON del mensaje serializado como texto. El emisor se sabe por la clave.
-- Lecturas: `convenioPing { nombre ruc versionContrato empresaParId }`, `convenioLoteEstado(uuids)`,
-  `convenioEstadoFuncionarios(idsRemotos)` (estas dos, en G3/G4).
+- Lecturas: `convenioPing { nombre ruc versionContrato empresaParId }`,
+  `convenioEstadoFuncionarios(idsRemotos)` (G3).
 - Respuestas: `data.convenioRecibir` = `"OK"` (aplicado) o `"DUPLICADO"` (ese uuid ya estaba, no se aplica).
   Error: `errors[0].message`; si contiene `PERMANENTE: `, quien envía no reintenta.
 - Clave: token opaco. Cada empresa emite la clave con la que la llama la otra y guarda solo su SHA-256.
@@ -38,14 +38,15 @@ El cierre mensual está detallado en `docs/convenios/contrato-lote.md` de Comerc
 | F2c | `COMP_RETIRO_PEDIDO` | uuid, hash |
 | F3 | `FUNC_ALTA` | idRemoto, tipoDoc (RUC si tiene «-», si no CI), documento, documentoCanonico?, nombre, version, fechaIngreso |
 | F3 | `FUNC_BAJA` | idRemoto, version, fechaEgreso |
-| F4 | `LOTE_*` | ver contrato-lote.md |
+| G4 v2 | `VENTA_*`, `RECLAMO_*`, `DESCUENTO_*`, `LIMITE_ASIGNADO`, `CIERRE_*` | ver contrato-venta.md |
 
 ## Hashes (SHA-256 hex) — `electron/services/red/contrato-hash.ts`
 - **Deuda**: `v1|uuid|tipo|rucAcreedora|rucDeudora|MONEDA|monto(escala de la moneda: PYG 0, resto 2; sin redondear)|fechaDocumento|fechaVencimiento|cuotas|interes(escala 4 HALF_UP)|concepto(trim Java + NFC)`.
 - **Movimiento**: `uuid|deudaUuid|tipo|monto(escala 2 sin redondear, también PYG: 1500000.00)|devuelve`, uuids en minúscula, `devuelve` null = vacío.
 - **Compensación**: `uuid|rucProp|rucArb|iso|monto(escala 2 HALF_UP)|` + ítems `deuda:monto(escala 2 HALF_UP)` ordenados como `String.compareTo` y unidos con `;`.
-- **Lote**: ver contrato-lote.md. Fechas con `LocalDateTime.toString()` de Java (sin `:00` de segundos, fracción en
-  3/6/9 dígitos). `fechaVenta` = creación de la venta a crédito en hora de Asunción.
+- **Venta y cierre (G4 v2)**: `hashVentaRed` / `hashCierreRed`, idénticos a `VentaRedHash.java` de Comercial (texto
+  trim + NFC, nulos vacíos, fecha -03:00 a segundos, montos enteros, uuids en minúsculas, líneas ordenadas, línea
+  `saldo|uuid|monto` solo con saldo ≠ 0).
 - Vectores dorados (generados con la lógica Java de Comercial y RUC de prueba): `scripts/test-red-contrato-hash-e2e.ts`.
 
 ## Deudas entre empresas en Gourmet (G2a)
@@ -62,8 +63,9 @@ El cierre mensual está detallado en `docs/convenios/contrato-lote.md` de Comerc
   «Aplicar de nuevo».
 - Esas cuentas no se cobran, pagan ni cancelan por las pantallas comunes (cuotas, lote, pago y cobro consolidado,
   cancelaciones): se gestionan desde la red (G2b). Si se pasan a manual (`manual_desde`), vuelven a las pantallas comunes.
-- `CONVENIO` solo nace de un lote de cierre (G4): `proponerDeuda` con `desdeLote` y uuid fijo; al recibirla se acepta
-  solo si es `deudaUuidLote` de un lote EMPLEADORA CONFIRMADO/APLICADO del par, y se confirma sola si el monto = total.
+- `CONVENIO` solo nace del cierre del período (G4 v2): `proponerDeuda` con `desdeCierre` y uuid fijo (`deudaUuid` del
+  cierre); al recibirla se acepta solo si `cierreConfirmadoDeDeuda(par, uuid)` encuentra un cierre CONFIRMADO propio
+  con ese par, y se confirma sola si el monto = total del cierre.
 
 ## Pagos entre empresas en Gourmet (G2b)
 
@@ -140,46 +142,9 @@ tabla `convenio_vinculo` (migración 1795800000000). Test: `npm run test:red-con
   `credito = max(propio, convenios)`; Gourmet deja `PENDIENTE_APROBAR` y el límite lo pone una persona. Comercial manda
   solo a pares con adhesión del funcionario; Gourmet todavía no tiene adhesión y manda a todas las pares activas.
 
-## Para Gourmet en el lote
-`sucursalId` y `cuotaSucursalId` van null (Gourmet es de una sucursal; aceptado por Comercial). `cuotaId` es el id
-de `cuentas_por_cobrar_cuotas`, único.
-
-## Cierre mensual por lote en Gourmet (G4)
-Código: `electron/services/red/red-lote.service.ts`; tablas `red_lotes` (una fila por lote y `rol` ACREEDORA/EMPLEADORA,
-único por `(uuid, rol)`), `red_lote_items`, `red_lote_eventos` (migración 1795900000000). Test:
-`npm run test:red-convenios-lote` (`RED_PG_B=<base>` en Postgres).
-- **Acreedora**: `armarLote(par, periodo)` deja un BORRADOR con una línea CONSUMO por cuota abierta (PENDIENTE/PARCIAL)
-  de CPC `CREDITO_VENTA` ACTIVA de un cliente con vínculo VINCULADO al par, cuya venta (`ventas.created_at`, pasado a
-  hora de Asunción) cae en `[inicio, corte)`; `inicio`/`corte` = primer día del mes y del siguiente a las 00:00
-  (`2026-11-01T00:00`). Monto = remanente de la cuota (escala 0). Una cuota ya en otro lote no anulado no se repite.
-  Si el último lote APLICADO del par tuvo total < 0 y no viajó, entra un ARRASTRE con `ajusteDe` = uuid de ese lote.
-  `proponerLote` encola LOTE_PROPUESTO. LOTE_OBSERVADO de la versión vigente saca los ítems observados y re-propone
-  v+1; LOTE_CONFIRMADO de versión vieja se ignora y se reenvía la vigente; con hash distinto es error.
-- **Empleadora**: LOTE_PROPUESTO recalcula hash y suma de ítems = total (si no, error permanente) y guarda la copia;
-  una versión ≤ a la guardada se ignora.
-- Lectura `convenioLoteEstado(uuids)`: `[{uuid, version, estado, hash}]` de los lotes de ese par (hasta 200 uuids).
-- Deuda del lote: uuid v3 (`nameUUIDFromBytes`) de `convenio-lote-deuda:<lote>:<version>` (`deudaUuidLote`).
-- **Aplicar (acreedora)** `aplicarLote` desde CONFIRMADO: revalida cada CONSUMO (CPC ACTIVA, cuota PENDIENTE/PARCIAL,
-  remanente ≥ monto); si algo cambió saca esos ítems, v+1 y re-propone (queda PROPUESTO). Si no, cobra cada cuota sin
-  mover caja ni banco (`aplicarCobroConsolidadoCpc` sin pago consolidado: MovimientoCliente PAGO, baja el saldo del
-  cliente; el id queda en `red_lote_items.movimiento_cliente_id`), crea la deuda CONVENIO (uuid `deudaUuidLote`,
-  DEUDA_PROPUESTA) si total > 0 y encola LOTE_APLICADO `{uuid, version, hash, deudaUuid}` (null si total ≤ 0: el saldo
-  viaja como ARRASTRE en el lote siguiente).
-- **Revisión (empleadora)** `revisarLote` (IPC confirmar/observar): con observados → OBSERVADO y LOTE_OBSERVADO
-  `{uuid, version, items:[{itemUuid, motivo}]}`; si no → CONFIRMADO y LOTE_CONFIRMADO `{uuid, version, hash}`. Al
-  confirmar, `descuento_liquidacion` = `descuento` explícito o la autorización guardada en un `red_vinculo` del par
-  con `id_remoto` = id local del funcionario y `autorizacion_descuento` (en la empleadora el vínculo se usa como marca;
-  `cliente_id` null). LOTE_APLICADO → APLICADO (verifica versión, hash y deudaUuid esperado).
-- **Liquidación**: concepto `CONSUMO_CONVENIO` (DESCUENTO, `referencia_tipo` `RED_LOTE_ITEM`, `referencia_id` = ítem):
-  entran los CONSUMO confirmados con descuento de lotes CONFIRMADO/APLICADO del funcionario sin otra liquidación;
-  se reservan con `liquidacion_id`, que se libera al regenerar, borrar el ítem o anular la liquidación. Sin
-  autorización quedan para cobrar aparte.
-- **Anulación** de un APLICADO: acreedora `pedirAnulacionLote` → ANULACION_PEDIDA y LOTE_ANULACION_PEDIDA. La
-  empleadora rechaza (LOTE_ANULACION_RECHAZADA `{uuid, version, motivo}`) si un ítem está en una liquidación no
-  ANULADA o la deuda tiene compensaciones vigentes o pagos/cobros; si no, anula su deuda y su copia y responde
-  LOTE_ANULADO. La acreedora anula la deuda, reabre las cuotas (`revertirCobroConsolidadoCpc`: AJUSTE_POSITIVO y
-  saldo repuesto) y queda ANULADO; con el rechazo vuelve a APLICADO con el motivo.
-- IPC: `red-convenios-lote-listar|detalle` (RRHH_LIQUIDACION_GENERAR o RED_CONVENIOS_ADMIN),
-  `armar|proponer|aplicar|anular` (RED_CONVENIOS_ADMIN), `revisar|confirmar|observar` (RRHH_LIQUIDACION_GENERAR o ADMIN).
-- Diferencias con Comercial: una tabla para los dos roles; BORRADOR antes de PROPUESTO; el cobro sin caja no crea un
-  CobroConsolidado (`red_lotes.cobro_id` queda null): la referencia para reabrir es el movimiento por ítem.
+## Cierre mensual en Gourmet (G4 v2, venta por venta)
+Reemplaza al cierre por lote (#389, eliminado: servicio, entidades, IPC `red-convenios-lote-*`, lectura
+`convenioLoteEstado` y migración 1795900000000). Tablas nuevas (migración 1796000000000-RedConveniosVenta, que además
+hace `DROP TABLE IF EXISTS` de las tablas del lote): ver `src/app/database/entities/red/red-venta.entity.ts`.
+Código: `red-venta.service.ts` (ventas), `red-cierre.service.ts` (cierre del período), `red-venta-descuentos.ts`
+(liquidación). Detalle completo en el plan `docs/planes/PLAN-red-convenios-g4v2.md`.

@@ -3,7 +3,7 @@ import { ipcMain } from 'electron';
 import { Between, DataSource, Not } from 'typeorm';
 import { LiquidacionSueldo } from '../../src/app/database/entities/rrhh/liquidacion-sueldo.entity';
 import { LiquidacionItem } from '../../src/app/database/entities/rrhh/liquidacion-item.entity';
-import { liberarConsumosConvenio, reservarConsumosConvenio } from '../services/red/red-lote.service';
+import * as redDescuentos from '../services/red/red-venta-descuentos';
 import { LiquidacionConcepto } from '../../src/app/database/entities/rrhh/liquidacion-concepto.entity';
 import { LiquidacionComision } from '../../src/app/database/entities/rrhh/liquidacion-comision.entity';
 import { LiquidacionComisionEstado } from '../../src/app/database/entities/rrhh/regla-comision-enums';
@@ -60,7 +60,8 @@ const SEED_CONCEPTOS: Array<{ codigo: string; descripcion: string; esHaber: bool
   { codigo: 'COMISION', descripcion: 'Comision por ventas', esHaber: true, esCalculadoAuto: true },
   { codigo: 'PRESTAMO_CUOTA', descripcion: 'Cuota de prestamo', esHaber: false, esCalculadoAuto: true },
   { codigo: 'CREDITO_CONSUMO', descripcion: 'Consumo a credito (cliente)', esHaber: false, esCalculadoAuto: true },
-  { codigo: 'CONSUMO_CONVENIO', descripcion: 'Consumo en empresa en convenio (red)', esHaber: false, esCalculadoAuto: true },
+  { codigo: 'CONVENIO_RED', descripcion: 'Compras en empresa de la red de convenios', esHaber: false, esCalculadoAuto: true },
+  { codigo: 'CONVENIO_RED_REINTEGRO', descripcion: 'Reintegro de compras en la red de convenios', esHaber: true, esCalculadoAuto: true },
 ];
 
 export async function seedLiquidacionConceptos(dataSource: DataSource) {
@@ -878,12 +879,6 @@ export function registerLiquidacionSueldoHandlers(
         }
       }
 
-      // 7b) Red de convenios G4 (#381): consumos confirmados de lotes de cierre con autorización de descuento.
-      await liberarConsumosConvenio(queryRunner.manager, liq.id);
-      for (const ri of await reservarConsumosConvenio(queryRunner.manager, funcionarioId, liq.id)) {
-        await crearItem('CONSUMO_CONVENIO', `Consumo convenio ${ri.fechaVenta ?? ''}`.trim(), Number(ri.monto), LiquidacionItemTipo.DESCUENTO, ri.id, 'RED_LOTE_ITEM');
-      }
-
       // 8) Aguinaldo: solo si se pidió («Incluir aguinaldo aprobado»), y solo el
       //    APROBADO que no esté reservado en otra liquidación. Queda reservado
       //    (liquidacion_id) hasta que se pague o se libere. Antes entraba solo
@@ -998,6 +993,24 @@ export function registerLiquidacionSueldoHandlers(
           await cpcCuotaRepo.save(c);
         }
         if (sinLugar) advertencias.push(`${sinLugar} consumo(s) a crédito no entraron porque el neto llegó a 0: quedan para la próxima liquidación.`);
+      }
+
+      // 12) Red de convenios G4 v2 (#381): reintegros (HABER) y una línea CONVENIO_RED por empresa par con las ventas
+      //     VIGENTES hasta el período, de la más vieja a la más nueva, sin pasar el neto disponible. Después se reparte
+      //     por venta (DESCUENTO_APLICADO) con sincronizar.
+      {
+        for (const r of await redDescuentos.reintegros(queryRunner.manager, funcionarioId)) {
+          await crearItem('CONVENIO_RED_REINTEGRO', r.descripcion, r.monto, LiquidacionItemTipo.HABER, r.parId, 'RED_PAR');
+        }
+        const parcialesRed = await itemRepo.find({ where: { liquidacion: { id: liq.id } as any } });
+        const disponibleRed = (await recalcularTotales(parcialesRed)).neto;
+        for (const l of await redDescuentos.planificar(queryRunner.manager, funcionarioId, periodo, disponibleRed, liq.id)) {
+          await crearItem('CONVENIO_RED', l.descripcion, l.monto, LiquidacionItemTipo.DESCUENTO, l.parId, 'RED_PAR');
+        }
+        const itemsRed = (await itemRepo.find({ where: { liquidacion: { id: liq.id } as any, referenciaTipo: 'RED_PAR' }, relations: ['concepto'] }))
+          .filter((it: any) => it.concepto?.codigo === 'CONVENIO_RED' && it.tipo === LiquidacionItemTipo.DESCUENTO)
+          .map((it: any) => ({ parId: Number(it.referenciaId), monto: Number(it.monto) }));
+        await redDescuentos.sincronizar(queryRunner.manager, liq.id, funcionarioId, periodo, itemsRed);
       }
 
       // Freno contra el doble descuento: una liquidación PAGADA de este
@@ -1202,8 +1215,13 @@ export function registerLiquidacionSueldoHandlers(
           .where('id = :id AND liquidacion_id = :lid', { id: item.referenciaId, lid: liq.id })
           .execute();
       }
-      if (item.referenciaTipo === 'RED_LOTE_ITEM' && item.referenciaId) {
-        await liberarConsumosConvenio(queryRunner.manager, liq.id, item.referenciaId);
+      if (item.referenciaTipo === 'RED_PAR' && item.tipo === LiquidacionItemTipo.DESCUENTO) {
+        // Red de convenios G4 v2: sin el renglón, se revierten los descuentos por venta de esta liquidación y se
+        // vuelven a repartir los renglones CONVENIO_RED que quedan.
+        const restantes = (await itemRepo.find({ where: { liquidacion: { id: liq.id } as any, referenciaTipo: 'RED_PAR' }, relations: ['concepto'] }))
+          .filter((it: any) => it.id !== item.id && it.concepto?.codigo === 'CONVENIO_RED' && it.tipo === LiquidacionItemTipo.DESCUENTO)
+          .map((it: any) => ({ parId: Number(it.referenciaId), monto: Number(it.monto) }));
+        await redDescuentos.sincronizar(queryRunner.manager, liq.id, Number((await liqRepo.findOne({ where: { id: liq.id }, relations: ['funcionario'] }) as any)?.funcionario?.id), String((liq as any).periodo), restantes);
       }
       if (item.referenciaTipo === 'AGUINALDO') {
         // Sacar el aguinaldo del sueldo lo libera para pagarlo aparte.
@@ -1539,7 +1557,7 @@ export function registerLiquidacionSueldoHandlers(
 
       // Aguinaldo reservado en esta liquidación sin pagar: se libera.
       await liberarAguinaldoReservado(queryRunner, liq.id);
-      await liberarConsumosConvenio(queryRunner.manager, liq.id);
+      await redDescuentos.revertir(queryRunner.manager, liq.id, 'LIQUIDACION_ANULADA');
 
       liq.estado = LiquidacionSueldoEstado.ANULADA;
       liq.observacion = (liq.observacion ? liq.observacion + ' | ' : '') + 'ANULADA: ' + (motivo || '');

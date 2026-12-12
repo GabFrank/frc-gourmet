@@ -170,7 +170,7 @@ const MANEJADORES = new Map<string, ManejadorMensaje>();
 // F1: PING prueba la bandeja de punta a punta, sin efecto.
 MANEJADORES.set('PING', async () => undefined);
 
-/** Las fases siguientes (DEUDA_*, MOV_*, COMP_*, FUNC_*, LOTE_*) registran acá su manejador. */
+/** Las fases siguientes (DEUDA_*, MOV_*, COMP_*, FUNC_*, VENTA_*, CIERRE_*) registran acá su manejador. */
 export function registrarManejador(tipo: string, fn: ManejadorMensaje): void {
   MANEJADORES.set(tipo, fn);
 }

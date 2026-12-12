@@ -72,7 +72,7 @@ Todas las entidades extienden `BaseModel`: `id`, `createdAt`, `updatedAt`, `crea
 | **pedidos-online** | 7 | PedidoOnline/Item, CuentaCliente, CodigoOtp, CustomerRefreshToken, TiendaOnlineConfig, ZonaDelivery |
 | **facturacion** | 6 | Timbrado/TimbradoDetalle, Factura/FacturaItem, FacturacionConfig, FacturaPlantilla |
 | **notificaciones** | 5 | Evento, Configuración, Suscripción, Receptor y Log de notificaciones |
-| **red** | 14 | Red de convenios entre empresas (#381, 6 archivos): RedEmpresaPar, RedClaveEntrante, RedEnvio, RedRecibido, RedDeuda, RedDeudaEvento, RedDeudaMovimiento, RedCompensacion/Item/Evento, RedVinculo (`convenio_vinculo`), RedLote/Item/Evento |
+| **red** | 14 | Red de convenios entre empresas (#381, 6 archivos): RedEmpresaPar, RedClaveEntrante, RedEnvio, RedRecibido, RedDeuda, RedDeudaEvento, RedDeudaMovimiento, RedCompensacion/Item/Evento, RedVinculo (`convenio_vinculo`), RedVenta, RedVentaDescuento, RedCierre, RedCierreAjuste, RedLimite (G4 v2) |
 | **auth** | 4 | LoginSession, RefreshToken, DeviceAuthCode, PasswordResetToken |
 | **sistema** | 4 | Empresa, MenuConfig, `TicketDiseno` y `TicketDisenoHistorial` (diseñador de tickets #374) |
 | **ia** | 2 | IaPromptConfig, IaPromptSugerencia |
@@ -127,7 +127,7 @@ Handlers por área (lista no exhaustiva de canales):
 - **Passwords con bcrypt** (`electron/utils/password.utils.ts`); migración única de plaintext → hash al arranque (`migrate-passwords.ts`).
 - **JWT** con access + refresh tokens (rotación, persistidos en `RefreshToken`).
 - **94 permisos** sembrados (`permissions.handler.ts`), agrupados por dominio (RRHH, ventas, financiero, etc.). `ensurePermission` se valida tanto en handlers como server-side en cada RPC.
-- **Red de convenios** (#381): permisos `RED_CONVENIOS_ADMIN` (empresas par, claves, interruptor, deudas, compensaciones, vínculos) y `RED_CONVENIOS_TESORERIA` (ver deudas; pagos, conciliaciones y devoluciones `red-convenios-mov-*`). La revisión de RRHH del lote (G4) usa `RRHH_LIQUIDACION_GENERAR` o ADMIN (`red-convenios-lote-revisar/confirmar/observar`). Clave técnica por empresa par: la entrante se guarda solo como SHA-256 y se muestra una vez; la saliente vive en el llavero del sistema (keytar), nunca en la base. Usuario de sistema `SISTEMA_RED_CONVENIOS`, inactivo y sin roles.
+- **Red de convenios** (#381): permisos `RED_CONVENIOS_ADMIN` (empresas par, claves, interruptor, deudas, compensaciones, vínculos) y `RED_CONVENIOS_TESORERIA` (ver deudas; pagos, conciliaciones y devoluciones `red-convenios-mov-*`). Clave técnica por empresa par: la entrante se guarda solo como SHA-256 y se muestra una vez; la saliente vive en el llavero del sistema (keytar), nunca en la base. Usuario de sistema `SISTEMA_RED_CONVENIOS`, inactivo y sin roles.
 - Roles/permisos: `Role` ↔ `Permission` vía `RolePermission`; `Usuario` ↔ `Role` vía `UsuarioRole`.
 
 > Vulnerabilidad pendiente conocida: el JWT secret está hardcodeado (`'frc-gourmet-secret-key'`) — endurecer antes de exponer por WAN.
@@ -154,7 +154,7 @@ App Angular separada en **`projects/mobile`**, servida por el nodo `server` y co
 | Archivos `.entity.ts` | 244 (incluye Printer y BaseModel) |
 | Handlers IPC (archivos) | 88 |
 | Canales IPC (`ipcMain.handle`) | ~1050 |
-| Migraciones TypeORM | 118 archivos (6 de la red: `RedConveniosBase`, `…Deuda`, `…Movimientos`, `…Compensacion`, `…Vinculo`, `…Lote`) |
+| Migraciones TypeORM | 118 archivos (6 de la red: `RedConveniosBase`, `…Deuda`, `…Movimientos`, `…Compensacion`, `…Vinculo`, `…Venta`) |
 | Permisos sembrados | ~139 códigos distintos en `SEED_PERMISOS` (incluye `RED_CONVENIOS_ADMIN` y `RED_CONVENIOS_TESORERIA`) |
 | Servicios Angular (`src/app/services`) | 26 |
 | Modos de operación | 3 (standalone / server / client) + PWA mobile |

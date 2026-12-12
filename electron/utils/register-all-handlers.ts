@@ -58,6 +58,8 @@ import { registerDashboardShortcutsHandlers } from '../handlers/dashboard-shortc
 import { registerOnboardingHandlers } from '../handlers/onboarding.handler';
 import { registerEmpresaHandlers } from '../handlers/empresa.handler';
 import { registerRedConveniosHandlers } from '../handlers/red-convenios.handler';
+import { registerRedCierreHandlers } from '../handlers/red-cierre.handler';
+import { registerRedVentaHandlers } from '../handlers/red-venta.handler';
 import { registerFacturacionHandlers } from '../handlers/facturacion.handler';
 import { registerCotizacionMercadoHandlers } from '../handlers/cotizacion-mercado.handler';
 import { registerPermissionsHandlers } from '../handlers/permissions.handler';
@@ -166,6 +168,8 @@ export function registerAllAppHandlers(opts: RegisterAllOptions): void {
   registerOnboardingHandlers(dataSource, getCurrentUser); // Onboarding tasks (lista guiada en Home)
   registerEmpresaHandlers(dataSource, getCurrentUser); // Empresa singleton (datos + branding + fiscal)
   registerRedConveniosHandlers(dataSource, getCurrentUser); // Red de convenios entre empresas (#381)
+  registerRedCierreHandlers(dataSource, getCurrentUser); // Red de convenios G4 v2: cierres y anexo
+  registerRedVentaHandlers(dataSource, getCurrentUser); // Red de convenios G4 v2: venta por venta
   registerFacturacionHandlers(dataSource, getCurrentUser); // Facturacion: timbrados, plantillas, facturas
   registerCotizacionMercadoHandlers(); // Scraping de cotizaciones de mercado on-demand
   registerPermissionsHandlers(dataSource, getCurrentUser); // RRHH: Permission + RolePermission

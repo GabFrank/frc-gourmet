@@ -114,4 +114,39 @@ export class RedConveniosService {
   revisarVinculo(id: number, motivo: string) { return this.call<RedVinculoRow>('red-convenios-vinculo-revisar', id, motivo); }
   vincularCliente(id: number, clienteId: number) { return this.call<RedVinculoRow>('red-convenios-vinculo-vincular', id, clienteId); }
   autorizacionDescuento(id: number, autorizado: boolean) { return this.call<RedVinculoRow>('red-convenios-vinculo-autorizacion', id, autorizado); }
+
+  // G4 v2: ventas a crédito de la red, venta por venta
+  ventas(f: { rol?: string; empresaParId?: number | null; estado?: string; periodo?: string }) {
+    return this.call<RedVentaRow[]>('red-venta-listar', {
+      rol: f.rol || undefined, empresaParId: f.empresaParId || undefined, estado: f.estado || undefined, periodo: f.periodo || undefined,
+    });
+  }
+  reclamarVenta(uuid: string, motivo: string, nota: string) { return this.call<RedVentaRow>('red-venta-reclamar', uuid, motivo, nota); }
+  retirarReclamo(uuid: string) { return this.call<RedVentaRow>('red-venta-retirar-reclamo', uuid); }
+  noDescontar(uuid: string, motivo: string) { return this.call<RedVentaRow>('red-venta-no-descontar', uuid, motivo); }
+  vincularVenta(uuid: string, funcionarioId: number) { return this.call<RedVentaRow>('red-venta-vincular', uuid, funcionarioId); }
+  anularVenta(uuid: string, motivo: string) { return this.call<RedVentaRow>('red-venta-anular', uuid, motivo); }
+  corregirVenta(uuid: string, montoNuevo: number, motivo: string) { return this.call<RedVentaRow>('red-venta-corregir', uuid, montoNuevo, motivo); }
+  rechazarReclamo(uuid: string, evidencia: string) { return this.call<RedVentaRow>('red-venta-rechazar-reclamo', uuid, evidencia); }
+  sincronizarVentas(empresaParId: number) { return this.call<number>('red-venta-sincronizar', empresaParId); }
+
+  // G4 v2: cierres del período
+  cierres(empresaParId?: number | null, rol?: string) {
+    return this.call<RedCierreRow[]>('red-cierre-listar', { empresaParId: empresaParId || undefined, rol: rol || undefined });
+  }
+  cerrarPeriodo(empresaParId: number, periodo: string) { return this.call<any>('red-cierre-cerrar', empresaParId, periodo); }
+  cancelarSaldo(empresaParId: number, periodo: string) { return this.call<any>('red-cierre-cancelar-saldo', empresaParId, periodo); }
+}
+
+export interface RedVentaRow {
+  id: number; uuid: string; rol: 'VENDEDORA' | 'EMPLEADORA'; empresaParId: number; version: number; versionEmpleadora: number;
+  idRemotoFuncionario: string; documentoCanonico?: string | null; nombre?: string | null; numeroComprobante?: string | null;
+  fecha: string; periodo: string; fueraTermino: boolean; monto: number | string; montoOriginal: number | string;
+  montoDescontado: number | string; estado: string; reclamoMotivo?: string | null; reclamoNota?: string | null;
+  motivo?: string | null; cierreUuid?: string | null; funcionarioId?: number | null; ventaId?: number | null;
+}
+export interface RedCierreRow {
+  id: number; uuid: string; version: number; rol: 'VENDEDORA' | 'EMPLEADORA'; empresaParId: number; periodo: string;
+  total: number | string; saldoAnterior: number | string; estado: string; detalle?: string | null; absorbidoPor?: string | null;
+  deudaUuid?: string | null; createdAt: string;
 }

@@ -1,10 +1,11 @@
 /**
  * Red de convenios (#381): el hash v1 de Gourmet tiene que dar lo mismo que el de FRC Comercial (Java).
- * Los vectores se generaron con la lógica de `LoteHash.calcular` y `DeudaHash.calcular` de Comercial
+ * Los vectores se generaron con la lógica de `DeudaHash.calcular` (y `VentaRedHash` para la G4 v2) de Comercial
  * (rama convenios-f4, 09/12/2026) con RUC de prueba. Si Comercial cambia su hash, esto se rompe.
  */
 import {
-  hashDeuda, hashMovimiento, hashCompensacion, hashLote, javaLocalDateTime, montoPlano, textoCanonico, aHoraAsuncion, LoteHash,
+  hashDeuda, hashMovimiento, hashCompensacion, javaLocalDateTime, montoPlano, textoCanonico, aHoraAsuncion,
+  hashVentaRed, hashCierreRed, periodoDe, fechaRed, VentaRedHashDatos, CierreRedHashDatos,
 } from '../electron/services/red/contrato-hash';
 
 let fallas = 0;
@@ -54,42 +55,7 @@ lanza('escala 0 con decimales es error (UNNECESSARY)', () => montoPlano('100.5',
 igual('trim de Java no saca espacios Unicode', textoCanonico(' Ana\t'), ' Ana');
 igual('NFC', textoCanonico('José'), 'José');
 
-console.log('Hash de lote (vectores de Comercial)');
-const loteA: LoteHash = {
-  uuid: '5f0c7a52-1d3e-4c6b-9a10-0c1e2f3a4b5c', version: 1, rucAcreedora: RA, rucEmpleadora: RE,
-  tipo: 'MENSUAL', periodo: '2026-11', inicio: '2026-11-01T00:00', corte: '2026-12-01T00:00', monedaIso: 'PYG', total: 165000,
-  items: [
-    // a propósito desordenados: el hash ordena por itemUuid
-    { itemUuid: 'b2c1e0a0-0000-4000-8000-000000000002', tipo: 'CONSUMO', idRemoto: '210', documento: '6228961', nombre: 'Ana  Pérez ',
-      ventaCreditoId: 51, sucursalId: 1, cuotaId: 701, cuotaSucursalId: 1, fechaVenta: '2026-11-03T10:00', monto: 45000 },
-    { itemUuid: 'a1b0d0f0-0000-4000-8000-000000000001', tipo: 'CONSUMO', idRemoto: '210', documento: '6228961', nombre: 'Ana Pérez',
-      ventaCreditoId: 50, sucursalId: 1, cuotaId: 700, cuotaSucursalId: 1, fechaVenta: '2026-11-03T10:15:30', monto: 120000 },
-  ],
-};
-igual('A: segundos en :00, espacios en el nombre', hashLote(loteA), '5278d13238ab16eef4cb3a876407f40c7726f05141bc1bcea47bbf93ac2dbd6e');
-igual('B: fracción, nulos, AJUSTE, «pyg»', hashLote({
-  uuid: '6a1d8b63-2e4f-4d7c-8b21-1d2f3a4b5c6d', version: 2, rucAcreedora: RB, rucEmpleadora: RE,
-  tipo: 'MENSUAL', periodo: '2026-11', inicio: '2026-11-15T00:00', corte: '2026-11-26T00:00', monedaIso: 'pyg', total: 75000,
-  items: [
-    { itemUuid: 'c3000000-0000-4000-8000-000000000003', tipo: 'CONSUMO', idRemoto: '15', documento: '4567890', nombre: 'José Gómez',
-      ventaCreditoId: 900, sucursalId: null, cuotaId: 9001, cuotaSucursalId: null, fechaVenta: '2026-11-20T21:05:07.123', monto: 80000 },
-    { itemUuid: 'c3000000-0000-4000-8000-000000000004', tipo: 'AJUSTE', idRemoto: null, documento: '4567890', nombre: 'José Gómez',
-      fechaVenta: null, monto: -5000, ajusteDe: 'c3000000-0000-4000-8000-000000000003' },
-  ],
-}), '7512e797165dad4730db23623878d04f7d8b2d6e7e1d98d17aebe0d46f932fee');
-igual('C: lote sin ítems', hashLote({
-  uuid: '7b2e9c74-3f50-4e8d-9c32-2e3f4a5b6c7d', version: 1, rucAcreedora: RA, rucEmpleadora: RE,
-  tipo: 'MENSUAL', periodo: '2026-12', inicio: '2026-12-01T00:00', corte: '2027-01-01T00:00', monedaIso: 'PYG', total: 0, items: [],
-}), '629453960b23ae1ce4905c59b645bbce367679e2452cf66cad6ef00103f3db5d');
-igual('D: nombre NFD con tab, microsegundos, EGRESO', hashLote({
-  uuid: '8c3f0d85-4061-4f9e-8d43-3f4a5b6c7d8e', version: 3, rucAcreedora: RA, rucEmpleadora: RE,
-  tipo: 'EGRESO', periodo: '2026-11', inicio: '2026-11-01T00:00', corte: '2026-12-01T00:00', monedaIso: 'PYG', total: 1000,
-  items: [
-    { itemUuid: 'd4000000-0000-4000-8000-000000000005', tipo: 'CONSUMO', idRemoto: '7', documento: '1234567', nombre: 'José Pérez\t',
-      ventaCreditoId: 1, sucursalId: null, cuotaId: 2, cuotaSucursalId: null,
-      fechaVenta: javaLocalDateTime({ anio: 2026, mes: 11, dia: 30, hora: 23, minuto: 59, segundo: 59, nanos: 1_000 }), monto: 1000 },
-  ],
-}), 'e99f8ded22db3821222e19b2f885467384dc616e407c0f942e454d895d599815');
+// G4 v2: el hash del lote se eliminó junto con el cierre por lote.
 
 console.log('Hash de deuda entre empresas (vectores de Comercial)');
 igual('SALDO_INICIAL en PYG, sin vencimiento, concepto con espacios', hashDeuda({
@@ -117,6 +83,45 @@ igual('compensación de 2 ítems desordenados', hashCompensacion('44444444-4444-
 igual('compensación en USD con HALF_UP en el borde', hashCompensacion('66666666-6666-4666-8666-666666666666', RE, RA, 'USD', '10.005', [
   { deuda: 'ffffffff-0000-4000-8000-000000000004', monto: '10.005' },
 ]), 'd00681b805f992613ecd257424f483fecf51f1c0ffb9993689cf783046b96832');
+
+console.log('Red venta por venta: VentaRedHash (vectores de Comercial, VentaRedHashTest.vectoresDeReferencia)');
+igual('periodoDe 02:59:59Z del 1/1 sigue en diciembre', periodoDe('2027-01-01T02:59:59Z'), '2026-12');
+igual('fechaRed en -03:00', fechaRed('2027-01-01T02:59:59Z'), '2026-12-31T23:59:59-03:00');
+igual('periodoDe 03:00Z ya es enero', periodoDe(new Date('2027-01-01T03:00:00Z')), '2027-01');
+igual('fechaRed trunca a segundos', fechaRed('2026-12-01T13:00:00.999Z'), '2026-12-01T10:00:00-03:00');
+const UV = '0b6f3c1e-8a2d-4d4f-9c51-3f2a7d9e1b10';
+const ventaV1: VentaRedHashDatos = {
+  uuid: UV, version: 1, rucVendedora: RA, rucEmpleadora: RE, idRemoto: '210', tipoDoc: 'CI', documento: '1234567',
+  nombre: ' Juan Pérez ', ventaIdOrigen: '13-998', comprobante: '998', sucursalId: 13, fecha: '2026-12-31T23:59:59-03:00',
+  periodo: '2026-12', fueraTermino: false, monedaIso: 'PYG', monto: '150000',
+};
+igual('v1: venta con sucursal y nombre con espacios', hashVentaRed(ventaV1), '476ff11223667cb0461988dafc514c44a3ab82e86d2c0a032fac272c70f41faf');
+igual('v1 igual con uuid en mayúsculas, «pyg», nombre sin espacios y fecha en UTC', hashVentaRed({
+  ...ventaV1, uuid: UV.toUpperCase(), nombre: 'Juan Pérez', fecha: '2027-01-01T02:59:59Z', monedaIso: 'pyg', monto: 150000,
+}), '476ff11223667cb0461988dafc514c44a3ab82e86d2c0a032fac272c70f41faf');
+igual('v2: versión 3, sin sucursal, fuera de término', hashVentaRed({
+  uuid: UV, version: 3, rucVendedora: RA, rucEmpleadora: RE, idRemoto: '210', tipoDoc: 'CI', documento: '1234567',
+  nombre: 'Juan Pérez', ventaIdOrigen: '13-998', comprobante: '998', sucursalId: null, fecha: '2027-01-02T10:00:00-03:00',
+  periodo: '2027-01', fueraTermino: true, monedaIso: 'PYG', monto: '85000',
+}), '914bc7fdf5ab4b4f20fda36be646fff5e10400ac893139352008fde7017a13f2');
+lanza('venta con decimales es error (UNNECESSARY)', () => hashVentaRed({ ...ventaV1, monto: '150000.5' }));
+const cierreC1: CierreRedHashDatos = {
+  uuid: '5e5e5e5e-0000-4000-8000-000000000005', version: 1, rucVendedora: RA, rucEmpleadora: RE, periodo: '2026-12',
+  total: '180000',
+  ventas: [
+    { ventaUuid: UV, version: 1, estado: 'VIGENTE', monto: '150000' },
+    { ventaUuid: '1d2c3b4a-0000-4000-8000-000000000001', version: 2, estado: 'NO_DESCONTAR', monto: '50000' },
+  ],
+  ajustes: [{ ajusteUuid: '9f9f9f9f-0000-4000-8000-000000000009', ventaUuid: UV, monto: '-20000' }],
+};
+igual('c1: cierre con 2 ventas y 1 ajuste', hashCierreRed(cierreC1), '3aff0a044a00951dacf66a13873022eea47a05dc6b822d4b252816c31dbb985f');
+igual('c1 no depende del orden de las ventas', hashCierreRed({ ...cierreC1, ventas: [...cierreC1.ventas].reverse() }),
+  '3aff0a044a00951dacf66a13873022eea47a05dc6b822d4b252816c31dbb985f');
+igual('c2: cierre con saldo anterior -30000', hashCierreRed({
+  ...cierreC1, total: '150000', cierreAnteriorUuid: '4d4d4d4d-0000-4000-8000-000000000004', saldoAnterior: '-30000',
+}), 'bed48d64df8be6fbc1e9c14495ca58d5bfa5917f3712ccb573e8ccae402f7c24');
+igual('saldo 0 sin uuid anterior da lo mismo que c1', hashCierreRed({ ...cierreC1, cierreAnteriorUuid: null, saldoAnterior: 0 }),
+  '3aff0a044a00951dacf66a13873022eea47a05dc6b822d4b252816c31dbb985f');
 
 console.log(`\n${total - fallas}/${total} ok`);
 process.exit(fallas ? 1 : 0);

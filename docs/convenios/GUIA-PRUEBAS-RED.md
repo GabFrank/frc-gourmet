@@ -18,14 +18,13 @@ mismo transporte que usa FRC Comercial.
 
 | Script | Archivo | Qué cubre |
 |---|---|---|
-| `npm run test:red-contrato-hash` | `scripts/test-red-contrato-hash-e2e.ts` | Hash v1 igual al de Comercial (Java): `LocalDateTime.toString()`, hora de Asunción (venta 23:30 del último día cae en su mes), montos y textos (NFC, trim), vectores dorados de lote (A, B, C), deuda, movimiento y compensación. Si Comercial cambia su hash, falla. |
-| `npm run test:red-convenios-migracion` | `scripts/test-red-convenios-migracion.ts` | Migraciones de la red (`RedConveniosBase` … `RedConveniosLote`): up / down / up; crea solo lo nuevo, coincide con las entidades, el interruptor nace apagado y el down no toca otras tablas. |
+| `npm run test:red-contrato-hash` | `scripts/test-red-contrato-hash-e2e.ts` | Hash v1 igual al de Comercial (Java): `LocalDateTime.toString()`, hora de Asunción (venta 23:30 del último día cae en su mes), montos y textos (NFC, trim), vectores dorados de deuda, movimiento, compensación y de venta y cierre de la G4 v2 (`hashVentaRed`, `hashCierreRed`: venta1, venta2, cierre1, cierre2 de `VentaRedHashTest`). Si Comercial cambia su hash, falla. |
+| `npm run test:red-convenios-migracion` | `scripts/test-red-convenios-migracion.ts` | Migraciones de la red (`RedConveniosBase` … `RedConveniosVenta`): up / down / up; crea solo lo nuevo, coincide con las entidades, el interruptor nace apagado y el down no toca otras tablas. |
 | `npm run test:red-convenios-base` | `scripts/test-red-convenios-base-e2e.ts` | G1: red apagada, clave inválida o revocada, operación fuera de la lista blanca, ping, entrega, reenvío (DUPLICADO), tipo desconocido (error permanente), otro lado caído (reintento con espera), tope de intentos, reintento manual, dos pasadas del worker a la vez (ninguna manda dos veces). |
 | `npm run test:red-convenios-deuda` | `scripts/test-red-convenios-deuda-e2e.ts` | G2a: propuesta y confirmación (CxC + cargo en A, CxP en B), reenvío y propuesta repetida, rechazo, anulación antes y después de confirmar, hash alterado, descuadre y reversión, falta de proveedor (error y «aplicar de nuevo»), moneda extranjera con cotización, duplicado con «forzar», corte de red, permisos IPC, bloqueo de pantallas comunes de CxC/CxP, cada mensaje solo desde su rol, payload igual al de Comercial. |
 | `npm run test:red-convenios-mov` | `scripts/test-red-convenios-mov-e2e.ts` | G2b: pago parcial y conciliación (payload de Comercial), duplicado y corte de red, pago total con diferencia dentro del tope, desembolso de préstamo, diferencia fuera del tope, rechazo y anulación, devolución, dólares (tope con la cotización `compraOficial`), mensajes alterados o fuera de rol, el flag `desdeRedConvenios` no entra por params. |
 | `npm run test:red-convenios-comp` | `scripts/test-red-convenios-comp-e2e.ts` | G2c: ciclo completo (propuesta, confirmación, aplicación en las dos), duplicado, rechazo, retiro, anulación de común acuerdo y anulación rechazada, hash alterado, permisos. |
 | `npm run test:red-convenios-vinculo` | `scripts/test-red-convenios-vinculo-e2e.ts` | G3: documento canónico (vectores de Comercial), alta con 0/1/más de 1 coincidencias, CI de relleno, versión vieja, baja, duplicado por uuid, tope diario, salientes FUNC_ALTA/FUNC_BAJA, `convenioEstadoFuncionarios`, aprobar con límite, permisos. |
-| `npm run test:red-convenios-lote` | `scripts/test-red-convenios-lote-e2e.ts` | G4 parcial, lado acreedora: armar, proponer, observación y v2, confirmación vieja/vigente, venta 23:30 del último día del mes, uuid v3 de la deuda, `convenioLoteEstado`, recepción de LOTE_PROPUESTO en la empleadora. aplicar, liquidación `CONSUMO_CONVENIO` y anulación (41/41 en SQLite y Postgres). |
 
 ### En SQLite (por defecto)
 
@@ -38,7 +37,6 @@ npm run test:red-convenios-deuda
 npm run test:red-convenios-mov
 npm run test:red-convenios-comp
 npm run test:red-convenios-vinculo
-npm run test:red-convenios-lote
 ```
 
 Resultado esperado: cada línea con `✓` y el script termina con código 0. Cualquier `✗` es falla.
@@ -55,7 +53,7 @@ Hace falta un Postgres local y bases **vacías de prueba** (nunca la de producci
 ```bash
 createdb red_test_mig && RED_PG=red_test_mig npm run test:red-convenios-migracion
 createdb red_test_b   && RED_PG_B=red_test_b npm run test:red-convenios-base
-for t in deuda mov comp vinculo lote; do
+for t in deuda mov comp vinculo; do
   dropdb --if-exists red_test_b && createdb red_test_b && RED_PG_B=red_test_b npm run test:red-convenios-$t
 done
 ```
@@ -64,8 +62,8 @@ Usá una base nueva por corrida para no arrastrar datos.
 
 ### Lo que viene
 
-- G4 **(en curso)**: la suite `test:red-convenios-lote` se completa con aplicar, revisión RRHH, liquidación
-  `CONSUMO_CONVENIO` y anulación.
+- G4 v2 **(en curso)**: el cierre por lote se eliminó; el e2e del cierre venta por venta (VENTA_CONVENIO,
+  CIERRE_PERIODO, deuda CONVENIO única, `CONVENIO_RED` en la liquidación) reemplaza a `test:red-convenios-lote`.
 - Antes del merge, además: `npm run build`, `check`, `test:all` y `test:locks-pg` sin fallas nuevas sobre develop.
 
 ---
@@ -169,19 +167,10 @@ rechazada (`comp-rechazar-anulacion`, con motivo). Solo con `RED_CONVENIOS_ADMIN
 | `vinculo-autorizacion` true/false | Marca la autorización de descuento firmada. |
 | RUC sin DV como documento | Inválido. |
 
-### B6. Cierre mensual por lote (G4 parcial; sin IPC ni pantalla: en curso)
+### B6. Cierre mensual (G4 v2, venta por venta; en curso)
 
-Con ventas a crédito de prueba de funcionarios vinculados:
-
-| Caso | Resultado esperado |
-|---|---|
-| Ciclo completo | A arma el lote (inicio ≤ fecha de venta < corte), B lo confirma. **(en curso)**: A aplica, cuotas cobradas sin mover caja, deuda CONVENIO. |
-| Observación | B observa ítems; A manda versión 2; B confirma la v2. |
-| Confirmación vieja | Un LOTE_CONFIRMADO de la v1 se ignora y A reenvía la vigente. |
-| Total ≤ 0 **(en curso)** | Se aplica sin deuda; el saldo pasa como ARRASTRE al lote siguiente. |
-| Anulación aceptada **(en curso)** | Se reabren las cuotas, se anulan los pagos del cliente y se repone su saldo; se anula la deuda. |
-| Anulación rechazada **(en curso)** | Con pagos, compensaciones o un ítem en liquidación no anulada: rechazada; se corrige con AJUSTE. |
-| Venta 23:30 del último día del mes | Cae en ese mes (hora de Asunción). |
+El cierre por lote se eliminó. Los casos del cierre venta por venta se documentan con el e2e nuevo (ver el plan
+`docs/planes/PLAN-red-convenios-g4v2.md`, sección Pruebas).
 
 ---
 

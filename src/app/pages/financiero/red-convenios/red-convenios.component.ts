@@ -17,6 +17,8 @@ import { RedDeudasComponent } from './red-deudas.component';
 import { RedPagosComponent } from './red-pagos.component';
 import { RedCompensacionesComponent } from './red-compensaciones.component';
 import { RedFuncionariosComponent } from './red-funcionarios.component';
+import { RedVentasComponent } from './red-ventas.component';
+import { RedCierresComponent } from './red-cierres.component';
 
 /**
  * Red de convenios entre empresas (#381, G1): encender/apagar, empresas par, claves y bandeja de envíos.
@@ -28,7 +30,7 @@ import { RedFuncionariosComponent } from './red-funcionarios.component';
   imports: [
     CommonModule, FormsModule, MatCardModule, MatButtonModule, MatIconModule, MatSlideToggleModule,
     MatFormFieldModule, MatInputModule, MatSelectModule, MatTooltipModule, MatSnackBarModule, MatProgressSpinnerModule, MatTabsModule,
-    RedDeudasComponent, RedPagosComponent, RedCompensacionesComponent, RedFuncionariosComponent,
+    RedDeudasComponent, RedPagosComponent, RedCompensacionesComponent, RedFuncionariosComponent, RedVentasComponent, RedCierresComponent,
   ],
   template: `
   <div class="red">
@@ -105,6 +107,8 @@ import { RedFuncionariosComponent } from './red-funcionarios.component';
       <mat-tab label="Pagos"><ng-template matTabContent><app-red-pagos [empresas]="estado?.empresas || []"></app-red-pagos></ng-template></mat-tab>
       <mat-tab label="Compensaciones"><ng-template matTabContent><app-red-compensaciones [empresas]="estado?.empresas || []"></app-red-compensaciones></ng-template></mat-tab>
       <mat-tab label="Funcionarios"><ng-template matTabContent><app-red-funcionarios [empresas]="estado?.empresas || []"></app-red-funcionarios></ng-template></mat-tab>
+      <mat-tab label="Compras a crédito"><ng-template matTabContent><app-red-ventas [empresas]="estado?.empresas || []"></app-red-ventas></ng-template></mat-tab>
+      <mat-tab label="Cierres"><ng-template matTabContent><app-red-cierres [empresas]="estado?.empresas || []"></app-red-cierres></ng-template></mat-tab>
     </mat-tab-group>
 
     <h3>Bandeja de envíos

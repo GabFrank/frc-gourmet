@@ -1,6 +1,10 @@
 import { DataSource } from 'typeorm';
 import { RedEmpresaPar, RedEnvio } from '../../../src/app/database/entities/red/red-convenios.entity';
 import { procesarBandeja, redHabilitada, Transporte } from './red-convenios.service';
+import { cerrarPeriodo, mesAnterior, reemitirSiCorresponde } from './red-cierre.service';
+import { RedCierre } from '../../../src/app/database/entities/red/red-venta.entity';
+import { enTransaccionSiPostgres } from '../../utils/tx.utils';
+import { getConfigBoolean } from '../../handlers/configuracion-rrhh.handler';
 
 /**
  * Worker de la bandeja de salida de la red de convenios (#381, G1). Corre SOLO en el proceso que levanta el
@@ -73,7 +77,10 @@ export function startRedConveniosWorker(ds: DataSource, intervaloMs = 30_000): v
     if (corriendo) return; // una pasada a la vez en este proceso
     corriendo = true;
     try {
-      if (await redHabilitada(ds)) await procesarBandeja(ds, transporteHttp);
+      if (await redHabilitada(ds)) {
+        await procesarBandeja(ds, transporteHttp);
+        await cierresDelPeriodo(ds);
+      }
     } catch (e: any) {
       console.error('[red-convenios] error en la pasada de la bandeja:', e?.message ?? e);
     } finally {
@@ -84,4 +91,54 @@ export function startRedConveniosWorker(ds: DataSource, intervaloMs = 30_000): v
     pasada();
     timer = setInterval(pasada, intervaloMs);
   }, 60_000);
+}
+
+// ── G4 v2: cierre del período (00:01 del día 1, hora de Asunción) ────────────
+
+let ultimoIntentoCierre = 0;
+
+/** Desde las 00:01 del día 1 y luego cada hora hasta lograrlo: cierra el mes anterior como vendedora con cada par activo. */
+export async function cierresDelPeriodo(ds: DataSource, ahora = new Date(), forzar = false): Promise<void> {
+  const dia = Number(ahora.toLocaleDateString('sv-SE', { timeZone: 'America/Asuncion' }).slice(8, 10));
+  const hm = ahora.toLocaleTimeString('sv-SE', { timeZone: 'America/Asuncion', hour12: false }).slice(0, 5);
+  if (!forzar && (Date.now() - ultimoIntentoCierre) < 3_600_000) return;
+  const periodo = mesAnterior(ahora);
+  const pares = await ds.getRepository(RedEmpresaPar).find({ where: { activo: true } });
+  let pendientes = 0;
+  for (const par of pares) {
+    try {
+      await enTransaccionSiPostgres(ds, async (m: any) => {
+        // Cambios antes de confirmar: reemitir con version+1.
+        await reemitirSiCorresponde(m, par.id);
+        if (!forzar && dia === 1 && hm < '00:01') return;
+        const c = await m.getRepository(RedCierre).findOne({ where: { empresaParId: par.id, rol: 'VENDEDORA', periodo } });
+        if (c && (c.estado === 'CONFIRMADO' || c.estado === 'ENVIADO' || c.estado === 'DESCUADRE')) return;
+        const r = await cerrarPeriodo(m, par.id, periodo);
+        if (r.estado === 'PENDIENTE_ENTREGA') pendientes++;
+      });
+    } catch (e: any) {
+      pendientes++;
+      console.error(`[red-convenios] cierre par=${par.id} periodo=${periodo}:`, e?.message ?? e);
+    }
+  }
+  if (!pendientes) ultimoIntentoCierre = Date.now();
+  await borradoresAutomaticos(ds, periodo);
+}
+
+/**
+ * Borradores automáticos (flag `rrhh.liquidacion.auto.enabled`, apagado por defecto): solo cuando todos los cierres
+ * EMPLEADORA del período están CONFIRMADOS.
+ * TODO(G4 v2): la generación del borrador vive dentro del IPC `generar-liquidacion-borrador` (con permiso del usuario);
+ * falta extraerla a una función reutilizable para llamarla desde acá.
+ */
+async function borradoresAutomaticos(ds: DataSource, periodo: string): Promise<void> {
+  if (!(await getConfigBoolean(ds, 'rrhh.liquidacion.auto.enabled', false).catch(() => false))) return;
+  const pares = await ds.getRepository(RedEmpresaPar).find({ where: { activo: true } });
+  const cierres = await ds.getRepository(RedCierre).find({ where: { rol: 'EMPLEADORA', periodo } });
+  const faltan = pares.filter((p) => !cierres.some((c) => c.empresaParId === p.id && c.estado === 'CONFIRMADO'));
+  if (faltan.length) {
+    console.warn(`[red-convenios] borradores ${periodo}: faltan ${faltan.length} cierre(s) confirmados; se reintenta en una hora`);
+    return;
+  }
+  console.log(`[red-convenios] borradores ${periodo}: cierres confirmados (generación automática pendiente de implementar)`);
 }

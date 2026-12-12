@@ -38,6 +38,7 @@ import { assertCajaAbiertaSiVino } from '../utils/caja-abierta.utils';
 import { ajustarSaldoCliente, ajustarSaldoCuentaBancaria } from '../utils/saldo-atomico.utils';
 import { sincronizarPedidosPorCierreDeVenta } from '../utils/pedido-online-sync.utils';
 import { clienteBloqueado, reservadoWeb, ventaTieneCpcActiva } from '../utils/credito-tienda.utils';
+import { anularVentaRedDeVenta, crearVentaRedEnCobro, gateCreditoRed } from '../services/red/red-venta.service';
 
 function calcularEstadoCuota(monto: number, montoCobrado: number): CuentaPorCobrarCuotaEstado {
   if (montoCobrado >= monto) return CuentaPorCobrarCuotaEstado.COBRADO;
@@ -57,6 +58,8 @@ const round2 = (v: number) => +Number(v).toFixed(2);
 async function cancelarCpcEnTx(manager: EntityManager, cpc: CuentaPorCobrar, motivo: string, cu: Usuario | null | undefined): Promise<void> {
   const id = cpc.id;
   const montoOriginal = Number(cpc.montoTotal);
+  // G4 v2: si la CPC era una venta de la red, se anula y se avisa a la empleadora (VENTA_ANULADA).
+  await anularVentaRedDeVenta(manager, { cpcId: id }, motivo || 'venta a crédito cancelada');
   cpc.estado = CuentaPorCobrarEstado.CANCELADO;
   cpc.fechaCancelacion = new Date();
   cpc.motivoCancelacion = motivo;
@@ -1159,6 +1162,9 @@ export function registerCuentasPorCobrarHandlers(
       const montoTotal = Number(data.montoTotal);
       if (!montoTotal || montoTotal <= 0) throw new Error('El monto debe ser mayor a cero');
 
+      // G4 v2 (#381): cliente vinculado por la red → exige conexión con la empleadora y respeta su LIMITE_ASIGNADO.
+      await gateCreditoRed(queryRunner.manager, cliente.id, montoTotal, Number(cliente.saldoActual) || 0);
+
       // Límite de crédito (decisión 2026-11-09): se respeta siempre. Sin límite cargado no hay
       // crédito, y pasarse no se puede aprobar «igual» (antes avisaba y se forzaba).
       const limite = Number(cliente.limite_credito) || 0;
@@ -1272,6 +1278,8 @@ export function registerCuentasPorCobrarHandlers(
       });
       await setEntityUserTracking(dataSource, cpcEntity, cu?.id, false);
       const cpcSaved = await queryRunner.manager.save(CuentaPorCobrar, cpcEntity);
+      // G4 v2: copia VENDEDORA + VENTA_CONVENIO en la misma transacción del cobro (no hace nada si no es de la red).
+      await crearVentaRedEnCobro(queryRunner.manager, venta, cliente, cpcSaved);
 
       for (let i = 0; i < cantidadCuotas; i++) {
         const venc = new Date(fechaInicio);

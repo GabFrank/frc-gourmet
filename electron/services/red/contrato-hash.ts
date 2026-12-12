@@ -2,7 +2,7 @@ import { createHash } from 'crypto';
 
 /**
  * Red de convenios (#381): hash v1 de los documentos que se intercambian con FRC Comercial.
- * Tiene que dar EXACTAMENTE lo mismo que el código Java de Comercial (`LoteHash.calcular`),
+ * Tiene que dar EXACTAMENTE lo mismo que el código Java de Comercial (`DeudaHash`, `VentaRedHash`, ...),
  * así que replica `LocalDateTime.toString()` y `BigDecimal.toPlainString()`.
  * Contrato: docs/convenios/contrato-red.md.
  */
@@ -110,51 +110,6 @@ export function escalaMoneda(monedaIso: string): number {
 
 const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
 
-export interface LoteItemHash {
-  itemUuid: string;
-  tipo: 'CONSUMO' | 'AJUSTE' | 'ARRASTRE';
-  idRemoto?: number | string | null;
-  documento?: string | null;
-  nombre?: string | null;
-  ventaCreditoId?: number | string | null;
-  sucursalId?: number | string | null;
-  cuotaId?: number | string | null;
-  cuotaSucursalId?: number | string | null;
-  /** Ya formateada con `javaLocalDateTime`, o null en AJUSTE/ARRASTRE. */
-  fechaVenta?: string | null;
-  monto: number | string;
-  ajusteDe?: string | null;
-}
-
-export interface LoteHash {
-  uuid: string;
-  version: number;
-  rucAcreedora: string;
-  rucEmpleadora: string;
-  tipo: 'MENSUAL' | 'EGRESO';
-  periodo: string; // YYYY-MM
-  inicio: string; // javaLocalDateTime
-  corte: string; // javaLocalDateTime
-  monedaIso: string;
-  total: number | string;
-  items: LoteItemHash[];
-}
-
-/** Hash v1 del lote (contrato-lote.md). SHA-256 en hex. */
-export function hashLote(l: LoteHash): string {
-  const cabecera = [
-    'v1', l.uuid, l.version, l.rucAcreedora, l.rucEmpleadora, l.tipo, l.periodo, l.inicio, l.corte,
-    vacio(l.monedaIso).toUpperCase(), montoPlano(l.total, 0),
-  ].map(vacio).join('|');
-  const items = [...l.items]
-    .sort((a, b) => (a.itemUuid < b.itemUuid ? -1 : a.itemUuid > b.itemUuid ? 1 : 0))
-    .map((i) => [
-      i.itemUuid, i.tipo, i.idRemoto, i.documento, textoCanonico(i.nombre),
-      i.ventaCreditoId, i.sucursalId, i.cuotaId, i.cuotaSucursalId, i.fechaVenta, montoPlano(i.monto, 0), i.ajusteDe,
-    ].map(vacio).join('|'));
-  return sha256([cabecera, ...items].join('\n'));
-}
-
 export interface DeudaHashDatos {
   uuid: string;
   tipo: string;
@@ -199,4 +154,124 @@ export function hashCompensacion(uuid: string, rucProponente: string, rucArbitra
                                  items: { deuda: string; monto: number | string }[]): string {
   const partes = items.map((it) => `${it.deuda.toLowerCase()}:${montoPlano(it.monto, 2, 'HALF_UP')}`).sort(compararJava);
   return sha256([uuid.toLowerCase(), rucProponente, rucArbitra, iso, montoPlano(monto, 2, 'HALF_UP'), partes.join(';')].join('|'));
+}
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * Red venta por venta (#746 F4 v2): huellas v1 de venta y de cierre, idénticas a `VentaRedHash` de Comercial.
+ * Montos en guaraníes enteros, fechas en hora de Asunción a segundos con su zona, nulos como vacío, textos con
+ * trim de Java y NFC. Contrato: docs/convenios/contrato-venta.md.
+ * ------------------------------------------------------------------------------------------------------------- */
+
+/** Un instante: Date o texto ISO con zona (como `OffsetDateTime.parse`). */
+export type InstanteRed = Date | string;
+
+function aDate(f: InstanteRed): Date {
+  const d = f instanceof Date ? f : new Date(f);
+  if (Number.isNaN(d.getTime())) throw new Error(`Fecha inválida para el hash: ${String(f)}`);
+  return d;
+}
+
+/**
+ * `VentaRedHash.fecha`: el instante en la zona de Asunción, truncado a segundos, con el patrón
+ * `yyyy-MM-dd'T'HH:mm:ssxxx` (p. ej. `2026-12-31T23:59:59-03:00`). La zona sale de la base de husos horarios,
+ * igual que `ZoneId.of("America/Asuncion")` en Java.
+ */
+export function fechaRed(f: InstanteRed): string {
+  const d = aDate(f);
+  const ms = Math.floor(d.getTime() / 1000) * 1000;
+  const l = aHoraAsuncion(new Date(ms));
+  const localComoUtc = Date.UTC(l.anio, l.mes - 1, l.dia, l.hora, l.minuto, l.segundo ?? 0);
+  const desfaseMin = Math.round((localComoUtc - ms) / 60000);
+  const signo = desfaseMin < 0 ? '-' : '+';
+  const abs = Math.abs(desfaseMin);
+  return `${String(l.anio).padStart(4, '0')}-${dos(l.mes)}-${dos(l.dia)}T${dos(l.hora)}:${dos(l.minuto)}:${dos(l.segundo ?? 0)}`
+    + `${signo}${dos(Math.floor(abs / 60))}:${dos(abs % 60)}`;
+}
+
+/** `VentaRedHash.periodoDe`: período `aaaa-mm` del instante en hora de Asunción. */
+export function periodoDe(f: InstanteRed): string {
+  const l = aHoraAsuncion(aDate(f));
+  return `${String(l.anio).padStart(4, '0')}-${dos(l.mes)}`;
+}
+
+/** `String.valueOf(x)` de Java: null queda «null». */
+const valueOfJava = (x: unknown) => (x === null || x === undefined ? 'null' : String(x));
+
+export interface VentaRedHashDatos {
+  uuid: string;
+  version: number;
+  rucVendedora?: string | null;
+  rucEmpleadora?: string | null;
+  idRemoto?: string | null;
+  tipoDoc?: string | null;
+  documento?: string | null;
+  nombre?: string | null;
+  ventaIdOrigen?: string | null;
+  comprobante?: string | null;
+  sucursalId?: number | string | null;
+  fecha: InstanteRed;
+  periodo: string; // YYYY-MM
+  fueraTermino: boolean;
+  monedaIso: string;
+  monto: number | string | bigint;
+}
+
+/** `VentaRedHash.venta`: huella v1 de una venta en una versión. SHA-256 en hex. */
+export function hashVentaRed(v: VentaRedHashDatos): string {
+  return sha256([
+    'v1', v.uuid.toLowerCase(), String(v.version), textoCanonico(v.rucVendedora), textoCanonico(v.rucEmpleadora),
+    textoCanonico(v.idRemoto), textoCanonico(v.tipoDoc), textoCanonico(v.documento), textoCanonico(v.nombre),
+    textoCanonico(v.ventaIdOrigen), textoCanonico(v.comprobante), vacio(v.sucursalId), fechaRed(v.fecha),
+    v.periodo, String(v.fueraTermino), v.monedaIso.toUpperCase(), montoPlano(v.monto, 0),
+  ].join('|'));
+}
+
+export interface CierreRedVenta {
+  ventaUuid: string;
+  version: number;
+  estado: string;
+  monto: number | string | bigint;
+}
+
+export interface CierreRedAjuste {
+  ajusteUuid: string;
+  ventaUuid?: string | null;
+  monto: number | string | bigint;
+}
+
+export interface CierreRedHashDatos {
+  uuid: string;
+  version: number;
+  rucVendedora?: string | null;
+  rucEmpleadora?: string | null;
+  periodo: string; // YYYY-MM
+  total: number | string | bigint;
+  ventas: CierreRedVenta[];
+  ajustes: CierreRedAjuste[];
+  /** Saldo negativo de un cierre anterior: solo si `saldoAnterior` != 0 se agrega la línea `saldo|uuid|monto`. */
+  cierreAnteriorUuid?: string | null;
+  saldoAnterior?: number | string | bigint | null;
+}
+
+/** `VentaRedHash.cierre` (con o sin saldo anterior): cabecera + ventas y ajustes ordenados. SHA-256 en hex. */
+export function hashCierreRed(c: CierreRedHashDatos): string {
+  const lineas = [[
+    'v1', c.uuid.toLowerCase(), String(c.version), textoCanonico(c.rucVendedora), textoCanonico(c.rucEmpleadora),
+    c.periodo, montoPlano(c.total, 0),
+  ].join('|')];
+  lineas.push(...c.ventas
+    .map((v) => [valueOfJava(v.ventaUuid).toLowerCase(), valueOfJava(v.version), valueOfJava(v.estado),
+      montoPlano(valueOfJava(v.monto), 0)].join('|'))
+    .sort(compararJava));
+  lineas.push(...c.ajustes
+    .map((a) => [valueOfJava(a.ajusteUuid).toLowerCase(), montoPlano(valueOfJava(a.monto), 0)].join('|'))
+    .sort(compararJava));
+  const saldo = c.saldoAnterior === null || c.saldoAnterior === undefined ? '0' : montoPlano(c.saldoAnterior, 0);
+  if (saldo !== '0') {
+    if (c.cierreAnteriorUuid === null || c.cierreAnteriorUuid === undefined) {
+      throw new Error('Cierre con saldo anterior sin el uuid del cierre anterior');
+    }
+    lineas.push(`saldo|${c.cierreAnteriorUuid.toLowerCase()}|${saldo}`);
+  }
+  return sha256(lineas.join('\n'));
 }

@@ -88,11 +88,11 @@ async function main() {
   const otraVez = await esquema();
   ok(TABLAS.every((t) => JSON.stringify(otraVez[t]) === JSON.stringify(con[t])), 'up de nuevo deja las mismas tablas');
 
-  // G4 (RedConveniosLote) es la última; luego G3 (RedConveniosVinculo) y G2c (RedConveniosCompensacion). G2a y G2b quedan cubiertas por el up completo.
+  // G4 v2 (RedConveniosVenta) es la última; luego G3 (RedConveniosVinculo) y G2c (RedConveniosCompensacion). G2a y G2b quedan cubiertas por el up completo.
   const DEUDA = ['red_compensaciones', 'red_compensacion_items', 'red_compensacion_eventos'];
-  ok(/RedConveniosLote/.test(migs[migs.length - 1]) && /RedConveniosVinculo/.test(migs[migs.length - 2])
+  ok(/RedConveniosVenta/.test(migs[migs.length - 1]) && /RedConveniosVinculo/.test(migs[migs.length - 2])
     && /RedConveniosCompensacion/.test(migs[migs.length - 3]),
-    'RedConveniosLote (G4) es la última, luego RedConveniosVinculo (G3) y RedConveniosCompensacion (G2c)', migs.slice(-3));
+    'RedConveniosVenta (G4 v2) es la última, luego RedConveniosVinculo (G3) y RedConveniosCompensacion (G2c)', migs.slice(-3));
   const conD = await esquema();
   const difsD: string[] = [];
   for (const meta of ds.entityMetadatas.filter((m) => DEUDA.includes(m.tableName))) {
@@ -100,19 +100,27 @@ async function main() {
     if (JSON.stringify(ent) !== JSON.stringify(conD[meta.tableName])) difsD.push(`${meta.tableName}: ${JSON.stringify(ent)} vs ${JSON.stringify(conD[meta.tableName])}`);
   }
   ok(DEUDA.every((t) => !!conD[t]) && difsD.length === 0, 'G2c: up crea las tres tablas de compensación como sus entidades', difsD);
-  // G4 (la última): sus tablas como sus entidades; su down borra solo esas tres.
-  const LOTE = ['red_lotes', 'red_lote_items', 'red_lote_eventos'];
+  // G4 v2 (la última): sus cinco tablas como sus entidades, sin las del lote; su down borra solo esas cinco.
+  const VENTA = ['red_ventas', 'red_venta_descuentos', 'red_cierres', 'red_cierre_ajustes', 'red_limites'];
   const difsL: string[] = [];
-  for (const meta of ds.entityMetadatas.filter((m) => LOTE.includes(m.tableName))) {
+  const metasV = ds.entityMetadatas.filter((m) => VENTA.includes(m.tableName));
+  ok(metasV.length === VENTA.length, 'G4: las cinco entidades de venta están registradas', metasV.map((m) => m.tableName));
+  for (const meta of metasV) {
     const ent = meta.columns.map((c) => c.databaseName).sort();
     if (JSON.stringify(ent) !== JSON.stringify(conD[meta.tableName])) difsL.push(`${meta.tableName}: ${JSON.stringify(ent)} vs ${JSON.stringify(conD[meta.tableName])}`);
   }
-  ok(LOTE.every((t) => !!conD[t]) && difsL.length === 0, 'G4: up crea red_lotes, red_lote_items y red_lote_eventos como sus entidades', difsL);
+  ok(VENTA.every((t) => !!conD[t]) && difsL.length === 0, 'G4: up crea red_ventas, red_venta_descuentos, red_cierres, red_cierre_ajustes y red_limites como sus entidades', difsL);
+  ok(['red_lotes', 'red_lote_items', 'red_lote_eventos'].every((t) => !conD[t]), 'G4: no quedan las tablas del lote');
+  await ds.query(`INSERT INTO "red_cierres" ("uuid", "rol", "empresa_par_id", "ruc_vendedora", "ruc_empleadora", "periodo", "total", "ventas", "ajustes", "estado") VALUES ('c-1', 'VENDEDORA', 1, '80000001-1', '80000002-2', '2026-11', 1000, '[]', '[]', 'CONFIRMADO')`);
+  let bloqueo = false;
+  try { await ds.undoLastMigration({ transaction: 'each' }); } catch { bloqueo = true; }
+  ok(bloqueo && !!(await esquema())['red_cierres'], 'G4: down se niega si hay un cierre CONFIRMADO');
+  await ds.query(`DELETE FROM "red_cierres"`);
   await ds.undoLastMigration({ transaction: 'each' });
   const sinL = await esquema();
   const esperadoL = { ...conD };
-  LOTE.forEach((t) => delete esperadoL[t]);
-  ok(canon(sinL) === canon(esperadoL), 'G4: down borra solo sus tres tablas');
+  VENTA.forEach((t) => delete esperadoL[t]);
+  ok(canon(sinL) === canon(esperadoL), 'G4: down borra solo sus cinco tablas');
   // G3: su down borra solo convenio_vinculo.
   await ds.undoLastMigration({ transaction: 'each' });
   const sinV = await esquema();

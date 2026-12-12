@@ -130,7 +130,7 @@
     "test:red-convenios-mov": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-red-convenios-mov-e2e.ts",
     "test:red-convenios-comp": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-red-convenios-comp-e2e.ts",
     "test:red-convenios-vinculo": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-red-convenios-vinculo-e2e.ts",
-    "test:red-convenios-lote": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-red-convenios-lote-e2e.ts",
+    "test:red-convenios-venta": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-red-convenios-venta-e2e.ts",
     "test:red-convenios-migracion": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-red-convenios-migracion.ts",
     "test:red-contrato-hash": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-red-contrato-hash-e2e.ts",
     "test:cpc-lote": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-cpc-lote-e2e.ts",
@@ -191,7 +191,8 @@
     "test:clasificacion-compras": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-clasificacion-compras-e2e.ts",
     "test:costo-anular-compra": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-costo-anular-compra.ts",
     "test:caja-mayor-update": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-caja-mayor-update.ts",
-    "test:cpp-cuota-centavos": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-cpp-cuota-centavos.ts"
+    "test:cpp-cuota-centavos": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-cpp-cuota-centavos.ts",
+    "test:red-convenios-cierre": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-red-convenios-cierre-e2e.ts"
   },
   "private": true,
   "dependencies": {
