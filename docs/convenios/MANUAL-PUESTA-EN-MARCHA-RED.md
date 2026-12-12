@@ -13,7 +13,7 @@ Estado del desarrollo (10/12/2026, issue #381):
 | G2b | Pagos, cobros, desembolsos y devoluciones de esas deudas | Programada, con pestaña Pagos (sin mergear) |
 | G2c | Compensación de deudas (CxC contra CxP) | Programada, con pestaña Compensaciones (sin mergear) |
 | G3 | Alta y baja de funcionarios entre empresas | Programada, con pestaña Funcionarios (sin mergear) |
-| G4 | Cierre mensual por lote (descuento en liquidación) | Motor e IPC programados (`red-convenios-lote-*`): armar, proponer, revisión RRHH, aplicar con `CONSUMO_CONVENIO` y anulación. Pantalla del lote (en curso) |
+| G4 v2 | Venta por venta: cada compra a crédito viaja al momento, reclamos, descuento en la liquidación (`CONVENIO_RED`) y cierre del día 1 con una sola deuda | Motor, IPC (`red-venta-*`, `red-cierre-*`) y pestañas «Compras a crédito» y «Cierres». Borradores automáticos detrás de `rrhh.liquidacion.auto.enabled` (apagado) |
 
 Lo marcado «(en curso)» todavía no está en el sistema. Mientras la pantalla de una fase esté «(en curso)», sus
 operaciones existen en el servidor (métodos `red-convenios-*`) pero no tienen botones: no se usan en producción.
@@ -46,7 +46,7 @@ Se asignan en Sistema > Roles y permisos. Hay dos permisos nuevos, del módulo F
 | `RED_CONVENIOS_TESORERIA` | Tesorería | Ver las deudas y su historial. Registrar pagos, desembolsos, conciliaciones, diferencias, anulaciones y devoluciones de deudas (G2b). |
 
 - El menú «Red de convenios» hoy se muestra solo con `RED_CONVENIOS_ADMIN`.
-- **RRHH**: la revisión de los consumos de funcionarios de Don Franco antes de la liquidación (G4: por ahora por IPC/API; pantalla en curso). El
+- **RRHH**: la revisión de los consumos de funcionarios de Don Franco antes de la liquidación (pestaña «Compras a crédito», vista «Recibidas»). El
   permiso exacto para RRHH todavía no está definido en el código.
 - El sistema crea solo un usuario técnico «SISTEMA_RED_CONVENIOS» (inactivo y sin roles). Lo que llega de las
   otras empresas queda registrado a su nombre. **No lo actives ni le des roles.**
@@ -63,7 +63,7 @@ No prender la red con ningún par hasta tener todo esto tildado:
       nombre de persona, revisados y corregidos. Es una tarea aparte, con backup y OK de Gabriel.
 - [ ] **Validación legal** del descuento en liquidación (la misma que pidió Comercial).
 - [ ] **Autorización de descuento firmada** por cada funcionario de Don Franco que compra en Bodega o Farmacia.
-      Sin ella, su consumo no entra a la liquidación (G4: por ahora por IPC/API; pantalla en curso).
+      Sin ella, su consumo se marca «no descontar» (sigue en la deuda entre empresas).
 - [ ] Cliente y proveedor que representan a cada empresa par, creados en Gourmet (paso 4).
 - [ ] Backup reciente de la base.
 
@@ -79,8 +79,8 @@ Financiero > Red de convenios > Empresas. Una fila por empresa (Bodega Franco, F
 | Cliente | El cliente de Gourmet que representa a la empresa. Ahí van las deudas **a favor** de Don Franco (CxC). Tiene que existir. |
 | Proveedor | El proveedor de Gourmet que representa a la empresa. Ahí van las deudas **de** Don Franco con ella (CxP). Tiene que existir. |
 | Convenio | El convenio de sus funcionarios (hoy: 1 «Funcionarios Bodega», 2 «Funcionarios Farmacia»). Se usa en G3 y G4. |
-| Día de corte | Día del mes en que se cierra el lote (1 a 31). Se usa en G4. |
-| Inicio de la red | Fecha (AAAA-MM-DD) desde la que se toman ventas para el cierre. Se usa en G4. |
+| Día de corte | Ya no se usa: el período es el mes calendario y se cierra el día 1 a las 00:01. |
+| Inicio de la red | Fecha (AAAA-MM-DD) desde la que «Sincronizar ventas» manda las compras a crédito ya hechas. |
 | Activa | Dejala **apagada** hasta terminar los pasos 5 y 6. |
 
 Consejo: si el cliente o el proveedor de la empresa todavía no existen, crealos antes en Personas > Clientes y
@@ -179,19 +179,35 @@ dos sentidos → saldos iniciales → recién después, operación diaria.
   La baja (`FUNC_BAJA`) deja el vínculo en **BAJA** y apaga el crédito; no borra ni toca la deuda. También se marca
   si el funcionario firmó la **autorización de descuento**. Los funcionarios de Don Franco con convenio viajan solos
   a cada par al darlos de alta o de baja.
-- **Cierre mensual** (G4, parcial): al día de corte, Gourmet arma un lote por empresa con las cuotas a crédito de
-  sus funcionarios del período (BORRADOR) y lo **propone** (`LOTE_PROPUESTO`); el otro lado confirma u observa
-  ítems y la respuesta vuelve sola (OBSERVADO / CONFIRMADO). **(en curso)**: aplicar el lote (cuotas cobradas
-  contra la cuenta de la empresa, sin mover caja, y deuda CONVENIO), la revisión de RRHH, el consumo de funcionarios
-  de Don Franco en la liquidación como `CONSUMO_CONVENIO` (solo con autorización firmada), la anulación del lote,
-  los métodos y la pantalla de lotes.
+- **Compras a crédito venta por venta** (G4 v2): cuando un funcionario vinculado de otra empresa compra a crédito en
+  Don Franco, la venta viaja **en el momento** a su empresa (`VENTA_CONVENIO`). **Sin conexión no hay convenio**: si la
+  red está encendida y no hubo contacto con esa empresa en los últimos 5 minutos, o hay envíos trabados, la caja no deja
+  cerrar la venta a crédito de ese funcionario y avisa «Sin conexión con <empresa>… Cobrá con otro medio». Con la red
+  apagada, la caja funciona como siempre. Antes de encender, avisar a los cajeros de Don Franco.
+- Del lado de Don Franco como empleador (pestaña «Compras a crédito», vista «Recibidas»), RRHH puede **reclamar** una
+  compra (no la reconoce, monto, no es funcionario), **retirar** el reclamo, marcar **no descontar** (sigue en la deuda
+  entre empresas) o **vincular** una compra que llegó sin funcionario. En la vista «Emitidas», el administrador puede
+  **corregir** el monto, **anular** o **rechazar un reclamo** con evidencia.
+- **Liquidación**: el borrador trae una línea por empresa («COMPRAS EN <empresa> - aaaa-mm», concepto `CONVENIO_RED`)
+  con las compras vigentes, de la más vieja a la más nueva, sin pasar el neto. El detalle por compra es el anexo del
+  recibo. Al guardar el borrador se le avisa a la otra empresa (`DESCUENTO_APLICADO`) y ella le repone el crédito al
+  funcionario, sin mover caja. Si se rearma o anula, se revierte. Una compra ya descontada que después se anula o baja
+  de monto vuelve como reintegro (`CONVENIO_RED_REINTEGRO`) en la liquidación siguiente.
+- **Cierre del día 1** (pestaña «Cierres»): a las 00:01 la empresa que vendió cierra el mes anterior con cada empresa.
+  No sale mientras queden compras de ese par sin entregar. La otra lo compara y lo confirma (o avisa el descuadre) y
+  queda **una sola deuda CONVENIO** por empresa y mes. Un cierre confirmado no se reabre: lo que cambie después entra
+  como ajuste en el mes siguiente. Si el total da a favor de la otra empresa, pasa al cierre siguiente o se cancela a
+  mano con «Cancelar saldo» (deuda PRESTAMO que la otra confirma).
+- **Borradores automáticos**: con `rrhh.liquidacion.auto.enabled` encendido (apagado por defecto), cuando todos los
+  cierres del mes están confirmados el sistema arma solo los borradores de liquidación. Aprobar y pagar sigue siendo
+  manual.
 
-## 10. Primer mes en paralelo (G4: por ahora por IPC/API; pantalla en curso)
+## 10. Primer mes en paralelo
 
 Los primeros 1 o 2 meses:
 - se sigue pidiendo y usando **el PDF de siempre** para descontar,
-- la red arma el lote igual, y se **compara** lote contra PDF, línea por línea,
-- **no** se descuenta dos veces: el par queda en modo «solo comparar» hasta que las dos administraciones den el OK.
+- la red arma el cierre igual, y se **compara** el reporte del período contra el PDF, línea por línea,
+- **no** se descuenta dos veces: mientras tanto no se guardan borradores con `CONVENIO_RED` (o se marca «no descontar»).
 - Recién con dos cierres iguales (o diferencias explicadas) se pasa a descontar por la red y se deja el PDF.
 
 ## 11. Monitoreo de la bandeja
@@ -217,12 +233,17 @@ Pestaña Bandeja. Revisar **todos los días** los primeros meses, después una v
 - **Mensajes en vuelo**: los que estaban por salir quedan PENDIENTE y salen solos al volver a prender. Los que el
   par nos mande mientras está apagado esperan en su bandeja y reintentan. Nada se pierde ni se duplica.
 - **Si las dos empresas quedan desparejas** (una aplicó y la otra no): no corregir a mano en CxC/CxP. Se reconcilia
-  por la red (el receptor ya responde la consulta de estado del lote; la reconciliación del lote está en curso) o se anula de común acuerdo.
-- **Anulaciones**: una deuda se anula con «Pedir anulación» desde quien la propuso, solo mientras está PROPUESTO. Un lote ya
-  aplicado se anula solo si no tiene pagos, compensaciones ni liquidación sin anular (G4: por ahora por IPC/API; pantalla en curso); si no, se
-  corrige con un AJUSTE en el lote siguiente.
+  por la red (cada cierre se compara venta por venta y un descuadre trae el detalle) o se anula de común acuerdo.
+- **Anulaciones**: una deuda se anula con «Pedir anulación» desde quien la propuso, solo mientras está PROPUESTO. Un cierre
+  confirmado no se reabre: se corrige con un ajuste en el cierre siguiente.
+- **Apagado seguro a mitad de mes**: apagar el interruptor deja como están las compras vigentes, los reclamos y los
+  cierres sin respuesta; la bandeja guarda los envíos y salen sin duplicarse al volver a encender. Mientras está
+  apagada, la caja cobra a los vinculados como a cualquier cliente (sin viajar a la otra empresa): al volver a encender,
+  «Sincronizar ventas» manda las que faltan.
 - **Clave comprometida**: revocá la clave entrante de ese par y emití otra. Pedile al par que haga lo mismo con la suya.
 - **Pasar una deuda a manual**: existe la marca `manual_desde` que devuelve una cuenta de la red a las pantallas
   comunes. Hoy no tiene botón: se hace solo con desarrollo y OK de Gabriel.
+- La migración de bajada de G4 v2 se niega si ya hay cierres confirmados o liquidaciones con `CONVENIO_RED`: desde el
+  primer cierre real, la vuelta atrás es apagar la red.
 - Las tablas nuevas se pueden quitar con las migraciones de bajada (las migraciones no tocan datos existentes). Lo
   ya operado (cobros, altas) no se deshace con eso: se deshace con anulaciones.

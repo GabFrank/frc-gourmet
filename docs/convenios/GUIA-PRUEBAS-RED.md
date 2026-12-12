@@ -2,7 +2,7 @@
 
 Tres partes: (a) pruebas automáticas, (b) pruebas manuales con dos instalaciones, (c) pruebas de cobro real y de
 liquidación. G2b (pagos), G2c (compensación) y G3 (alta/baja) ya tienen motor, IPC y suites automáticas; sus pantallas están
-«(en curso)», así que a mano se prueban por IPC/API. Actualización 10/12: G2b, G2c y G3 ya tienen pestañas en Financiero > Red de convenios; G4 tiene motor e IPC completos (aplicar, `CONSUMO_CONVENIO`, anulación) y le falta solo la pantalla del lote, así que se prueba por IPC/API. Donde abajo dice «(en curso)» para G2b–G4, vale esta nota.
+«(en curso)», así que a mano se prueban por IPC/API. Actualización 12/12: todas las partes tienen pestaña en Financiero > Red de convenios; el cierre por lote se reemplazó por G4 v2 (venta por venta, pestañas «Compras a crédito» y «Cierres»).
 
 **Regla de oro**: nunca contra Bodega ni Farmacia reales, ni contra la base de producción de Don Franco. Siempre con
 bases de prueba aisladas (SQLite temporal, una base Postgres de prueba o la copia `donfranco_copia`), RUC de prueba
@@ -60,10 +60,15 @@ done
 
 Usá una base nueva por corrida para no arrastrar datos.
 
-### Lo que viene
+### G4 v2 (venta por venta)
 
-- G4 v2 **(en curso)**: el cierre por lote se eliminó; el e2e del cierre venta por venta (VENTA_CONVENIO,
-  CIERRE_PERIODO, deuda CONVENIO única, `CONVENIO_RED` en la liquidación) reemplaza a `test:red-convenios-lote`.
+- `npm run test:red-convenios-venta` (dos instalaciones; `RED_PG_B=<base>` para Postgres): huella venta1, «sin conexión
+  no hay convenio» (red caída, bandeja trabada, cliente común, red apagada, límite asignado), VIGENTE /
+  PENDIENTE_VINCULO, reclamo, retiro, rechazo y los cambios cruzados (corrección y anulación).
+- `npm run test:red-convenios-cierre` (`RED_PG_B=<base>`): cierre frenado por envíos sin entregar, reemisión con
+  versión nueva, una sola deuda CONVENIO, descuadre por EN_RECLAMO, saldo negativo arrastrado y cancelado, reparto con
+  tope entre empresas, DESCUENTO_APLICADO / REVERTIDO sin mover caja.
+- `npm run test:red-contrato-hash`: los 4 vectores de Comercial (`VentaRedHashTest`).
 - Antes del merge, además: `npm run build`, `check`, `test:all` y `test:locks-pg` sin fallas nuevas sobre develop.
 
 ---
@@ -167,51 +172,47 @@ rechazada (`comp-rechazar-anulacion`, con motivo). Solo con `RED_CONVENIOS_ADMIN
 | `vinculo-autorizacion` true/false | Marca la autorización de descuento firmada. |
 | RUC sin DV como documento | Inválido. |
 
-### B6. Cierre mensual (G4 v2, venta por venta; en curso)
+### B6. Compras a crédito y cierre (G4 v2, venta por venta)
 
-El cierre por lote se eliminó. Los casos del cierre venta por venta se documentan con el e2e nuevo (ver el plan
-`docs/planes/PLAN-red-convenios-g4v2.md`, sección Pruebas).
+| Caso | Esperado |
+|---|---|
+| Venta a crédito a un vinculado con la red encendida y conexión | Se cobra; aparece en «Emitidas» y en la otra empresa como VIGENTE. |
+| Lo mismo con la otra empresa caída (más de 5 min sin contacto) | La caja no deja cerrar a crédito y dice «Sin conexión… Cobrá con otro medio». |
+| Venta a crédito a un cliente común | Igual que siempre. |
+| Reclamo desde «Recibidas» | Las dos quedan EN_RECLAMO; no se descuenta y pasa al período siguiente. |
+| «No descontar» | No entra al recibo; sigue en la deuda; la vendedora repone el crédito. |
+| Cierre del día 1 con una compra sin entregar | El cierre espera; sale cuando se entrega. |
+| Total del cierre negativo | Sin deuda; pasa al cierre siguiente o «Cancelar saldo». |
 
 ---
 
-## (c) Cobro real y liquidación (antes del merge de G4) — (en curso: aplicar el lote y `CONSUMO_CONVENIO` todavía no están programados)
+## (c) Cobro real y liquidación (antes del merge de G4 v2)
 
-Se hace **en la copia** `donfranco_copia`, nunca en producción.
+Se hace **en la copia** `donfranco_copia` o en la vista previa, nunca en producción.
 
-### C1. Cobro real del cierre (Gourmet acreedora)
+### C1. Cobro real (Gourmet vendedora)
 
-1. Backup de la copia. Anotar: saldo del cliente funcionario, cuotas abiertas, estado de caja.
-2. En el PdV de la copia, abrir caja y **vender a crédito** a un funcionario vinculado del par (dos ventas: una a
-   las 10:00 y otra a las 23:30 del último día del período).
-3. Vender y cobrar **al contado** una venta común (control).
-4. Cerrar la caja. Captura del cierre.
-5. Armar el lote del par y proponerlo. Confirmar desde el par de prueba. Aplicar.
-6. Verificar:
-   - la venta sigue igual (total, ítems, estado);
-   - la cuota de la CxC quedó cobrada (`PAGADA`) con un pago del cliente, por el cobro consolidado de fuente
-     `CUENTA_EMPRESA`;
-   - el saldo del cliente bajó exactamente lo cobrado;
-   - **la caja y la caja mayor no se movieron** (el cobro es contra la cuenta de la empresa);
-   - nació la deuda CONVENIO con el par por el total del lote;
-   - la venta al contado y su cobro quedaron igual que siempre.
-7. Anular el lote y verificar que todo vuelve: cuota abierta, pago anulado, saldo repuesto, deuda anulada.
+1. Backup de la copia. Anotar: saldo del cliente funcionario, estado de caja.
+2. Encender la red en la copia con un par de prueba que responda PING. Abrir caja y **vender a crédito** a un
+   funcionario vinculado del par, y **al contado** una venta común (control).
+3. Verificar: la venta y su CPC iguales a antes; la caja no se movió por la venta a crédito; nació la venta de la red
+   (VIGENTE) y el par la recibió; el ticket se imprime igual.
+4. Cortar el par (URL inválida) y esperar 5 minutos: la venta a crédito del vinculado se rechaza con el aviso; una
+   venta a crédito a un cliente común sigue funcionando.
+5. Apagar la red: la venta a crédito del vinculado vuelve a funcionar como siempre.
 
-Capturas: venta, cuota antes y después, saldo del cliente, cierre de caja, deuda CONVENIO, anulación.
+Capturas: venta, CPC, caja, pestaña «Compras a crédito» y el aviso de la caja.
 
-### C2. Liquidación con consumo de convenio (Gourmet empleadora)
+### C2. Liquidación (Gourmet empleadora)
 
-1. Funcionario de prueba de la copia con vínculo al par y **autorización de descuento** registrada; otro sin
-   autorización.
-2. Desde el par de prueba, mandar un lote con consumos de los dos.
-3. RRHH revisa: confirmar ítems, observar uno.
-4. Liquidar el sueldo del mes: el autorizado tiene el concepto `CONSUMO_CONVENIO`, limitado por el neto restante;
-   el no autorizado no (queda para cobrar aparte).
-5. Pagar la liquidación. Revertirla y verificar que el consumo vuelve a quedar pendiente.
-6. Verificar que la deuda CONVENIO del lado de Gourmet se confirmó sola cuando el total coincide.
+1. Funcionario de prueba con compras recibidas del par (una VIGENTE, una EN_RECLAMO, una NO_DESCONTAR).
+2. Generar el borrador del mes: una línea «COMPRAS EN <par> - aaaa-mm» solo con la VIGENTE, sin pasar el neto; anexo.
+3. Verificar en el par: DESCUENTO_APLICADO recibido y crédito repuesto sin mover caja.
+4. Anular la liquidación: DESCUENTO_REVERTIDO y crédito vuelto a ocupar.
 
-Capturas: revisión RRHH, recibo de liquidación con el concepto, reversión.
+Capturas: borrador con la línea, anexo, reversión.
 
 ### Comparación con el PDF (primer mes)
 
-Con los datos reales del mes anterior **en la copia**: generar el lote y compararlo, funcionario por funcionario,
-con el PDF que mandó cada empresa. Toda diferencia se explica antes de prender.
+Con los datos reales del mes anterior **en la copia**: armar el cierre y compararlo, funcionario por funcionario,
+con el PDF que mandó cada empresa (en G4 v2: el reporte del período de la pestaña «Compras a crédito»). Toda diferencia se explica antes de prender.
