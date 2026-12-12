@@ -56,3 +56,10 @@ POS/cobro en caja y factura no cambian (solo el gate de crédito a vinculados). 
 
 ## Entrega
 Rama `bot/ceo-frc-gourmet/feat-red-convenios-g4v2` desde la de docs (#391), PR borrador «feat(red-convenios): G4 v2 venta por venta», sin mergear; #389 queda reemplazado (se cierra al mergear la pila).
+
+## Observaciones de la auditoría del plan (se aplican al implementar)
+- **Apagado seguro:** procedimiento en el manual y prueba e2e de apagar la red a mitad de período: las ventas VIGENTES, reclamos y cierres en vuelo quedan como están, la bandeja conserva los envíos y al volver a encender se entregan sin duplicar; mientras está apagada, los vinculados se cobran con otro medio. El `down` de la migración solo sirve antes del primer cierre confirmado; después, la vuelta atrás es apagar la red.
+- **Entrega diferida al cierre:** el CIERRE_PERIODO de un par no sale mientras haya VENTA_CONVENIO/cambios de ese par sin entregar en la bandeja (el worker reintenta cada ciclo); prueba e2e con una venta de las 23:59:59 retenida en la bandeja y entregada después de las 00:01.
+- **Excepción operativa en caja:** con la red caída, el mensaje en caja dice qué hacer (cobrar con otro medio o anotar como consumo común con autorización del encargado según la regla actual del local); el manual de puesta en marcha incluye la comunicación a cajeros de Don Franco antes de encender.
+- **Tablas del lote:** el DROP enumera explícitamente red_lote, red_lote_item y red_lote_evento; verificar que ninguna instancia real aplicó 1795900000000 (solo bases de prueba de la estación).
+- **Datos personales:** viajan solo los campos del contrato; los logs de la red no guardan documento ni nombre, solo uuids y montos; las pantallas y RPC de ventas de la red exigen permiso RRHH/ADMIN/CONVENIO_ADMIN.
