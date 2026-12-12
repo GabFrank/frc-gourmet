@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'crypto';
+import { noDescontarReponer } from './red-venta-descuentos';
 import { DataSource, EntityManager, In, Not } from 'typeorm';
 import { RedEmpresaPar, RedEnvio, RedEnvioEstado, RedRecibido } from '../../../src/app/database/entities/red/red-convenios.entity';
 import { RedVinculo, RedVinculoEstado } from '../../../src/app/database/entities/red/red-vinculo.entity';
@@ -358,7 +359,8 @@ export async function noDescontar(m: EntityManager, uuid: string, motivo: string
   if (desc > 0) throw new Error('Ya descontada: reclamala');
   const ver = await cambiar(m, v, 'NO_DESCONTAR', { motivo: String(motivo ?? '').slice(0, 500) || null });
   await enviar(m, v, NO_DESCONTAR, ver, { motivo: motivo ?? null });
-  // TODO(G4v2-C): reponer crédito sin descontar (red-venta-descuentos.ts noDescontar) cuando C lo exporte.
+  // La deuda entre empresas se mantiene; a la vendedora se le repone el crédito sin descontar al funcionario.
+  await noDescontarReponer(m, await leer(m, v.id));
   return leer(m, v.id);
 }
 
