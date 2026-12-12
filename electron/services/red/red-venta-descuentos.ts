@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { EntityManager, In, LessThanOrEqual } from 'typeorm';
+import { EntityManager, In, IsNull, LessThanOrEqual } from 'typeorm';
 import { RedEmpresaPar } from '../../../src/app/database/entities/red/red-convenios.entity';
 import { RedCierreAjuste, RedVenta, RedVentaDescuento } from '../../../src/app/database/entities/red/red-venta.entity';
 import { CuentaPorCobrarCuota } from '../../../src/app/database/entities/financiero/cuenta-por-cobrar-cuota.entity';
@@ -59,14 +59,20 @@ export async function planificar(m: EntityManager, funcionarioId: number, period
   return out;
 }
 
-/** Reintegros (HABER) pendientes: ajustes negativos de la empleadora de ventas del funcionario ya descontadas. */
-export async function reintegros(m: EntityManager, funcionarioId: number): Promise<LineaRed[]> {
+/** Marca de un reintegro tomado por una liquidación (va en RedCierreAjuste.cierreUuid de la empleadora). */
+export const refReintegro = (liqId: number) => `LIQ:${liqId}`;
+
+/**
+ * Reintegros (HABER) pendientes: ajustes negativos de la empleadora de ventas del funcionario ya descontadas, sin
+ * liquidación (`cierreUuid` null) o ya tomados por esta misma (`LIQ:<liqId>`), como `reintegros` de Comercial.
+ */
+export async function reintegros(m: EntityManager, funcionarioId: number, liqId: number | null = null): Promise<LineaRed[]> {
   const ventas = await m.getRepository(RedVenta).find({ where: { rol: 'EMPLEADORA', funcionarioId } });
   if (!ventas.length) return [];
   const porUuid = new Map(ventas.map((v) => [v.uuid, v]));
   const aj = await m.getRepository(RedCierreAjuste).find({ where: { rol: 'EMPLEADORA', ventaUuid: In([...porUuid.keys()]) } });
   const porPar = new Map<number, number>();
-  for (const a of aj) if (a.monto < 0 && a.cierreUuid == null) porPar.set(a.empresaParId, (porPar.get(a.empresaParId) ?? 0) - a.monto);
+  for (const a of aj) if (a.monto < 0 && (a.cierreUuid == null || (liqId != null && a.cierreUuid === refReintegro(liqId)))) porPar.set(a.empresaParId, (porPar.get(a.empresaParId) ?? 0) - a.monto);
   const out: LineaRed[] = [];
   for (const [parId, monto] of porPar) out.push({ parId, descripcion: `REINTEGRO COMPRAS EN ${await nombrePar(m, parId)}`, monto });
   return out;
@@ -87,8 +93,24 @@ async function aplicar(m: EntityManager, v: RedVenta, periodo: string, monto: nu
   return d;
 }
 
-/** Revierte los descuentos vigentes de una liquidación (anulada o rearmada) y avisa a cada vendedora. */
+/** La liquidación suelta los reintegros que había tomado (quedan pendientes para la próxima). */
+export async function liberarReintegros(m: EntityManager, liqId: number): Promise<void> {
+  await m.getRepository(RedCierreAjuste).update({ rol: 'EMPLEADORA', cierreUuid: refReintegro(liqId) }, { cierreUuid: null });
+}
+
+/** La liquidación toma los reintegros pendientes del funcionario (los que ya tenía se liberan y se vuelven a tomar). */
+async function tomarReintegros(m: EntityManager, liqId: number, funcionarioId: number, hayRenglon: boolean): Promise<void> {
+  await liberarReintegros(m, liqId);
+  if (!hayRenglon) return;
+  const ventas = await m.getRepository(RedVenta).find({ where: { rol: 'EMPLEADORA', funcionarioId } });
+  if (!ventas.length) return;
+  const aj = await m.getRepository(RedCierreAjuste).find({ where: { rol: 'EMPLEADORA', ventaUuid: In(ventas.map((v) => v.uuid)), cierreUuid: IsNull() } });
+  for (const a of aj) if (a.monto < 0) await m.getRepository(RedCierreAjuste).update({ id: a.id }, { cierreUuid: refReintegro(liqId) });
+}
+
+/** Revierte los descuentos vigentes de una liquidación (anulada o rearmada), suelta sus reintegros y avisa a cada vendedora. */
 export async function revertir(m: EntityManager, liqId: number, motivo: 'BORRADOR_REARMADO' | 'LIQUIDACION_ANULADA' | string): Promise<number> {
+  await liberarReintegros(m, liqId);
   const r = m.getRepository(RedVentaDescuento);
   const l = await r.find({ where: { rol: 'EMPLEADORA', liquidacionId: liqId, vigente: true } });
   for (const d of l) {
@@ -102,10 +124,14 @@ export async function revertir(m: EntityManager, liqId: number, motivo: 'BORRADO
 
 /**
  * Deja los descuentos de la red de esta liquidación iguales a sus ítems CONVENIO_RED (`items`: parId y monto de cada
- * línea): revierte los anteriores y reparte cada ítem por venta (prioridad por fecha).
+ * línea): revierte los anteriores y reparte cada ítem por venta (prioridad por fecha). Con `conReintegro` (la
+ * liquidación guardó un renglón CONVENIO_RED_REINTEGRO) toma los reintegros pendientes del funcionario: quedan con
+ * `cierreUuid = LIQ:<liqId>` y no vuelven a salir en otra liquidación hasta que esta se rearme o se anule.
  */
-export async function sincronizar(m: EntityManager, liqId: number, funcionarioId: number, periodo: string, items: { parId: number; monto: number }[]): Promise<void> {
+export async function sincronizar(m: EntityManager, liqId: number, funcionarioId: number, periodo: string, items: { parId: number; monto: number }[],
+                                  conReintegro = false): Promise<void> {
   await revertir(m, liqId, 'BORRADOR_REARMADO');
+  await tomarReintegros(m, liqId, funcionarioId, conReintegro);
   const ref = `LIQUIDACION:${liqId}`;
   for (const it of items) {
     let resto = Number(it.monto) || 0;

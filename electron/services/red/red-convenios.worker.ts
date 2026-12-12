@@ -4,7 +4,6 @@ import { procesarBandeja, redHabilitada, Transporte } from './red-convenios.serv
 import { cerrarPeriodo, mesAnterior, reemitirSiCorresponde } from './red-cierre.service';
 import { RedCierre, RedVenta } from '../../../src/app/database/entities/red/red-venta.entity';
 import { LiquidacionSueldo } from '../../../src/app/database/entities/rrhh/liquidacion-sueldo.entity';
-import { LiquidacionSueldoEstado } from '../../../src/app/database/entities/rrhh/liquidacion-sueldo-estado.enum';
 import { enTransaccionSiPostgres } from '../../utils/tx.utils';
 import { getConfigBoolean } from '../../handlers/configuracion-rrhh.handler';
 
@@ -130,7 +129,9 @@ export async function cierresDelPeriodo(ds: DataSource, ahora = new Date(), forz
 /**
  * Borradores automáticos (flag `rrhh.liquidacion.auto.enabled`, apagado por defecto): solo cuando todos los cierres
  * EMPLEADORA del período están CONFIRMADOS. Un borrador por funcionario con ventas EMPLEADORA VIGENTE del período que
- * todavía no tenga liquidación (no ANULADA) de ese período; idempotente. Si falta un cierre, se reintenta la hora siguiente.
+ * todavía no tenga liquidación de ese período (en cualquier estado); idempotente. Si falta un cierre, se reintenta la hora siguiente.
+ * Período: el mes anterior en Asunción, que es a la vez el período de la red y el `periodo` (mes de pago) de la
+ * liquidación, igual que `LiquidacionAutoScheduler` de Comercial (`YearMonth.now(Asuncion).minusMonths(1)`).
  */
 export async function borradoresAutomaticos(ds: DataSource, periodo: string): Promise<number> {
   if (!(await getConfigBoolean(ds, 'rrhh.liquidacion.auto.enabled', false).catch(() => false))) return 0;
@@ -154,10 +155,11 @@ export async function borradoresAutomaticos(ds: DataSource, periodo: string): Pr
   for (const f of filas) {
     const funcionarioId = Number(f.fid);
     try {
+      // Como LiquidacionAutoScheduler de Comercial: cualquier liquidación del período, en cualquier estado (también
+      // ANULADA), frena el automático; rehacerla queda a mano.
       const ya = await ds.getRepository(LiquidacionSueldo).createQueryBuilder('l')
         .where('l.funcionario_id = :fid', { fid: funcionarioId })
         .andWhere('l.periodo = :periodo', { periodo })
-        .andWhere('l.estado <> :anul', { anul: LiquidacionSueldoEstado.ANULADA })
         .getCount();
       if (ya) continue;
       const liq = await generarBorradorLiquidacion(ds, { funcionarioId, periodo }, () => null, { verificarPermiso: false });

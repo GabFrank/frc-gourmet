@@ -42,7 +42,11 @@ import { asegurarNoEsDeudaDeRed, MENSAJE_DEUDA_RED } from '../electron/services/
 import { CuentaPorPagarCuota } from '../src/app/database/entities/financiero/cuenta-por-pagar-cuota.entity';
 import { CuentaPorCobrarCuota } from '../src/app/database/entities/financiero/cuenta-por-cobrar-cuota.entity';
 import { cancelarSaldo, cerrarPeriodo, deudaUuid } from '../electron/services/red/red-cierre.service';
-import { planificar, sincronizar, revertir } from '../electron/services/red/red-venta-descuentos';
+import { planificar, sincronizar, revertir, reintegros } from '../electron/services/red/red-venta-descuentos';
+import { anularVentaRed, corregirVentaRed } from '../electron/services/red/red-venta.service';
+import { borradoresAutomaticos } from '../electron/services/red/red-convenios.worker';
+import { ConfiguracionRrhh } from '../src/app/database/entities/rrhh/configuracion-rrhh.entity';
+import { seedLiquidacionConceptos } from '../electron/handlers/liquidacion-sueldo.handler';
 import { RedCierre, RedCierreAjuste, RedVenta, RedVentaDescuento } from '../src/app/database/entities/red/red-venta.entity';
 import { randomUUID } from 'crypto';
 
@@ -235,6 +239,110 @@ async function main() {
     'DESCUENTO_REVERTIDO reabre la cuota, sin caja', cu);
   ok((await B.ds.getRepository(RedVenta).findOneOrFail({ where: { uuid: w1, rol: 'EMPLEADORA' } })).montoDescontado === 0, 'montoDescontado vuelve a 0');
   void w2;
+
+  // Las ventas 2027-01 de [6] no entran en los cierres que siguen (w2 es de otro par en B).
+  await A.ds.getRepository(RedVenta).update({ rol: 'VENDEDORA', periodo: '2027-01' }, { estado: 'ANULADA' });
+  const LEJOS = 4102444800000;
+
+  console.log('\n[7] Corrección en un cierre ENVIADO → tras entregar, se reemite version+1');
+  const x1 = await venta('2027-02', '2027-02-03T10:00:00-03:00', 50000, 'VIGENTE', 77);
+  r = await tx(A, (m) => cerrarPeriodo(m, A.par.id, '2027-02'));
+  ok(r.estado === 'EMITIDO' && r.cierre!.version === 1 && r.cierre!.total === 50000, 'cierre 2027-02 v1 por 50.000', r);
+  // El CIERRE v1 queda retenido en la bandeja; se corrige la venta mientras está ENVIADO.
+  await A.ds.query(`UPDATE red_envios SET proximo_intento = ${LEJOS} WHERE estado = 'PENDIENTE' AND tipo = 'CIERRE_PERIODO'`);
+  await tx(A, (m) => corregirVentaRed(m, x1, 40000, 'error de tipeo'));
+  ok((await cierreA('2027-02'))!.version === 1, 'con VENTA_CORREGIDA sin entregar no se reemite todavía');
+  await A.ds.query(`UPDATE red_envios SET proximo_intento = 0 WHERE estado = 'PENDIENTE' AND tipo <> 'CIERRE_PERIODO'`);
+  await procesarBandeja(A.ds, tA);
+  ok((await B.ds.getRepository(RedVenta).findOneOrFail({ where: { uuid: x1, rol: 'EMPLEADORA' } })).monto === 40000, 'la empleadora recibió la corrección', await errores(A));
+  await tx(A, (m) => cerrarPeriodo(m, A.par.id, '2027-02'));
+  const c2 = await cierreA('2027-02');
+  ok(c2!.version === 2 && Number(c2!.total) === 40000, 'reemitido v2 por 40.000', c2);
+  await entregar();
+  const c2b = await cierreA('2027-02');
+  ok(c2b!.estado === 'CONFIRMADO' && c2b!.version === 2 && (await cierreB('2027-02'))?.estado === 'CONFIRMADO', 'v2 CONFIRMADO en las dos', { c2b, b: await cierreB('2027-02'), eA: await errores(A), eB: await errores(B) });
+
+  console.log('\n[8] Anulación en un cierre CONFIRMADO → ajuste negativo en el cierre siguiente');
+  await tx(A, (m) => anularVentaRed(m, x1, 'venta cancelada'));
+  const ajA = await A.ds.getRepository(RedCierreAjuste).find({ where: { rol: 'VENDEDORA', ventaUuid: x1 } });
+  ok(ajA.length === 1 && Number(ajA[0].monto) === -40000 && ajA[0].cierreUuid == null, 'ajuste VENDEDORA -40.000 pendiente', ajA);
+  await entregar();
+  r = await tx(A, (m) => cerrarPeriodo(m, A.par.id, '2027-04'));
+  const ajA2 = await A.ds.getRepository(RedCierreAjuste).findOneOrFail({ where: { id: ajA[0].id } });
+  ok(r.estado === 'EMITIDO' && r.cierre!.total === -40000 && ajA2.cierreUuid === r.cierre!.uuid, 'el cierre 2027-04 lleva el ajuste (total -40.000)', { r, ajA2 });
+  await entregar();
+
+  console.log('\n[9] Anulación de una venta ya descontada → reintegro una sola vez');
+  const y1 = await venta('2027-05', '2027-05-03T10:00:00-03:00', 30000, 'VIGENTE', 88);
+  const lin88 = await planificar(B.ds.manager, 88, '2027-05', 1000000);
+  await tx(B, (m) => sincronizar(m, 701, 88, '2027-05', lin88));
+  await entregar();
+  ok((await B.ds.getRepository(RedVenta).findOneOrFail({ where: { uuid: y1, rol: 'EMPLEADORA' } })).montoDescontado === 30000, 'descontada 30.000 en la liquidación 701');
+  await tx(A, (m) => anularVentaRed(m, y1, 'devolución'));
+  await entregar();
+  let re = await reintegros(B.ds.manager, 88);
+  ok(re.length === 1 && re[0].monto === 30000 && re[0].descripcion.startsWith('REINTEGRO COMPRAS EN'), 'reintegro 30.000 pendiente', { re, e: await errores(A) });
+  ok((await reintegros(B.ds.manager, 88)).length === 1, 'consultar dos veces no lo duplica');
+  await tx(B, (m) => sincronizar(m, 702, 88, '2027-06', [], true));
+  ok((await reintegros(B.ds.manager, 88)).length === 0, 'tomado por la liquidación 702: no sale en otra');
+  ok((await reintegros(B.ds.manager, 88, 702))[0]?.monto === 30000, 'la 702 lo sigue viendo al rearmar');
+  await tx(B, (m) => sincronizar(m, 702, 88, '2027-06', [], true));
+  ok((await reintegros(B.ds.manager, 88)).length === 0 && (await reintegros(B.ds.manager, 88, 703)).length === 0, 'rearmar la 702 no lo repite');
+  ok((await B.ds.getRepository(RedCierreAjuste).count({ where: { rol: 'EMPLEADORA', ventaUuid: y1 } })) === 1, 'un solo ajuste EMPLEADORA');
+  await tx(B, (m) => revertir(m, 702, 'LIQUIDACION_ANULADA'));
+  re = await reintegros(B.ds.manager, 88);
+  ok(re.length === 1 && re[0].monto === 30000, 'anular la 702 lo libera para la próxima', re);
+
+  console.log('\n[10] Borradores automáticos');
+  ok((await borradoresAutomaticos(B.ds, '2027-02')) === 0, 'flag apagado: no genera');
+  const cfgR = B.ds.getRepository(ConfiguracionRrhh);
+  await cfgR.save(cfgR.create({ clave: 'rrhh.liquidacion.auto.enabled', valor: 'true', activo: true } as any));
+  ok((await borradoresAutomaticos(B.ds, '2027-02')) === 0, 'encendido pero falta el cierre CONFIRMADO de FARMACIA: no genera');
+
+  console.log('\n[11] Apagado seguro: red apagada en la empleadora con un envío pendiente');
+  const z1 = await venta('2027-07', '2027-07-03T10:00:00-03:00', 15000, 'VIGENTE', 77);
+  await tx(A, (m) => corregirVentaRed(m, z1, 12000, 'ajuste de precio'));
+  await B.ds.getRepository(Empresa).update({}, { redConveniosHabilitada: false } as any);
+  await entregar();
+  const pend = await A.ds.query(`SELECT COUNT(*) AS n FROM red_envios WHERE estado <> 'ENVIADO' AND tipo = 'VENTA_CORREGIDA'`);
+  const estB = async () => (await B.ds.getRepository(RedVenta).find({ where: { rol: 'EMPLEADORA' }, order: { id: 'ASC' } })).map((v) => `${v.uuid}:${v.estado}:${v.monto}`).join('|');
+  const antes = await estB();
+  ok(Number(pend[0].n) === 1 && (await B.ds.getRepository(RedVenta).findOneOrFail({ where: { uuid: z1, rol: 'EMPLEADORA' } })).monto === 15000, 'apagada: el envío queda pendiente y nada cambia', pend);
+  await B.ds.getRepository(Empresa).update({}, { redConveniosHabilitada: true } as any);
+  await entregar(); await entregar();
+  const zB = await B.ds.getRepository(RedVenta).findOneOrFail({ where: { uuid: z1, rol: 'EMPLEADORA' } });
+  const env = await A.ds.query(`SELECT estado FROM red_envios WHERE tipo = 'VENTA_CORREGIDA' AND payload LIKE '%${z1}%'`);
+  ok(zB.monto === 12000 && zB.estado === 'VIGENTE' && env.length === 1 && env[0].estado === 'ENVIADO', 'encendida: se entrega una sola vez', { zB, env });
+  const despues = await estB();
+  ok(antes.replace(`${z1}:VIGENTE:15000`, `${z1}:VIGENTE:12000`) === despues, 'ningún otro estado cambió');
+
+  console.log('\n[12] Borradores automáticos con cierres CONFIRMADOS');
+  {
+    const EB = (f: string) => require(`../src/app/database/entities/${f}`);
+    const { Funcionario } = EB('rrhh/funcionario.entity');
+    const { Cargo } = EB('rrhh/cargo.entity');
+    const { LiquidacionSueldo } = EB('rrhh/liquidacion-sueldo.entity');
+    const { LiquidacionItem } = EB('rrhh/liquidacion-item.entity');
+    const sv = (cls: any, d: any): Promise<any> => B.ds.getRepository(cls).save(B.ds.getRepository(cls).create(d));
+    await seedLiquidacionConceptos(B.ds);
+    const pyg = (await B.ds.query('SELECT id FROM monedas ORDER BY id LIMIT 1'))[0].id;
+    const cargo = await sv(Cargo, { nombre: 'COCINA', activo: true });
+    const per = await sv(Persona, { nombre: 'FUNC', apellido: 'RED', activo: true });
+    const fn = await sv(Funcionario, { persona: per, cargo, fechaIngreso: '2026-01-01', salarioBase: 3000000, monedaSalario: { id: pyg }, activo: true, ipsActivo: false, esJornalero: false });
+    await B.ds.getRepository(RedEmpresaPar).update({ id: par2.id }, { activo: false });
+    await B.ds.getRepository(RedVenta).save({ uuid: randomUUID(), version: 1, versionEmpleadora: 0, rucVendedora: RUC_A, rucEmpleadora: RUC_B, idRemotoFuncionario: String(fn.id),
+      tipoDoc: 'CI', documentoCanonico: '456', nombre: 'FUNC', ventaIdOrigen: '999001', numeroComprobante: null, sucursalId: null, fecha: '2027-02-10T10:00:00-03:00',
+      periodo: '2027-02', fueraTermino: false, monedaIso: 'PYG', monto: 45000, montoOriginal: 45000, huella: '0'.repeat(64), montoDescontado: 0,
+      rol: 'EMPLEADORA', empresaParId: B.par.id, estado: 'VIGENTE', funcionarioId: fn.id } as any);
+    ok((await cierreB('2027-02'))?.estado === 'CONFIRMADO', 'cierre EMPLEADORA 2027-02 CONFIRMADO');
+    const n1 = await borradoresAutomaticos(B.ds, '2027-02');
+    const liqs = await B.ds.getRepository(LiquidacionSueldo).find({ where: { funcionario: { id: fn.id }, periodo: '2027-02' } as any });
+    const items = liqs.length ? await B.ds.getRepository(LiquidacionItem).find({ where: { liquidacion: { id: liqs[0].id } } as any, relations: ['concepto'] }) : [];
+    const it = items.find((i: any) => i.concepto?.codigo === 'CONVENIO_RED');
+    ok(n1 === 1 && liqs.length === 1 && liqs[0].estado === 'BORRADOR' && Number(it?.monto) === 45000, 'genera un borrador con el renglón CONVENIO_RED', { n1, liqs: liqs.length, items: items.map((i: any) => [i.concepto?.codigo, i.monto]) });
+    const n2 = await borradoresAutomaticos(B.ds, '2027-02');
+    ok(n2 === 0 && (await B.ds.getRepository(LiquidacionSueldo).count({ where: { funcionario: { id: fn.id } } as any })) === 1, 'correrlo dos veces no duplica', n2);
+  }
 
   await A.f.close(); await B.f.close();
   await dsA.destroy(); await dsB.destroy();

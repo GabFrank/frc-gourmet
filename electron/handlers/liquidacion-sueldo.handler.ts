@@ -942,7 +942,7 @@ export async function generarBorradorLiquidacion(
     //     VIGENTES hasta el período, de la más vieja a la más nueva, sin pasar el neto disponible. Después se reparte
     //     por venta (DESCUENTO_APLICADO) con sincronizar.
     {
-      for (const r of await redDescuentos.reintegros(queryRunner.manager, funcionarioId)) {
+      for (const r of await redDescuentos.reintegros(queryRunner.manager, funcionarioId, liq.id)) {
         await crearItem('CONVENIO_RED_REINTEGRO', r.descripcion, r.monto, LiquidacionItemTipo.HABER, r.parId, 'RED_PAR');
       }
       const parcialesRed = await itemRepo.find({ where: { liquidacion: { id: liq.id } as any } });
@@ -950,10 +950,12 @@ export async function generarBorradorLiquidacion(
       for (const l of await redDescuentos.planificar(queryRunner.manager, funcionarioId, periodo, disponibleRed, liq.id)) {
         await crearItem('CONVENIO_RED', l.descripcion, l.monto, LiquidacionItemTipo.DESCUENTO, l.parId, 'RED_PAR');
       }
-      const itemsRed = (await itemRepo.find({ where: { liquidacion: { id: liq.id } as any, referenciaTipo: 'RED_PAR' }, relations: ['concepto'] }))
+      const todosRed = await itemRepo.find({ where: { liquidacion: { id: liq.id } as any, referenciaTipo: 'RED_PAR' }, relations: ['concepto'] });
+      const itemsRed = todosRed
         .filter((it: any) => it.concepto?.codigo === 'CONVENIO_RED' && it.tipo === LiquidacionItemTipo.DESCUENTO)
         .map((it: any) => ({ parId: Number(it.referenciaId), monto: Number(it.monto) }));
-      await redDescuentos.sincronizar(queryRunner.manager, liq.id, funcionarioId, periodo, itemsRed);
+      const conReintegro = todosRed.some((it: any) => it.concepto?.codigo === 'CONVENIO_RED_REINTEGRO' && it.tipo === LiquidacionItemTipo.HABER);
+      await redDescuentos.sincronizar(queryRunner.manager, liq.id, funcionarioId, periodo, itemsRed, conReintegro);
     }
 
     // Freno contra el doble descuento: una liquidación PAGADA de este
@@ -1228,13 +1230,16 @@ export function registerLiquidacionSueldoHandlers(
           .where('id = :id AND liquidacion_id = :lid', { id: item.referenciaId, lid: liq.id })
           .execute();
       }
-      if (item.referenciaTipo === 'RED_PAR' && item.tipo === LiquidacionItemTipo.DESCUENTO) {
+      if (item.referenciaTipo === 'RED_PAR') {
         // Red de convenios G4 v2: sin el renglón, se revierten los descuentos por venta de esta liquidación y se
-        // vuelven a repartir los renglones CONVENIO_RED que quedan.
-        const restantes = (await itemRepo.find({ where: { liquidacion: { id: liq.id } as any, referenciaTipo: 'RED_PAR' }, relations: ['concepto'] }))
-          .filter((it: any) => it.id !== item.id && it.concepto?.codigo === 'CONVENIO_RED' && it.tipo === LiquidacionItemTipo.DESCUENTO)
+        // vuelven a repartir los renglones CONVENIO_RED que quedan; sin renglón de reintegro, se sueltan los reintegros.
+        const otrosRed = (await itemRepo.find({ where: { liquidacion: { id: liq.id } as any, referenciaTipo: 'RED_PAR' }, relations: ['concepto'] }))
+          .filter((it: any) => it.id !== item.id);
+        const restantes = otrosRed
+          .filter((it: any) => it.concepto?.codigo === 'CONVENIO_RED' && it.tipo === LiquidacionItemTipo.DESCUENTO)
           .map((it: any) => ({ parId: Number(it.referenciaId), monto: Number(it.monto) }));
-        await redDescuentos.sincronizar(queryRunner.manager, liq.id, Number((await liqRepo.findOne({ where: { id: liq.id }, relations: ['funcionario'] }) as any)?.funcionario?.id), String((liq as any).periodo), restantes);
+        const conReintegro = otrosRed.some((it: any) => it.concepto?.codigo === 'CONVENIO_RED_REINTEGRO' && it.tipo === LiquidacionItemTipo.HABER);
+        await redDescuentos.sincronizar(queryRunner.manager, liq.id, Number((await liqRepo.findOne({ where: { id: liq.id }, relations: ['funcionario'] }) as any)?.funcionario?.id), String((liq as any).periodo), restantes, conReintegro);
       }
       if (item.referenciaTipo === 'AGUINALDO') {
         // Sacar el aguinaldo del sueldo lo libera para pagarlo aparte.
