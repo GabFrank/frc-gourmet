@@ -148,3 +148,28 @@ Reemplaza al cierre por lote (#389, eliminado: servicio, entidades, IPC `red-con
 hace `DROP TABLE IF EXISTS` de las tablas del lote): ver `src/app/database/entities/red/red-venta.entity.ts`.
 Código: `red-venta.service.ts` (ventas), `red-cierre.service.ts` (cierre del período), `red-venta-descuentos.ts`
 (liquidación). Detalle completo en el plan `docs/planes/PLAN-red-convenios-g4v2.md`.
+
+### Cómo lo implementa Gourmet
+- **Vendedora:** `cobrar-venta-credito` llama a `gateCreditoRed` antes del control de límite («sin red no hay
+  convenio»: red encendida + vínculo VINCULADO → par activa, contacto en 5 min, bandeja sin trabados; aplica el
+  `LIMITE_ASIGNADO`) y a `crearVentaRedEnCobro` después de guardar la CPC, en la misma transacción. Cancelar la CPC
+  manda `VENTA_ANULADA`. Período = mes de la venta en hora de Asunción; si ese período ya tiene cierre, va al siguiente
+  con `fueraTermino`.
+- **Empleadora:** `VENTA_CONVENIO` crea la copia (VIGENTE o PENDIENTE_VINCULO); huella distinta = error permanente.
+  Cambios cruzados como `VentaRedService.recibirCambio` (descarte por versión, reclamo no visto sigue abierto,
+  ANULADA final). Una venta ya descontada que se anula o baja deja un ajuste para el reintegro `CONVENIO_RED_REINTEGRO`.
+- **Liquidación:** concepto `CONVENIO_RED` (una línea por empresa, «COMPRAS EN <empresa> - aaaa-mm», de la venta más
+  vieja a la más nueva, sin pasar el neto); al guardar el borrador, `DESCUENTO_APLICADO` por venta; al rearmar o
+  anular, `DESCUENTO_REVERTIDO`. `NO_DESCONTAR` manda `DESCUENTO_APLICADO` con `descontadoAlFuncionario=false`.
+- **Vendedora al recibir DESCUENTO_APLICADO:** cobra las cuotas de la CPC de esa venta sin mover caja (cobro
+  consolidado) y guarda la referencia para deshacerlo con `DESCUENTO_REVERTIDO`.
+- **Cierre:** el worker, desde las 00:01 del día 1 (Asunción) y cada hora, cierra el mes anterior por par. No sale si
+  hay `VENTA_*`/`RECLAMO_RECHAZADO` de ese par sin entregar. Reemite con versión nueva si cambió algo. Con
+  `CIERRE_CONFIRMADO` y total > 0 propone la deuda CONVENIO con `deudaUuid(cierre, versión)`; total < 0 viaja como
+  `saldoAnterior` o se cancela con una deuda PRESTAMO («SALDO A FAVOR CIERRE CONVENIO aaaa-mm»).
+- **Borradores automáticos:** con `rrhh.liquidacion.auto.enabled` (apagado por defecto) y todos los cierres EMPLEADORA
+  del período CONFIRMADOS, el worker arma los borradores con `generarBorradorLiquidacion`.
+- **IPC:** `red-venta-listar|detalle|reclamar|retirar-reclamo|no-descontar|vincular|anular|corregir|rechazar-reclamo|
+  sincronizar|asignar-limite`, `red-cierre-listar|detalle|cerrar|cancelar-saldo`, `red-venta-anexo-liquidacion`.
+- **Pruebas:** `test:red-contrato-hash` (vectores de `VentaRedHashTest`), `test:red-convenios-venta`,
+  `test:red-convenios-cierre` (SQLite y, con `RED_PG_B`, Postgres).
