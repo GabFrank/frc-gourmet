@@ -8,6 +8,7 @@ import {
 } from '../../../src/app/database/entities/red/red-venta.entity';
 import { Empresa } from '../../../src/app/database/entities/sistema/empresa.entity';
 import { Funcionario } from '../../../src/app/database/entities/rrhh/funcionario.entity';
+import { hashVentaRed, periodoDe } from './contrato-hash';
 import { encolar, redHabilitada, RedErrorPermanente, registrarManejador } from './red-convenios.service';
 
 /**
@@ -30,7 +31,7 @@ export const VENTANA_CONEXION_MS = 5 * 60_000;
 export const INTENTOS_TRABADO = 3;
 
 // ── Huella (copia privada de VentaRedHash.java) ─────────────────────────────
-// TODO(G4v2): usar hashVentaRed/periodoDe de contrato-hash.ts cuando A los agregue (deben dar lo mismo).
+// Huella y período: hashVentaRed/periodoDe de contrato-hash.ts (A).
 const OFFSET_MS = 3 * 3600_000; // America/Asuncion: -03:00 fijo desde 2024
 
 /** ISO -03:00 a segundos. */
@@ -38,7 +39,7 @@ export function fechaCanonica(d: Date | string): string {
   const t = (d instanceof Date ? d : new Date(d)).getTime();
   return new Date(t - OFFSET_MS).toISOString().slice(0, 19) + '-03:00';
 }
-export const periodoVenta = (d: Date | string) => fechaCanonica(d).slice(0, 7);
+export const periodoVenta = (d: Date | string) => periodoDe(d instanceof Date ? d : new Date(d));
 export function periodoSiguiente(p: string): string {
   const [y, m] = p.split('-').map(Number);
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
@@ -56,11 +57,7 @@ export interface VentaHashDatos {
   sucursalId: number | null; fecha: string; periodo: string; fueraTermino: boolean; monedaIso: string; monto: number | string;
 }
 export function huellaVenta(d: VentaHashDatos): string {
-  const canon = ['v1', d.uuid.toLowerCase(), String(d.version), txt(d.rucVendedora), txt(d.rucEmpleadora), txt(d.idRemoto),
-    txt(d.tipoDoc), txt(d.documento), txt(d.nombre), txt(d.ventaIdOrigen), txt(d.comprobante),
-    d.sucursalId == null ? '' : String(d.sucursalId), fechaCanonica(d.fecha), d.periodo, String(!!d.fueraTermino),
-    d.monedaIso.toUpperCase(), montoTexto(d.monto)].join('|');
-  return createHash('sha256').update(canon, 'utf8').digest('hex');
+  return hashVentaRed({ ...d, fecha: new Date(d.fecha), fueraTermino: !!d.fueraTermino, monto: montoTexto(d.monto) });
 }
 const huellaDe = (v: RedVenta, version = v.version) => huellaVenta({
   uuid: v.uuid, version, rucVendedora: v.rucVendedora, rucEmpleadora: v.rucEmpleadora, idRemoto: v.idRemotoFuncionario,
@@ -140,6 +137,31 @@ async function ajusteSiCerrada(m: EntityManager, v: RedVenta, montoNuevo: number
     ajusteUuid: randomUUID(), rol: 'VENDEDORA', empresaParId: v.empresaParId, ventaUuid: v.uuid, monto: dif, cierreUuid: null,
   });
   console.log(`[red-venta] ajuste ${v.uuid} ${dif} (cierre confirmado ${c.uuid}, ajustes previos ${previos.length})`);
+}
+
+/** Vendedora: la venta está en un cierre ENVIADO/DESCUADRE → se reemite (version+1) al momento (CierrePeriodoService). */
+async function reemitirSiAbierto(m: EntityManager, v: RedVenta): Promise<void> {
+  if (v.rol !== 'VENDEDORA') return;
+  // require: red-cierre.service importa este módulo (ciclo)
+  const { reemitirSiCorresponde } = require('./red-cierre.service');
+  await reemitirSiCorresponde(m, v.empresaParId);
+}
+
+/**
+ * Empleadora: si ya se descontó al funcionario más que el monto nuevo (o la venta se anuló con algo descontado),
+ * queda un RedCierreAjuste EMPLEADORA negativo sin cierre que `reintegros()` devuelve como HABER en la liquidación
+ * siguiente (VentaRedDescuentos.reintegros). Solo el exceso nuevo: se descuentan los ajustes previos de la venta.
+ */
+async function reintegroSiDescontada(m: EntityManager, v: RedVenta, montoNuevo: number): Promise<void> {
+  if (v.rol !== 'EMPLEADORA' || !(v.montoDescontado > 0)) return;
+  const previos = await m.getRepository(RedCierreAjuste).find({ where: { ventaUuid: v.uuid, rol: 'EMPLEADORA' } });
+  const yaReintegrado = previos.reduce((a, x) => a - Number(x.monto), 0);
+  const exceso = v.montoDescontado - Math.max(0, montoNuevo) - yaReintegrado;
+  if (exceso <= 0) return;
+  await m.getRepository(RedCierreAjuste).insert({
+    ajusteUuid: randomUUID(), rol: 'EMPLEADORA', empresaParId: v.empresaParId, ventaUuid: v.uuid, monto: -exceso, cierreUuid: null,
+  });
+  console.log(`[red-venta] reintegro ${v.uuid} ${exceso}`);
 }
 
 // ── Gate de crédito (cobro a crédito de un cliente vinculado) ───────────────
@@ -294,6 +316,7 @@ export async function anularVentaRed(m: EntityManager, uuid: string, motivo: str
   const ver = await cambiar(m, v, 'ANULADA', { motivo: String(motivo ?? '').slice(0, 500) || null });
   await enviar(m, v, VENTA_ANULADA, ver, { motivo: motivo ?? null });
   console.log(`[red-venta] VENTA_ANULADA ${v.uuid} v${ver}`);
+  await reemitirSiAbierto(m, v);
   return leer(m, v.id);
 }
 
@@ -321,6 +344,7 @@ export async function corregirVentaRed(m: EntityManager, uuid: string, montoNuev
   await m.getRepository(RedVenta).update(v.id, { huella });
   await enviar(m, v, VENTA_CORREGIDA, ver, { montoNuevo: montoTexto(mn), motivo, huella });
   console.log(`[red-venta] VENTA_CORREGIDA ${v.uuid} v${ver} monto=${mn}`);
+  await reemitirSiAbierto(m, v);
   return leer(m, v.id);
 }
 
@@ -455,7 +479,13 @@ export async function recibirCambio(m: EntityManager, par: RedEmpresaPar, tipo: 
     await m.getRepository(RedVenta).update(v.id, { [col]: ver, vistoDelPar: ver } as any);
     return;
   }
-  // TODO(G4v2-C): vendedora con cierre no confirmado → marcar reemisión; empleadora descontada → ajuste (ajusteSiDescontada).
+  if (tipo === VENTA_ANULADA) await reintegroSiDescontada(m, v, 0);
+  if (tipo === VENTA_CORREGIDA) { try { await reintegroSiDescontada(m, v, Number(montoTexto(texto(p, 'montoNuevo') ?? ''))); } catch { /* lo valida el switch */ } }
+  try { return await recibirCambioSwitch(m, v, tipo, p, ver, reclamoNoVisto, uuid); }
+  finally { if (!somosEmpleadora) await reemitirSiAbierto(m, await leer(m, v.id)); }
+}
+
+async function recibirCambioSwitch(m: EntityManager, v: RedVenta, tipo: string, p: any, ver: number, reclamoNoVisto: boolean, uuid: string): Promise<void> {
   switch (tipo) {
     case VENTA_ANULADA:
       await aplicarRemoto(m, v, 'ANULADA', ver, { motivo: texto(p, 'motivo') });

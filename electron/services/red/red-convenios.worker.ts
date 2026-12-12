@@ -2,7 +2,9 @@ import { DataSource } from 'typeorm';
 import { RedEmpresaPar, RedEnvio } from '../../../src/app/database/entities/red/red-convenios.entity';
 import { procesarBandeja, redHabilitada, Transporte } from './red-convenios.service';
 import { cerrarPeriodo, mesAnterior, reemitirSiCorresponde } from './red-cierre.service';
-import { RedCierre } from '../../../src/app/database/entities/red/red-venta.entity';
+import { RedCierre, RedVenta } from '../../../src/app/database/entities/red/red-venta.entity';
+import { LiquidacionSueldo } from '../../../src/app/database/entities/rrhh/liquidacion-sueldo.entity';
+import { LiquidacionSueldoEstado } from '../../../src/app/database/entities/rrhh/liquidacion-sueldo-estado.enum';
 import { enTransaccionSiPostgres } from '../../utils/tx.utils';
 import { getConfigBoolean } from '../../handlers/configuracion-rrhh.handler';
 
@@ -127,18 +129,43 @@ export async function cierresDelPeriodo(ds: DataSource, ahora = new Date(), forz
 
 /**
  * Borradores automáticos (flag `rrhh.liquidacion.auto.enabled`, apagado por defecto): solo cuando todos los cierres
- * EMPLEADORA del período están CONFIRMADOS.
- * TODO(G4 v2): la generación del borrador vive dentro del IPC `generar-liquidacion-borrador` (con permiso del usuario);
- * falta extraerla a una función reutilizable para llamarla desde acá.
+ * EMPLEADORA del período están CONFIRMADOS. Un borrador por funcionario con ventas EMPLEADORA VIGENTE del período que
+ * todavía no tenga liquidación (no ANULADA) de ese período; idempotente. Si falta un cierre, se reintenta la hora siguiente.
  */
-async function borradoresAutomaticos(ds: DataSource, periodo: string): Promise<void> {
-  if (!(await getConfigBoolean(ds, 'rrhh.liquidacion.auto.enabled', false).catch(() => false))) return;
+export async function borradoresAutomaticos(ds: DataSource, periodo: string): Promise<number> {
+  if (!(await getConfigBoolean(ds, 'rrhh.liquidacion.auto.enabled', false).catch(() => false))) return 0;
   const pares = await ds.getRepository(RedEmpresaPar).find({ where: { activo: true } });
   const cierres = await ds.getRepository(RedCierre).find({ where: { rol: 'EMPLEADORA', periodo } });
   const faltan = pares.filter((p) => !cierres.some((c) => c.empresaParId === p.id && c.estado === 'CONFIRMADO'));
   if (faltan.length) {
     console.warn(`[red-convenios] borradores ${periodo}: faltan ${faltan.length} cierre(s) confirmados; se reintenta en una hora`);
-    return;
+    return 0;
   }
-  console.log(`[red-convenios] borradores ${periodo}: cierres confirmados (generación automática pendiente de implementar)`);
+  const filas: any[] = await ds.getRepository(RedVenta).createQueryBuilder('v')
+    .select('DISTINCT v.funcionarioId', 'fid')
+    .where('v.rol = :rol', { rol: 'EMPLEADORA' })
+    .andWhere('v.estado = :est', { est: 'VIGENTE' })
+    .andWhere('v.periodo = :periodo', { periodo })
+    .andWhere('v.funcionarioId IS NOT NULL')
+    .getRawMany();
+  // require: evita el ciclo worker → handler → servicios de la red.
+  const { generarBorradorLiquidacion } = require('../../handlers/liquidacion-sueldo.handler');
+  let creados = 0;
+  for (const f of filas) {
+    const funcionarioId = Number(f.fid);
+    try {
+      const ya = await ds.getRepository(LiquidacionSueldo).createQueryBuilder('l')
+        .where('l.funcionario_id = :fid', { fid: funcionarioId })
+        .andWhere('l.periodo = :periodo', { periodo })
+        .andWhere('l.estado <> :anul', { anul: LiquidacionSueldoEstado.ANULADA })
+        .getCount();
+      if (ya) continue;
+      const liq = await generarBorradorLiquidacion(ds, { funcionarioId, periodo }, () => null, { verificarPermiso: false });
+      creados++;
+      console.log(`[red-convenios] borradores ${periodo}: funcionario=${funcionarioId} liquidacion=${liq?.id}`);
+    } catch (e: any) {
+      console.error(`[red-convenios] borradores ${periodo}: funcionario=${funcionarioId}:`, e?.message ?? e);
+    }
+  }
+  return creados;
 }
