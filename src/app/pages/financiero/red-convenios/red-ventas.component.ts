@@ -72,7 +72,7 @@ import { formatoRed, RED_ESTILOS } from './red-estilos';
   <table class="tabla">
     <tr><th>Fecha</th><th>Funcionario</th><th>Empresa</th><th>Comprobante</th><th>Período</th><th class="num">Monto</th><th class="num">Descontado</th><th>Estado</th><th></th></tr>
     <tr *ngFor="let v of ventas">
-      <td>{{ v.fecha | slice:0:16 }}</td>
+      <td>{{ (v.fecha | slice:0:16).replace('T', ' ') }}</td>
       <td>{{ v.nombre || v.idRemotoFuncionario }}<div class="vacio" *ngIf="v.documentoCanonico">{{ v.documentoCanonico }}</div></td>
       <td>{{ nombre(v.empresaParId) }}</td>
       <td>{{ v.numeroComprobante || '—' }}</td>
