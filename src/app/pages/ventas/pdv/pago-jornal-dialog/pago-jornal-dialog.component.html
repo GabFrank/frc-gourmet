@@ -71,7 +71,7 @@
 
     <div class="pj-aviso" *ngIf="avisoDuplicado" data-test="pj-duplicado">
       {{ avisoDuplicado }}. ¿Pagar igual?
-      <button mat-stroked-button color="warn" (click)="pagar(true)" [disabled]="saving">PAGAR IGUAL</button>
+      <button mat-flat-button color="warn" (click)="pagar(true)" [disabled]="saving">PAGAR IGUAL</button>
     </div>
   </ng-container>
 
