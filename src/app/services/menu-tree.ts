@@ -15,6 +15,7 @@ import { KdsComponent } from 'src/app/pages/ventas/kds/kds.component';
 import { ListAdicionalesComponent } from 'src/app/pages/gestion-recetas/list-adicionales/list-adicionales.component';
 import { ListAguinaldosComponent } from 'src/app/pages/rrhh/aguinaldos/list-aguinaldos.component';
 import { ListAsistenciasComponent } from 'src/app/pages/rrhh/asistencias/list-asistencias.component';
+import { ReporteJornalesComponent } from 'src/app/pages/rrhh/jornales/reporte-jornales.component';
 import { ListBonosComponent } from 'src/app/pages/rrhh/bonos/list-bonos.component';
 import { ListCajasComponent } from 'src/app/pages/financiero/cajas/list-cajas.component';
 import { ListCargosComponent } from 'src/app/pages/rrhh/cargos/list-cargos.component';
@@ -415,6 +416,9 @@ export const MENU_TREE: MenuNode[] = [
           { id: 'asistencias', label: 'Historial de marcaciones', icon: 'fact_check', permiso: 'RRHH_ASISTENCIA_REGISTRAR',
             keywords: ['asistencias', 'marcaciones', 'fichaje', 'presencia'],
             action: { component: ListAsistenciasComponent, title: 'Asistencias', tabId: 'asistencias-tab', data: NAV } },
+          { id: 'jornales', label: 'Jornales pagados', icon: 'engineering', permiso: 'RRHH_FUNCIONARIO_VER',
+            keywords: ['jornales', 'jornaleros', 'diaristas', 'entregadores', 'pago de jornal', 'habitualidad'],
+            action: { component: ReporteJornalesComponent, title: 'Jornales', tabId: 'jornales-tab', data: NAV } },
           { id: 'horas-extra', label: 'Horas extra', icon: 'more_time', permiso: 'RRHH_ASISTENCIA_JUSTIFICAR',
             keywords: ['horas', 'extra'],
             action: { component: ListHorasExtraComponent, title: 'Horas extra', tabId: 'horas-extra-tab', data: NAV } },

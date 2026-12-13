@@ -3,7 +3,7 @@
  * AUTO-GENERADO por scripts/generate-mobile-api-map.js — NO editar a mano.
  * Mapa método de window.api → canal IPC (extraído de preload.ts).
  * Regenerar tras tocar preload.ts: `node scripts/generate-mobile-api-map.js`.
- * Total: 916 métodos.
+ * Total: 919 métodos.
  */
 export const API_CHANNEL_MAP: Record<string, string> = {
   "abrirCajaDesdeConteo": "abrir-caja-desde-conteo",
@@ -166,6 +166,7 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "createOrder": "create-order",
   "createPago": "createPago",
   "createPagoDetalle": "createPagoDetalle",
+  "createPagoJornal": "create-pago-jornal",
   "createPdvAtajoGrupo": "createPdvAtajoGrupo",
   "createPdvAtajoItem": "createPdvAtajoItem",
   "createPdvCategoria": "createPdvCategoria",
@@ -512,6 +513,7 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "getHistoricoCargos": "get-historico-cargos",
   "getHistoricoSalarios": "get-historico-salarios",
   "getHorasExtra": "get-horas-extra",
+  "getJornalerosPdv": "get-jornaleros-pdv",
   "getLiquidacionComision": "get-liquidacion-comision",
   "getLiquidacionConceptos": "get-liquidacion-conceptos",
   "getLiquidacionFinal": "get-liquidacion-final",
@@ -629,6 +631,7 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "getReporteComisionesMesData": "get-reporte-comisiones-mes-data",
   "getReporteComprasPorClase": "get-reporte-compras-por-clase",
   "getReporteFinanzasCierre": "get-reporte-finanzas-cierre",
+  "getReporteJornales": "get-reporte-jornales",
   "getReporteLiquidacionesMesData": "get-reporte-liquidaciones-mes-data",
   "getReportePrestamosActivosData": "get-reporte-prestamos-activos-data",
   "getReporteResumenIpsData": "get-reporte-resumen-ips-data",

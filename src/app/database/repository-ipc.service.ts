@@ -765,6 +765,9 @@ interface ElectronAPI {
   createGasto: (data: any) => Promise<any>;
   anularGasto: (id: number, motivo: string) => Promise<any>;
   editGasto: (gastoId: number, data: any) => Promise<any>;
+  createPagoJornal: (data: any) => Promise<any[]>;
+  getJornalerosPdv: () => Promise<any>;
+  getReporteJornales: (filtros?: any) => Promise<any>;
   createGastoCaja: (data: any) => Promise<any>;
   getGastosCaja: (cajaId: number, incluirAnulados?: boolean) => Promise<any[]>;
   getGastoCaja: (gastoId: number) => Promise<any>;
@@ -3471,6 +3474,15 @@ export class RepositoryIpcService extends RepositoryService {
   }
   anularGasto(id: number, motivo: string): Observable<any> {
     return from(this.api.anularGasto(id, motivo));
+  }
+  createPagoJornal(data: any): Observable<any[]> {
+    return from(this.api.createPagoJornal(data));
+  }
+  getJornalerosPdv(): Observable<any> {
+    return from(this.api.getJornalerosPdv());
+  }
+  getReporteJornales(filtros?: any): Observable<any> {
+    return from(this.api.getReporteJornales(filtros));
   }
   createGastoCaja(data: any): Observable<any> {
     return from(this.api.createGastoCaja(data));

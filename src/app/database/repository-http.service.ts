@@ -1745,6 +1745,15 @@ export class RepositoryHttpService extends RepositoryService {
   editGasto(gastoId: number, data: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.editGasto() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
+  createPagoJornal(data: any): Observable<any[]> {
+    return throwError(() => new Error(`RepositoryHttpService.createPagoJornal() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  getJornalerosPdv(): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getJornalerosPdv() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  getReporteJornales(filtros?: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getReporteJornales() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
   createGastoCaja(data: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.createGastoCaja() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
