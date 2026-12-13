@@ -21,6 +21,10 @@ import {
   enSerie, cadenasActivas,
 } from '../electron/utils/comanda-armado.utils';
 import { enColaDeImpresora, colasImpresoraActivas } from '../electron/utils/ticket.utils';
+import * as path from 'path';
+import * as fs from 'fs';
+import { DataSource } from 'typeorm';
+import { getDataSourceOptions } from '../src/app/database/database.config';
 
 let passed = 0, failed = 0;
 function ok(cond: boolean, name: string, extra?: any) {
@@ -119,8 +123,115 @@ async function main() {
     ok((await sinId) === 'x', 'impresora sin id: la clave sale de la dirección');
   }
 
+  await pruebaConBase();
+
   console.log(`\n${failed === 0 ? '✅' : '❌'} comanda-armado: ${passed} pasaron, ${failed} fallaron\n`);
   process.exit(failed === 0 ? 0 : 1);
+}
+
+/**
+ * Con base real: una mesa con dos ítems, el segundo todavía en armado. La
+ * comanda sale con el primero solo; el segundo sale completo (con su
+ * observación) recién con el aviso de listo; editarlo después reimprime solo
+ * ese ítem marcado MODIFICADO.
+ */
+async function pruebaConBase() {
+  console.log('\n[armado] comanda con base de datos');
+  const tmpDir = path.resolve(__dirname, '../.tmp');
+  if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
+  const dbFile = path.join(tmpDir, 'test-comanda-armado.db');
+  if (fs.existsSync(dbFile)) fs.unlinkSync(dbFile);
+  const ds = new DataSource({ ...(getDataSourceOptions(tmpDir) as any), database: dbFile, synchronize: false, migrationsRun: false });
+  await ds.initialize();
+  await ds.runMigrations({ transaction: 'each' });
+
+  const E = (p: string) => require(`../src/app/database/entities/${p}`);
+  const { Printer } = E('printer.entity');
+  const { Producto } = E('productos/producto.entity');
+  const { Sector } = E('ventas/sector.entity');
+  const { ProductoSector } = E('productos/producto-sector.entity');
+  const { SectorImpresora } = E('ventas/sector-impresora.entity');
+  const { PdvMesa } = E('ventas/pdv-mesa.entity');
+  const { PdvConfig } = E('ventas/pdv-config.entity');
+  const { Venta } = E('ventas/venta.entity');
+  const { VentaItem } = E('ventas/venta-item.entity');
+  const { VentaItemObservacion } = E('ventas/venta-item-observacion.entity');
+  const { Observacion } = E('productos/observacion.entity');
+  const save = (ent: any, data: any) => ds.getRepository(ent).save(ds.getRepository(ent).create(data as any) as any) as any;
+
+  await save(PdvConfig, { cantidad_mesas: 5, activo: true, autoImprimirComanda: true });
+  const printer = await save(Printer, { name: 'COCINA', type: 'EPSON', connectionType: 'network', address: '127.0.0.1', port: 9197, width: 48 });
+  const cocina = await save(Sector, { nombre: 'COCINA', activo: true });
+  await save(SectorImpresora, { sector: { id: cocina.id }, printer: { id: printer.id }, rol: 'COMANDA', activo: true });
+  const milanesa = await save(Producto, { nombre: 'MILANESA', tipo: 'RETAIL', activo: true, requiereComanda: true });
+  const pizza = await save(Producto, { nombre: 'PIZZA', tipo: 'RETAIL', activo: true, requiereComanda: true });
+  for (const p of [milanesa, pizza]) await save(ProductoSector, { producto: { id: p.id }, sector: { id: cocina.id }, activo: true, prioridad: 1 });
+  const mesa = await save(PdvMesa, { numero: 9, estado: 'OCUPADO', activo: true, reservado: false });
+  const venta = await save(Venta, { estado: 'ABIERTA', mesa: { id: mesa.id } });
+  const item = (prod: any) => save(VentaItem, {
+    venta: { id: venta.id }, producto: { id: prod.id }, cantidad: 1, precioVentaUnitario: 10000,
+    precioAdicionales: 0, descuentoUnitario: 0, precioCostoUnitario: 0, montoCubierto: 0, estado: 'ACTIVO',
+  });
+
+  // La térmica: se captura el texto de cada ticket de cocina.
+  const tickets: string[] = [];
+  const tu = require('../electron/utils/ticket.utils');
+  const original = tu.printTicketSpec;
+  tu.printTicketSpec = async (_p: any, spec: any) => {
+    tickets.push((spec.lines || []).map((l: any) => l.text ?? l.left ?? '').join('\n'));
+    return { ok: true };
+  };
+  const { printComandaInternal } = require('../electron/handlers/documentos-tickets.handler');
+  const { comandaItemsListos, reimprimirComandaItemModificado } = require('../electron/handlers/ventas.handler');
+  try {
+    _resetItemsEnArmado();
+    const mila = await item(milanesa);
+    const piz = await item(pizza);
+    registrarItemEnArmado(piz.id, () => undefined, 60_000);
+
+    await printComandaInternal(ds, venta.id, { soloItemsNoImpresos: true });
+    ok(tickets.length === 1 && /MILANESA/.test(tickets[0]) && !/PIZZA/.test(tickets[0]),
+      'la comanda del primer ítem NO arrastra al segundo que está en armado', tickets);
+
+    // El PdV guarda la observación del segundo (tarde) y recién después avisa.
+    const sinCebolla = await save(Observacion, { descripcion: 'SIN CEBOLLA', activo: true });
+    await save(VentaItemObservacion, { ventaItem: { id: piz.id }, observacion: { id: sinCebolla.id } });
+    tickets.length = 0;
+    const r = await comandaItemsListos(ds, venta.id, [piz.id]);
+    // El aviso dispara la impresión con retardo 0 (setTimeout): esperar el tick.
+    for (let i = 0; i < 40 && tickets.length === 0; i++) await esperar(25);
+    ok(r.tardios.length === 0, 'aviso a tiempo');
+    ok(tickets.length === 1 && /PIZZA/.test(tickets[0]) && /SIN CEBOLLA/.test(tickets[0]) && !/MILANESA/.test(tickets[0]),
+      'con el aviso de listo, la pizza sale completa (con su observación) y sin repetir la milanesa', tickets);
+
+    tickets.length = 0;
+    const m = await reimprimirComandaItemModificado(ds, venta.id, [piz.id]);
+    ok(m.reimpresos === 1 && tickets.length === 1 && /MODIFICADO/.test(tickets[0]) && /PIZZA/.test(tickets[0]) && !/MILANESA/.test(tickets[0]),
+      'editar un ítem ya lanzado reimprime solo ese ítem, marcado MODIFICADO', { m, tickets });
+
+    const nuevo = await item(milanesa);
+    tickets.length = 0;
+    const m2 = await reimprimirComandaItemModificado(ds, venta.id, [nuevo.id]);
+    ok(m2.reimpresos === 0 && tickets.length === 0, 'un ítem que todavía no salió no se reimprime como MODIFICADO', { m2, tickets });
+
+    // Aviso tardío: el respaldo ya imprimió, y después llega el aviso con un adicional nuevo.
+    const tarde = await item(pizza);
+    let resp = 0;
+    registrarItemEnArmado(tarde.id, () => { resp++; printComandaInternal(ds, venta.id, { soloItemsNoImpresos: true }); }, 30);
+    await esperar(150);
+    ok(resp === 1, 'sin aviso, el respaldo imprime');
+    const bienCocida = await save(Observacion, { descripcion: 'BIEN COCIDA', activo: true });
+    await save(VentaItemObservacion, { ventaItem: { id: tarde.id }, observacion: { id: bienCocida.id } });
+    tickets.length = 0;
+    const rt = await comandaItemsListos(ds, venta.id, [tarde.id]);
+    for (let i = 0; i < 40 && !tickets.some(t => /MODIFICADO/.test(t)); i++) await esperar(25);
+    ok(rt.tardios.includes(tarde.id) && tickets.some(t => /MODIFICADO/.test(t) && /BIEN COCIDA/.test(t)),
+      'aviso tardío: el ítem sale de nuevo, MODIFICADO y con lo que faltaba', { rt, tickets });
+  } finally {
+    tu.printTicketSpec = original;
+    _resetItemsEnArmado();
+    await ds.destroy();
+  }
 }
 
 main().catch(e => { console.error(e); process.exit(1); });
