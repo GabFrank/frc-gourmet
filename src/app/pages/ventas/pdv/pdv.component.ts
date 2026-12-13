@@ -1,4 +1,5 @@
 import { Component, OnInit, OnDestroy, HostListener, ElementRef } from '@angular/core';
+import { huboCambioParaCocina } from '../../../shared/utils/cambio-cocina.util';
 import { DecisionPagoOnlineService } from 'src/app/shared/components/decision-pago-online-dialog/decision-pago-online.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -2023,8 +2024,7 @@ export class PdvComponent implements OnInit, OnDestroy {
     dialogRef.afterClosed().subscribe(async (result) => {
       if (result) {
         try {
-          // Para cocina importa la cantidad y las observaciones (no el descuento).
-          let huboCambioCocina = Number(result.cantidad) !== Number(item.cantidad);
+          const cantidadAntes = item.cantidad;
           // Construir entrada de historial con valores anteriores
           const historialEntry = {
             fecha: new Date().toISOString(),
@@ -2065,13 +2065,15 @@ export class PdvComponent implements OnInit, OnDestroy {
           // multiplicaban en pantalla y en la comanda. Mismo criterio que
           // `personalizarItem()` y que el flujo de mobile.
           const obsActuales = await firstValueFrom(this.repositoryService.getObservacionesByVentaItem(item.id));
-          const firmaObs = (ids: any[], libre: any) =>
-            [...ids.map(x => String(x)).sort(), String(libre || '').trim()].join('|');
-          const obsAntes = firmaObs(
-            (obsActuales || []).filter((o: any) => o.observacion?.id).map((o: any) => o.observacion.id),
-            (obsActuales || []).find((o: any) => o.observacionLibre)?.observacionLibre,
+          // Para cocina importa la cantidad y las observaciones (no el descuento).
+          const huboCambioCocina = huboCambioParaCocina(
+            {
+              cantidad: cantidadAntes,
+              observacionIds: (obsActuales || []).filter((o: any) => o.observacion?.id).map((o: any) => o.observacion.id),
+              observacionLibre: (obsActuales || []).find((o: any) => o.observacionLibre)?.observacionLibre,
+            },
+            { cantidad: result.cantidad, observacionIds: result.observacionIds || [], observacionLibre: result.observacionLibre },
           );
-          if (obsAntes !== firmaObs(result.observacionIds || [], result.observacionLibre)) huboCambioCocina = true;
           for (const o of (obsActuales || [])) {
             await firstValueFrom(this.repositoryService.deleteVentaItemObservacion(o.id));
           }

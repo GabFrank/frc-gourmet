@@ -342,6 +342,28 @@ async function main() {
     ok(c && !('telefono' in (c.persona || {})) && !('email' in c),
       'C: solo lo que usa el diálogo (sin teléfono ni correo)', c);
 
+    // Venta abierta pero con un cobro parcial: lo cobrado no se mueve a otro cliente.
+    const perP: any = await ds.getRepository(Persona).save(ds.getRepository(Persona).create({
+      nombre: 'CLIENTE CON COBRO PARCIAL', tipoPersona: 'FISICA', activo: true,
+    }));
+    const cliP: any = await ds.getRepository(Cliente).save(ds.getRepository(Cliente).create({
+      persona: { id: perP.id }, activo: true,
+    }));
+    const itemP: any = await save(VentaItem, {
+      venta: { id: venta.id }, cantidad: 1, precioVentaUnitario: 30000,
+      estado: 'ACTIVO', precioAdicionales: 0, descuentoUnitario: 0, montoCubierto: 10000,
+      precioCostoUnitario: 0,
+    });
+    try {
+      await invokeHandler('delivery-actualizar-datos', delivery.id, {
+        telefono: '0981123456', nombre: 'CLIENTE CREDITO DELIVERY', direccion: 'CALLE 1', clienteId: cliP.id,
+      });
+    } catch { /* puede rechazar la edición; lo que importa es la venta */ }
+    const vRawP: any = await ds.getRepository(Venta).createQueryBuilder('v')
+      .select('v.cliente_id', 'cid').where('v.id = :id', { id: venta.id }).getRawOne();
+    ok(Number(vRawP?.cid) === cli.id, 'C: con un cobro parcial, el cliente de la venta no cambia', vRawP);
+    await ds.getRepository(VentaItem).update(itemP.id, { montoCubierto: 0 } as any);
+
     // Venta ya concluida: el cliente de la venta no se cambia por acá.
     await ds.getRepository(Venta).update(venta.id, { estado: 'CONCLUIDA' } as any);
     const per2: any = await ds.getRepository(Persona).save(ds.getRepository(Persona).create({

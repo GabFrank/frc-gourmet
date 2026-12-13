@@ -18,8 +18,9 @@ import 'reflect-metadata';
 import './_electron-mock';
 import {
   registrarItemEnArmado, liberarItemsEnArmado, estaEnArmado, _resetItemsEnArmado,
-  enSerie, cadenasActivas,
+  enSerie, cadenasActivas, RESPALDO_ARMADO_MS,
 } from '../electron/utils/comanda-armado.utils';
+import { huboCambioParaCocina } from '../src/app/shared/utils/cambio-cocina.util';
 import { enColaDeImpresora, colasImpresoraActivas } from '../electron/utils/ticket.utils';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -121,6 +122,50 @@ async function main() {
 
     const sinId = enColaDeImpresora({ connectionType: 'network', address: '10.0.0.5', port: 9100 }, async () => 'x');
     ok((await sinId) === 'x', 'impresora sin id: la clave sale de la dirección');
+  }
+
+  console.log('\n[armado] respaldo de 15 s');
+  {
+    _resetItemsEnArmado();
+    ok(RESPALDO_ARMADO_MS === 15_000, 'el respaldo es de 15 s', RESPALDO_ARMADO_MS);
+    const real = global.setTimeout;
+    let demora: number | undefined;
+    (global as any).setTimeout = (fn: any, ms: number, ...a: any[]) => { demora = ms; return real(fn, ms, ...a); };
+    try { registrarItemEnArmado(50, () => undefined); } finally { (global as any).setTimeout = real; }
+    ok(demora === 15_000, 'sin indicar tiempo, el ítem espera 15 s antes de salir por el respaldo', demora);
+    ok(estaEnArmado(50), 'mientras tanto sigue en armado');
+    _resetItemsEnArmado();
+  }
+
+  console.log('\n[armado] sin comandaDiferida (tótem y pedidos online)');
+  {
+    // Solo el PdV y la app de mozos crean ítems «en armado». El tótem y los
+    // pedidos online arman el ítem completo de una: no deben mandar la marca.
+    const raiz = path.resolve(__dirname, '..');
+    const buscar = (dir: string): string[] => {
+      const abs = path.join(raiz, dir);
+      if (!fs.existsSync(abs)) return [];
+      return fs.readdirSync(abs, { withFileTypes: true }).flatMap(d => {
+        const rel = path.join(dir, d.name);
+        if (d.isDirectory()) return d.name === 'node_modules' ? [] : buscar(rel);
+        return /\.ts$/.test(d.name) && fs.readFileSync(path.join(raiz, rel), 'utf8').includes('comandaDiferida') ? [rel] : [];
+      });
+    };
+    const conMarca = [...buscar('electron'), ...buscar('projects/storefront/src')]
+      .filter(f => !/comanda-armado\.utils\.ts$|ventas\.handler\.ts$/.test(f));
+    ok(conMarca.length === 0, 'ningún camino del servidor ni de la tienda/tótem crea ítems en armado', conMarca);
+  }
+
+  console.log('\n[armado] editar sin cambios para cocina no imprime');
+  {
+    const base = { cantidad: 2, observacionIds: [3, 1], observacionLibre: 'SIN SAL' };
+    ok(!huboCambioParaCocina(base, { cantidad: '2', observacionIds: ['1', '3'], observacionLibre: ' SIN SAL ' }),
+      'misma cantidad y mismas observaciones (en otro orden): no se reimprime');
+    ok(huboCambioParaCocina(base, { ...base, cantidad: 3 }), 'cambia la cantidad: sale MODIFICADO');
+    ok(huboCambioParaCocina(base, { ...base, observacionIds: [1] }), 'se saca una observación: sale MODIFICADO');
+    ok(huboCambioParaCocina(base, { ...base, observacionLibre: 'BIEN COCIDO' }), 'cambia la nota libre: sale MODIFICADO');
+    ok(!huboCambioParaCocina({ cantidad: 1 }, { cantidad: 1, observacionIds: [], observacionLibre: null }),
+      'sin observaciones antes ni después: no se reimprime');
   }
 
   await pruebaConBase();
@@ -227,6 +272,22 @@ async function pruebaConBase() {
     for (let i = 0; i < 40 && !tickets.some(t => /MODIFICADO/.test(t)); i++) await esperar(25);
     ok(rt.tardios.includes(tarde.id) && tickets.some(t => /MODIFICADO/.test(t) && /BIEN COCIDA/.test(t)),
       'aviso tardío: el ítem sale de nuevo, MODIFICADO y con lo que faltaba', { rt, tickets });
+    // Sin comandaDiferida (tótem, pedidos online): el ítem sale en la primera comanda.
+    const directo = await item(milanesa);
+    tickets.length = 0;
+    await printComandaInternal(ds, venta.id, { soloItemsNoImpresos: true });
+    ok(!estaEnArmado(directo.id) && tickets.length === 1 && /MILANESA/.test(tickets[0]),
+      'un ítem creado sin la marca sale de una, sin esperar aviso', tickets);
+
+    // El hook de alta y el worker de reintentos a la vez: una sola comanda.
+    const doble = await item(pizza);
+    tickets.length = 0;
+    await Promise.all([
+      printComandaInternal(ds, venta.id, { soloItemsNoImpresos: true }),
+      printComandaInternal(ds, venta.id, { soloItemsNoImpresos: true }),
+    ]);
+    const conDoble = tickets.filter(t => /PIZZA/.test(t));
+    ok(conDoble.length === 1, 'hook y worker a la vez no duplican la comanda', { doble: doble.id, tickets });
   } finally {
     tu.printTicketSpec = original;
     _resetItemsEnArmado();
