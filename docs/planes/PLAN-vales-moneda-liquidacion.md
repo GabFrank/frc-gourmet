@@ -28,7 +28,7 @@ Casos en producción (verificados en la base de Don Franco):
 3. `liquidacion-final.handler.ts` paso 1: igual, con la moneda de la liquidación final (`funcionario.monedaSalario`); la descripción suma la moneda original.
 4. Nada cambia al pagar/anular: el vale pasa a DESCONTADO/CONFIRMADO igual que hoy (la deuda del vale es el vale entero).
 
-Sin migraciones. Sin cambios de pantalla (la observación del ítem ya se muestra).
+Sin migraciones. Pantalla: el detalle de la liquidación muestra debajo de la descripción del vale la observación con la moneda original y la cotización (antes la observación no se mostraba).
 
 ## Datos ya pagados (no se tocan en este PR)
 

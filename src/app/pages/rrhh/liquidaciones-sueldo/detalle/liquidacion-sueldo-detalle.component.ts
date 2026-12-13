@@ -118,6 +118,7 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
               <td mat-cell *matCellDef="let i">
                 {{ i.descripcion }}
                 <mat-icon *ngIf="i.manual" class="manual-icon" matTooltip="Manual">edit_note</mat-icon>
+                <div *ngIf="i.referenciaTipo === 'VALE' && i.observacion" class="item-obs">{{ i.observacion }}</div>
               </td>
             </ng-container>
             <ng-container matColumnDef="monto">
@@ -150,6 +151,7 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
     </ng-template>
   `,
   styles: [`
+    .item-obs { font-size: 12px; opacity: 0.75; }
     .page { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
     .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
     .header-left h2 {
