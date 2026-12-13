@@ -27,6 +27,8 @@ import { Brackets, DataSource, EntityManager, In } from 'typeorm';
 import { Delivery, DeliveryEstado, DeliveryModo } from '../../src/app/database/entities/ventas/delivery.entity';
 import { PrecioDelivery } from '../../src/app/database/entities/ventas/precio-delivery.entity';
 import { Venta, VentaEstado } from '../../src/app/database/entities/ventas/venta.entity';
+import { EstadoVentaItem, VentaItem } from '../../src/app/database/entities/ventas/venta-item.entity';
+import { PagoDetalle, TipoDetalle } from '../../src/app/database/entities/compras/pago-detalle.entity';
 import { CajaEstado } from '../../src/app/database/entities/financiero/caja.entity';
 import { PdvConfig } from '../../src/app/database/entities/ventas/pdv-config.entity';
 import { assertCajaAbierta } from '../utils/caja-abierta.utils';
@@ -196,6 +198,37 @@ export function registerDeliveryHandlers(
    * `venta.caja_id`, así que un delivery EN_CAMINO sin cobrar desaparecía de la
    * pantalla al cerrar la caja: no había forma de verlo, cobrarlo ni cerrarlo.
    */
+  /** Lo mínimo del cliente que necesita el diálogo de cobro (crédito, saldo, límite, nombre). */
+  const clienteParaCobro = (c: any) => c?.id ? {
+    id: c.id,
+    razon_social: c.razon_social ?? null,
+    ruc: c.ruc ?? null,
+    credito: !!c.credito,
+    limite_credito: c.limite_credito ?? 0,
+    saldoActual: c.saldoActual ?? 0,
+    persona: c.persona ? { id: c.persona.id, nombre: c.persona.nombre, apellido: c.persona.apellido } : null,
+  } : null;
+
+  /**
+   * ¿La venta ya tiene algo cobrado? Un ítem con cobertura (cobro parcial por
+   * ítems) o una línea de pago activa en su pago.
+   */
+  const ventaTieneCobros = async (manager: EntityManager, ventaId: number): Promise<boolean> => {
+    const cubierto = await manager.getRepository(VentaItem).createQueryBuilder('vi')
+      .where('vi.venta_id = :ventaId', { ventaId })
+      .andWhere('vi.estado = :activo', { activo: EstadoVentaItem.ACTIVO })
+      .andWhere('vi.monto_cubierto > 0.5')
+      .getCount();
+    if (cubierto > 0) return true;
+    const pagado = await manager.getRepository(PagoDetalle).createQueryBuilder('pd')
+      .innerJoin(Venta, 'v', 'v.pago_id = pd.pago_id')
+      .where('v.id = :ventaId', { ventaId })
+      .andWhere('pd.activo = :activo', { activo: true })
+      .andWhere('pd.tipo = :tipo', { tipo: TipoDetalle.PAGO })
+      .getCount();
+    return pagado > 0;
+  };
+
   ipcMain.handle('delivery-listar-pdv', async (_event: any, cajaId: number, filtros?: any) => {
     const config = await getConfig(dataSource);
     const pageSize = Number(filtros?.pageSize) || config?.deliveryPageSize || 20;
@@ -331,6 +364,10 @@ export function registerDeliveryHandlers(
         // Para el chip de canal de la lista: distingue el reparto que cargó el
         // cajero del que entró por la tienda online.
         canalOrigen: (venta as any).canalOrigen ?? 'LOCAL',
+        // El diálogo de cobro lee `venta.cliente` para habilitar el crédito: sin
+        // esto, un delivery de un cliente con crédito no se podía cobrar a
+        // crédito desde la lista. Solo lo que ese diálogo usa.
+        cliente: clienteParaCobro((venta.delivery as any)?.cliente),
       },
       pagoPrevisto: pagoPorDelivery.get((venta.delivery as any)?.id) || null,
       pedidoWeb: webPorDelivery.get((venta.delivery as any)?.id) || null,
@@ -552,6 +589,19 @@ export function registerDeliveryHandlers(
         if (nombreNuevo && nombreNuevo !== venta.nombreCliente) {
           venta.nombreCliente = nombreNuevo;
           ventaCambia = true;
+        }
+        // El cliente del delivery es el de la venta: el cobro (y el crédito)
+        // leen `venta.cliente`. Solo mientras la venta sigue abierta y sin
+        // cobros: una venta con un cobro parcial (o ya cobrada o concluida) no
+        // cambia de cliente por acá, para no mover lo cobrado a otro cliente.
+        if (payload?.clienteId && venta.estado === VentaEstado.ABIERTA
+          && !(await ventaTieneCobros(manager, venta.id))) {
+          const clienteVentaId = (await manager.getRepository(Venta).createQueryBuilder('v')
+            .select('v.cliente_id', 'cid').where('v.id = :id', { id: venta.id }).getRawOne())?.cid;
+          if (Number(clienteVentaId ?? 0) !== Number(payload.clienteId)) {
+            (venta as any).cliente = { id: Number(payload.clienteId) };
+            ventaCambia = true;
+          }
         }
         if (ventaCambia) {
           await setEntityUserTracking(dataSource, venta, usuarioId, true);

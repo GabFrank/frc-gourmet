@@ -74,6 +74,7 @@ async function main() {
   const { RolePermission } = E('personas/role-permission.entity');
   const { UsuarioRole } = E('personas/usuario-role.entity');
   const { Persona } = E('personas/persona.entity');
+  const { Cliente } = E('personas/cliente.entity');
   const { Cargo } = E('rrhh/cargo.entity');
   const { Funcionario } = E('rrhh/funcionario.entity');
   const { PrecioDelivery } = E('ventas/precio-delivery.entity');
@@ -312,6 +313,73 @@ async function main() {
     const v: any = await ds.getRepository(Venta).findOneBy({ id: venta.id } as any);
     ok(v.nombreCliente === 'NOMBRE CORREGIDO',
       'C: corregir sólo el nombre lo propaga a la venta', v.nombreCliente);
+  }
+
+  {
+    // Delivery a crédito: el cliente elegido en el delivery es el de la venta y
+    // llega al diálogo de cobro (antes la lista lo omitía y el crédito quedaba
+    // bloqueado: «Asigne un cliente a la venta»).
+    const per: any = await ds.getRepository(Persona).save(ds.getRepository(Persona).create({
+      nombre: 'CLIENTE CREDITO DELIVERY', tipoPersona: 'FISICA', activo: true,
+    }));
+    const cli: any = await ds.getRepository(Cliente).save(ds.getRepository(Cliente).create({
+      persona: { id: per.id }, activo: true, credito: true, limite_credito: 500000, saldoActual: 0,
+    }));
+    const { delivery, venta }: any = await crearDelivery({ cajaId: caja1.id });
+    await invokeHandler('delivery-actualizar-datos', delivery.id, {
+      telefono: '0981123456', nombre: 'CLIENTE CREDITO DELIVERY', direccion: 'CALLE 1', clienteId: cli.id,
+    });
+    const vRaw: any = await ds.getRepository(Venta).createQueryBuilder('v')
+      .select('v.cliente_id', 'cid').where('v.id = :id', { id: venta.id }).getRawOne();
+    ok(Number(vRaw?.cid) === cli.id, 'C: elegir el cliente en el delivery lo asigna a la venta abierta', vRaw);
+
+    const lista: any = await invokeHandler('delivery-listar-pdv', caja1.id, { page: 1, pageSize: 100 });
+    const fila = lista.data.find((d: any) => d.id === delivery.id);
+    const c = fila?.venta?.cliente;
+    ok(c?.id === cli.id && c?.credito === true, 'C: la lista le pasa al cobro el cliente con su crédito', c);
+    ok(Number(c?.limite_credito) === 500000 && c?.persona?.nombre === 'CLIENTE CREDITO DELIVERY',
+      'C: con límite y nombre, que es lo que lee el diálogo de crédito', c);
+    ok(c && !('telefono' in (c.persona || {})) && !('email' in c),
+      'C: solo lo que usa el diálogo (sin teléfono ni correo)', c);
+
+    // Venta abierta pero con un cobro parcial: lo cobrado no se mueve a otro cliente.
+    const perP: any = await ds.getRepository(Persona).save(ds.getRepository(Persona).create({
+      nombre: 'CLIENTE CON COBRO PARCIAL', tipoPersona: 'FISICA', activo: true,
+    }));
+    const cliP: any = await ds.getRepository(Cliente).save(ds.getRepository(Cliente).create({
+      persona: { id: perP.id }, activo: true,
+    }));
+    const itemP: any = await save(VentaItem, {
+      venta: { id: venta.id }, cantidad: 1, precioVentaUnitario: 30000,
+      estado: 'ACTIVO', precioAdicionales: 0, descuentoUnitario: 0, montoCubierto: 10000,
+      precioCostoUnitario: 0,
+    });
+    try {
+      await invokeHandler('delivery-actualizar-datos', delivery.id, {
+        telefono: '0981123456', nombre: 'CLIENTE CREDITO DELIVERY', direccion: 'CALLE 1', clienteId: cliP.id,
+      });
+    } catch { /* puede rechazar la edición; lo que importa es la venta */ }
+    const vRawP: any = await ds.getRepository(Venta).createQueryBuilder('v')
+      .select('v.cliente_id', 'cid').where('v.id = :id', { id: venta.id }).getRawOne();
+    ok(Number(vRawP?.cid) === cli.id, 'C: con un cobro parcial, el cliente de la venta no cambia', vRawP);
+    await ds.getRepository(VentaItem).update(itemP.id, { montoCubierto: 0 } as any);
+
+    // Venta ya concluida: el cliente de la venta no se cambia por acá.
+    await ds.getRepository(Venta).update(venta.id, { estado: 'CONCLUIDA' } as any);
+    const per2: any = await ds.getRepository(Persona).save(ds.getRepository(Persona).create({
+      nombre: 'OTRO CLIENTE', tipoPersona: 'FISICA', activo: true,
+    }));
+    const cli2: any = await ds.getRepository(Cliente).save(ds.getRepository(Cliente).create({
+      persona: { id: per2.id }, activo: true,
+    }));
+    try {
+      await invokeHandler('delivery-actualizar-datos', delivery.id, {
+        telefono: '0981123456', nombre: 'CLIENTE CREDITO DELIVERY', direccion: 'CALLE 1', clienteId: cli2.id,
+      });
+    } catch { /* puede rechazar la edición; lo que importa es la venta */ }
+    const vRaw2: any = await ds.getRepository(Venta).createQueryBuilder('v')
+      .select('v.cliente_id', 'cid').where('v.id = :id', { id: venta.id }).getRawOne();
+    ok(Number(vRaw2?.cid) === cli.id, 'C: con la venta concluida, el cliente de la venta no cambia', vRaw2);
   }
 
   // ═══════ [D] Costo del envío en el cobro (A-1) ═══════

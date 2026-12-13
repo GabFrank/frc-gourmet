@@ -46,6 +46,7 @@ import { CuentaPorCobrarEstado, MovimientoClienteTipo } from '../../src/app/data
 import { PdvMesa, PdvMesaEstado } from '../../src/app/database/entities/ventas/pdv-mesa.entity';
 import { Comanda, ComandaEstado } from '../../src/app/database/entities/ventas/comanda.entity';
 import { printComandaInternal, imprimirPostConclusion } from './documentos-tickets.handler';
+import { registrarItemEnArmado, liberarItemsEnArmado } from '../utils/comanda-armado.utils';
 import { esVentaDirecta, RELACIONES_VENTA_DIRECTA } from '../utils/venta-directa.utils';
 import { Sector } from '../../src/app/database/entities/ventas/sector.entity';
 import { ComandaItem, ComandaItemEstado } from '../../src/app/database/entities/ventas/comanda-item.entity';
@@ -2117,6 +2118,19 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
     }
   });
 
+  // El PdV / la app de mozos terminaron de guardar los modificadores de ítems
+  // creados con `comandaDiferida`: recién ahora salen a cocina.
+  ipcMain.handle('comanda-items-listos', async (_event: any, params: { ventaId: number; ventaItemIds: number[] }) => {
+    await ensurePermission(dataSource, getCurrentUser, 'VENTAS_PDV');
+    return comandaItemsListos(dataSource, Number(params?.ventaId), params?.ventaItemIds || []);
+  });
+
+  // Se editó un ítem ya lanzado: cocina recibe solo ese ítem, marcado MODIFICADO.
+  ipcMain.handle('reimprimir-comanda-item-modificado', async (_event: any, params: { ventaId: number; ventaItemIds: number[] }) => {
+    await ensurePermission(dataSource, getCurrentUser, 'VENTAS_PDV');
+    return reimprimirComandaItemModificado(dataSource, Number(params?.ventaId), params?.ventaItemIds || []);
+  });
+
   ipcMain.handle('createVentaItem', async (_event: any, data: any) => {
     try {
       await ensurePermission(dataSource, getCurrentUser, 'VENTAS_PDV');
@@ -2125,6 +2139,10 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
       const ventaIdAlta = Number(data?.venta?.id ?? data?.ventaId) || null;
       await verificarEdicionVentaConDeuda(dataSource, ventaIdAlta);
       const { emitVentaCambio } = await import('../utils/mesa-emit.utils');
+      // `comandaDiferida` es de transporte, no una columna: el cliente avisa con
+      // `comanda-items-listos` cuando terminó de guardar adicionales/observaciones.
+      const comandaDiferida = data?.comandaDiferida === true;
+      if (data && typeof data === 'object') delete data.comandaDiferida;
       const repo = dataSource.getRepository(VentaItem);
       const entity = repo.create(data);
       await setEntityUserTracking(dataSource, entity, getCurrentUser()?.id, false);
@@ -2137,7 +2155,12 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
       try {
         const savedAny = saved as any;
         const ventaId = savedAny.venta?.id ?? savedAny.venta_id ?? savedAny.ventaId;
-        if (ventaId) {
+        if (ventaId && comandaDiferida) {
+          registrarItemEnArmado(savedAny.id, () => {
+            autoPrintComandaIfNeeded(dataSource, ventaId, 0)
+              .catch(e => console.warn('[createVentaItem] respaldo de comanda falló:', e));
+          });
+        } else if (ventaId) {
           await autoPrintComandaIfNeeded(dataSource, ventaId);
         }
       } catch (e) {
@@ -5380,6 +5403,7 @@ const AUTO_PRINT_COMANDA_DELAY_MS = 2500;
 async function autoPrintComandaIfNeeded(
   dataSource: DataSource,
   ventaId: number,
+  retardoMs: number = AUTO_PRINT_COMANDA_DELAY_MS,
 ): Promise<void> {
   // 1. Buscar la venta con mesa+comanda
   const venta = await dataSource.getRepository(Venta).findOne({
@@ -5414,7 +5438,56 @@ async function autoPrintComandaIfNeeded(
         }
       })
       .catch(e => console.error(`[auto-print comanda venta=${ventaId}] excepción:`, e));
-  }, AUTO_PRINT_COMANDA_DELAY_MS);
+  }, retardoMs);
+}
+
+/**
+ * El PdV / la app de mozos terminaron de guardar los modificadores de estos
+ * ítems (creados con `comandaDiferida`): salen del registro de «en armado» y se
+ * imprime la comanda de la venta. Los que ya habían salido por el respaldo (el
+ * aviso llegó tarde) se reimprimen solos, marcados MODIFICADO.
+ */
+export async function comandaItemsListos(
+  dataSource: DataSource,
+  ventaId: number,
+  ventaItemIds: number[],
+): Promise<{ ok: true; tardios: number[] }> {
+  const ids = (ventaItemIds || []).map(Number).filter(Boolean);
+  const { tardios } = liberarItemsEnArmado(ids);
+  if (!ventaId) return { ok: true, tardios };
+  await autoPrintComandaIfNeeded(dataSource, ventaId, 0);
+  if (tardios.length) await reimprimirComandaItemModificado(dataSource, ventaId, tardios);
+  return { ok: true, tardios };
+}
+
+/**
+ * Reimprime en su sector la comanda de ítems ya impresos que se editaron
+ * (cantidad, adicionales, modificaciones u observaciones), con la leyenda
+ * MODIFICADO. Si el ítem todavía no se imprimió, no hace nada: saldrá completo
+ * por el camino normal.
+ */
+export async function reimprimirComandaItemModificado(
+  dataSource: DataSource,
+  ventaId: number,
+  ventaItemIds: number[],
+): Promise<{ ok: boolean; reimpresos: number }> {
+  const ids = (ventaItemIds || []).map(Number).filter(Boolean);
+  if (!ventaId || !ids.length) return { ok: true, reimpresos: 0 };
+  const venta = await dataSource.getRepository(Venta).findOne({
+    where: { id: ventaId }, relations: ['mesa', 'comanda', 'delivery'],
+  });
+  if (!venta || esVentaDirecta(venta)) return { ok: true, reimpresos: 0 };
+  const pdvConfig = await dataSource.getRepository(PdvConfig).findOne({ where: {} });
+  if (!pdvConfig?.autoImprimirComanda) return { ok: true, reimpresos: 0 };
+  const items = await dataSource.getRepository(VentaItem).find({
+    where: { id: In(ids) as any, venta: { id: ventaId } as any },
+  });
+  const yaImpresos = items.filter(i => i.impreso).map(i => i.id);
+  if (!yaImpresos.length) return { ok: true, reimpresos: 0 };
+  const res = await printComandaInternal(dataSource, ventaId, {
+    forceReprint: true, ventaItemIds: yaImpresos, leyenda: '*** MODIFICADO ***',
+  });
+  return { ok: res.ok, reimpresos: new Set(res.printed.map(p => p.itemId)).size };
 }
 
 /**
