@@ -2,6 +2,7 @@ import { ipcMain } from 'electron';
 import { DataSource } from 'typeorm';
 import { GastoCaja } from '../../src/app/database/entities/financiero/gasto-caja.entity';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
+import { Turno } from '../../src/app/database/entities/rrhh/turno.entity';
 import { ensurePermission } from '../utils/auth.utils';
 import { setEntityUserTracking } from '../utils/entity.utils';
 import { selectUsuarioPublico } from '../utils/select-usuario-publico.util';
@@ -165,9 +166,11 @@ export function registerGastosCajaHandlers(
 
   ipcMain.handle('get-jornaleros-pdv', async () => {
     await ensurePermission(dataSource, getCurrentUser, 'VENTAS_PDV');
+    const turnos = await dataSource.getRepository(Turno).find({ where: { activo: true }, order: { id: 'ASC' } });
     return {
       jornaleros: await listarJornalerosPdv(dataSource),
       entregadores: await listarEntregadoresUsados(dataSource),
+      turnos: turnos.map((t) => ({ id: t.id, nombre: t.nombre })),
     };
   });
 

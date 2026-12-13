@@ -7,6 +7,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { CreateRetiroCajaDialogComponent } from 'src/app/pages/financiero/caja-mayor/retiros/create-retiro-caja-dialog/create-retiro-caja-dialog.component';
 import { UltimasVentasDialogComponent } from '../ultimas-ventas-dialog/ultimas-ventas-dialog.component';
 import { CreateGastoCajaDialogComponent } from '../gasto-caja-dialog/gasto-caja-dialog.component';
+import { PagoJornalDialogComponent } from '../pago-jornal-dialog/pago-jornal-dialog.component';
 import { PagarValeCajaDialogComponent } from '../pagar-vale-caja-dialog/pagar-vale-caja-dialog.component';
 import { PagarCompraCajaDialogComponent } from '../pagar-compra-caja-dialog/pagar-compra-caja-dialog.component';
 import { EgresosCajaDialogComponent } from '../egresos-caja-dialog/egresos-caja-dialog.component';
@@ -54,6 +55,13 @@ export class UtilitariosDialogComponent implements OnInit {
       descripcion: 'Registrar un gasto pagado con el efectivo de la caja de venta',
       icono: 'receipt_long',
       color: '#c62828',
+    },
+    {
+      key: 'JORNAL',
+      titulo: 'Pago de jornal',
+      descripcion: 'Pagar el jornal a un jornalero o a un entregador con el efectivo de la caja',
+      icono: 'engineering',
+      color: '#6a1b9a',
     },
     {
       key: 'VALE',
@@ -137,6 +145,13 @@ export class UtilitariosDialogComponent implements OnInit {
       this.dialogRef?.close();
       this.dialog.open(CreateGastoCajaDialogComponent, {
         width: '560px',
+        data: { cajaId: this.cajaId, cajaNombre: this.cajaNombre },
+      });
+    } else if (opt.key === 'JORNAL') {
+      this.dialogRef?.close();
+      this.dialog.open(PagoJornalDialogComponent, {
+        width: '620px',
+        maxWidth: '95vw',
         data: { cajaId: this.cajaId, cajaNombre: this.cajaNombre },
       });
     } else if (opt.key === 'ULTIMAS_VENTAS') {

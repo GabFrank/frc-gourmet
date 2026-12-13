@@ -1,0 +1,107 @@
+<h2 mat-dialog-title>PAGO DE JORNAL</h2>
+
+<mat-dialog-content>
+  <p class="pj-sub" *ngIf="cajaNombre">Caja: {{ cajaNombre }}</p>
+
+  <mat-button-toggle-group class="pj-tipo" [(ngModel)]="tipo" (change)="avisoDuplicado = ''">
+    <mat-button-toggle value="JORNAL" data-test="pj-tab-jornal">JORNALERO</mat-button-toggle>
+    <mat-button-toggle value="ENTREGADOR" data-test="pj-tab-entregador">ENTREGADOR</mat-button-toggle>
+  </mat-button-toggle-group>
+
+  <div *ngIf="cargando" class="pj-cargando"><mat-spinner diameter="28"></mat-spinner></div>
+
+  <!-- ── Jornalero ─────────────────────────────────────────────── -->
+  <ng-container *ngIf="!cargando && tipo === 'JORNAL'">
+    <p class="pj-vacio" *ngIf="!jornaleros.length">
+      No hay jornaleros cargados. Pedí que los den de alta en RRHH › Funcionarios
+      (marcados como jornaleros, con su jornal). Mientras tanto, usá «Gastos».
+    </p>
+
+    <ng-container *ngIf="jornaleros.length">
+      <mat-form-field appearance="outline" class="pj-full">
+        <mat-label>Buscar jornalero</mat-label>
+        <input matInput [(ngModel)]="filtro" autocomplete="off" data-test="pj-buscar" />
+      </mat-form-field>
+
+      <div class="pj-lista">
+        <button type="button" class="pj-item" *ngFor="let j of jornalerosFiltrados"
+          [class.pj-item-sel]="jornalero?.id === j.id" (click)="elegirJornalero(j)">
+          <span>{{ j.nombre }}</span>
+          <small>{{ j.valorJornal != null ? ('Gs ' + (j.valorJornal | number:'1.0-0')) : 'sin jornal' }}</small>
+        </button>
+      </div>
+
+      <ng-container *ngIf="jornalero">
+        <div class="pj-label">Turno</div>
+        <mat-chip-listbox multiple class="pj-turnos">
+          <mat-chip-option *ngFor="let t of turnos" [selected]="turnoIds.includes(t.id)" (click)="toggleTurno(t.id)">
+            {{ t.nombre }}
+          </mat-chip-option>
+        </mat-chip-listbox>
+
+        <div class="pj-row">
+          <mat-form-field appearance="outline" class="pj-monto">
+            <mat-label>Monto por turno</mat-label>
+            <input matInput type="text" inputmode="decimal" [(ngModel)]="monto" appCurrencyInput [decimals]="0" data-test="pj-monto" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="pj-motivo" *ngIf="montoDistinto">
+            <mat-label>Motivo del monto</mat-label>
+            <input matInput [(ngModel)]="montoMotivo" autocapitalize="characters" data-test="pj-motivo" />
+            <mat-hint>{{ jornalero.valorJornal != null ? 'Distinto del jornal (Gs ' + (jornalero.valorJornal | number:'1.0-0') + ')' : 'No tiene jornal cargado' }}</mat-hint>
+          </mat-form-field>
+        </div>
+
+        <div class="pj-row">
+          <mat-form-field appearance="outline" class="pj-monto">
+            <mat-label>Extra (opcional)</mat-label>
+            <input matInput type="text" inputmode="decimal" [(ngModel)]="extraMonto" appCurrencyInput [decimals]="0" />
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="pj-motivo" *ngIf="extraMonto">
+            <mat-label>Motivo del extra</mat-label>
+            <input matInput [(ngModel)]="extraMotivo" autocapitalize="characters" />
+          </mat-form-field>
+        </div>
+
+        <div class="pj-total" *ngIf="turnoIds.length">
+          TOTAL: Gs {{ totalJornal | number:'1.0-0' }}
+          <small>({{ turnoIds.length }} turno{{ turnoIds.length > 1 ? 's' : '' }})</small>
+        </div>
+      </ng-container>
+    </ng-container>
+
+    <div class="pj-aviso" *ngIf="avisoDuplicado" data-test="pj-duplicado">
+      {{ avisoDuplicado }}. ¿Pagar igual?
+      <button mat-stroked-button color="warn" (click)="pagar(true)" [disabled]="saving">PAGAR IGUAL</button>
+    </div>
+  </ng-container>
+
+  <!-- ── Entregador (no registrado) ────────────────────────────── -->
+  <ng-container *ngIf="!cargando && tipo === 'ENTREGADOR'">
+    <p class="pj-sub">Para pagar a alguien que no está registrado. El nombre queda en la descripción.</p>
+    <mat-form-field appearance="outline" class="pj-full">
+      <mat-label>Nombre del entregador</mat-label>
+      <input matInput [(ngModel)]="entregadorNombre" [matAutocomplete]="auto" autocapitalize="characters" data-test="pj-entregador" />
+      <mat-autocomplete #auto="matAutocomplete">
+        <mat-option *ngFor="let n of entregadoresFiltrados" [value]="n">{{ n }}</mat-option>
+      </mat-autocomplete>
+    </mat-form-field>
+    <div class="pj-row">
+      <mat-form-field appearance="outline" class="pj-monto">
+        <mat-label>Monto</mat-label>
+        <input matInput type="text" inputmode="decimal" [(ngModel)]="entregadorMonto" appCurrencyInput [decimals]="0" data-test="pj-entregador-monto" />
+      </mat-form-field>
+      <mat-form-field appearance="outline" class="pj-motivo">
+        <mat-label>Observación (opcional)</mat-label>
+        <input matInput [(ngModel)]="observacion" autocapitalize="characters" />
+      </mat-form-field>
+    </div>
+  </ng-container>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button (click)="cancelar()" [disabled]="saving">CANCELAR</button>
+  <button mat-raised-button color="primary" (click)="pagar()" [disabled]="!puedePagar" data-test="pj-pagar">
+    <mat-spinner *ngIf="saving" diameter="18"></mat-spinner>
+    <span *ngIf="!saving">PAGAR</span>
+  </button>
+</mat-dialog-actions>

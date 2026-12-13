@@ -1,0 +1,104 @@
+.pj-sub {
+  margin: 0 0 12px;
+  font-size: 0.85rem;
+  opacity: 0.7;
+}
+
+.pj-tipo {
+  margin-bottom: 14px;
+}
+
+.pj-cargando {
+  display: flex;
+  justify-content: center;
+  padding: 24px;
+}
+
+.pj-vacio {
+  padding: 12px;
+  border-radius: 6px;
+  border: 1px dashed var(--warning-color);
+  font-size: 0.85rem;
+}
+
+.pj-full {
+  width: 100%;
+}
+
+.pj-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 200px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+
+.pj-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+
+  small {
+    opacity: 0.7;
+  }
+}
+
+.pj-item-sel {
+  border-color: var(--primary-color, #1976d2);
+  outline: 2px solid var(--primary-color, #1976d2);
+}
+
+.pj-label {
+  font-size: 0.8rem;
+  opacity: 0.7;
+  margin-bottom: 4px;
+}
+
+.pj-turnos {
+  margin-bottom: 12px;
+}
+
+.pj-row {
+  display: flex;
+  gap: 12px;
+}
+
+.pj-monto {
+  flex: 0 0 170px;
+}
+
+.pj-motivo {
+  flex: 1;
+}
+
+.pj-total {
+  font-weight: 600;
+  font-size: 1.05rem;
+  margin: 4px 0 8px;
+
+  small {
+    font-weight: 400;
+    opacity: 0.7;
+  }
+}
+
+.pj-aviso {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--warning-color);
+  color: var(--warning-color);
+  font-size: 0.85rem;
+}
