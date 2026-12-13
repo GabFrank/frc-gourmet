@@ -39,4 +39,35 @@ export class GastoCaja extends BaseModel {
 
   @Column({ name: 'motivo_anulacion', type: 'text', nullable: true })
   motivoAnulacion?: string;
+
+  // ── Pago de jornal (docs/planes/PLAN-pago-jornal-pdv.md) ──────────────────
+  // Todo nullable: un gasto común deja estas columnas vacías.
+
+  /** JORNAL | ENTREGADOR | null (gasto común). */
+  @Column({ name: 'tipo_pago', type: 'varchar', length: 20, nullable: true })
+  tipoPago?: string | null;
+
+  @ManyToOne('Funcionario', { nullable: true, createForeignKeyConstraints: false })
+  @JoinColumn({ name: 'funcionario_id' })
+  funcionario?: any;
+
+  @ManyToOne('Turno', { nullable: true, createForeignKeyConstraints: false })
+  @JoinColumn({ name: 'turno_id' })
+  turno?: any;
+
+  /** Asistencia que marcó este pago (JORNAL con turno). */
+  @Column({ name: 'asistencia_id', type: 'integer', nullable: true })
+  asistenciaId?: number | null;
+
+  /** true si la asistencia la creó este pago (y se puede borrar al anularlo). */
+  @Column({ name: 'asistencia_creada_por_pago', default: false })
+  asistenciaCreadaPorPago!: boolean;
+
+  /** Entregador no registrado: el nombre va acá y en la descripción. */
+  @Column({ name: 'beneficiario_nombre', type: 'varchar', length: 120, nullable: true })
+  beneficiarioNombre?: string | null;
+
+  /** Motivo obligatorio cuando el monto del jornal no es el `valorJornal` del funcionario. */
+  @Column({ name: 'monto_motivo', type: 'varchar', length: 255, nullable: true })
+  montoMotivo?: string | null;
 }

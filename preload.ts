@@ -3246,6 +3246,16 @@ contextBridge.exposeInMainWorld('api', {
   editGasto: async (gastoId: number, data: any): Promise<any> => {
     return await ipcRenderer.invoke('edit-gasto', gastoId, data);
   },
+  // Pago de jornal en el PdV (jornaleros y entregadores)
+  createPagoJornal: async (data: any): Promise<any[]> => {
+    return await ipcRenderer.invoke('create-pago-jornal', data);
+  },
+  getJornalerosPdv: async (): Promise<any> => {
+    return await ipcRenderer.invoke('get-jornaleros-pdv');
+  },
+  getReporteJornales: async (filtros?: any): Promise<any> => {
+    return await ipcRenderer.invoke('get-reporte-jornales', filtros);
+  },
   createGastoCaja: async (data: any): Promise<any> => {
     return await ipcRenderer.invoke('create-gasto-caja', data);
   },

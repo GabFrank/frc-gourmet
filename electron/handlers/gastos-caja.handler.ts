@@ -11,6 +11,13 @@ import {
   estamparTrazaAjuste,
 } from '../utils/caja-abierta.utils';
 import { enTransaccionSiPostgres } from '../utils/tx.utils';
+import {
+  crearPagoJornal,
+  liberarAsistenciaDePago,
+  listarEntregadoresUsados,
+  listarJornalerosPdv,
+  reporteJornales,
+} from '../services/pago-jornal.service';
 
 /**
  * Handlers de gastos pagados con el efectivo de la caja de venta (PdV).
@@ -91,6 +98,9 @@ export function registerGastosCajaHandlers(
       .leftJoinAndSelect('gasto.gastoCategoria', 'gastoCategoria')
       .leftJoinAndSelect('gasto.moneda', 'moneda')
       .leftJoinAndSelect('gasto.formaPago', 'formaPago')
+      .leftJoin('gasto.funcionario', 'funcionario')
+      .addSelect(['funcionario.id'])
+      .leftJoinAndSelect('gasto.turno', 'turno')
       .where('gasto.caja_id = :cajaId', { cajaId })
       .orderBy('gasto.fecha', 'DESC')
       .addOrderBy('gasto.id', 'DESC');
@@ -123,6 +133,8 @@ export function registerGastosCajaHandlers(
         lock: 'read',
       });
       const fila = await manager.getRepository(GastoCaja).save(entity);
+      // Pago de jornal: la asistencia que creó el pago se va con él (nunca una de RRHH).
+      await liberarAsistenciaDePago(manager, fila);
       if (esAjuste.esAjuste && cajaId) {
         await estamparTrazaAjuste(manager, Number(cajaId), esAjuste.motivo!, getCurrentUser);
       }
@@ -130,6 +142,38 @@ export function registerGastosCajaHandlers(
     });
     if (ajuste.esAjuste && cajaId) await emitirCambioDeCajaAjustada(dataSource, cajaId);
     return guardado;
+  });
+
+  // ── Pago de jornal (docs/planes/PLAN-pago-jornal-pdv.md) ─────────────────
+  // Jornalero (atado al funcionario, marca asistencia) o entregador no
+  // registrado (nombre en la descripción). Mismo guard y transacción que
+  // `create-gasto-caja`: es un gasto de caja más para el arqueo.
+  ipcMain.handle('create-pago-jornal', async (_event, data: any) => {
+    await ensurePermission(dataSource, getCurrentUser, 'VENTAS_PDV');
+    if (!data?.cajaId) throw new Error('Falta la caja');
+    const cu = getCurrentUser();
+    return await enTransaccionSiPostgres(dataSource, async (manager) => {
+      await assertCajaOperableConAjuste(manager, data.cajaId, undefined, {
+        dataSource,
+        getCurrentUser,
+        contexto: 'create-pago-jornal',
+        lock: 'read',
+      });
+      return await crearPagoJornal(manager, data, cu?.id);
+    });
+  });
+
+  ipcMain.handle('get-jornaleros-pdv', async () => {
+    await ensurePermission(dataSource, getCurrentUser, 'VENTAS_PDV');
+    return {
+      jornaleros: await listarJornalerosPdv(dataSource),
+      entregadores: await listarEntregadoresUsados(dataSource),
+    };
+  });
+
+  ipcMain.handle('get-reporte-jornales', async (_event, filtros?: any) => {
+    await ensurePermission(dataSource, getCurrentUser, ['RRHH_FUNCIONARIO_VER', 'FINANCIERO_CAJA_VER']);
+    return await reporteJornales(dataSource, filtros || {});
   });
 
   // Editar un gasto activo (solo admin y gerente)

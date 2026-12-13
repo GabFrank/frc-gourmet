@@ -184,7 +184,9 @@
     "test:clasificacion-compras": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-clasificacion-compras-e2e.ts",
     "test:costo-anular-compra": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-costo-anular-compra.ts",
     "test:caja-mayor-update": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-caja-mayor-update.ts",
-    "test:cpp-cuota-centavos": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-cpp-cuota-centavos.ts"
+    "test:cpp-cuota-centavos": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-cpp-cuota-centavos.ts",
+    "test:pago-jornal": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-pago-jornal-e2e.ts",
+    "test:pago-jornal-pg": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-pago-jornal-e2e.ts --pg"
   },
   "private": true,
   "dependencies": {
