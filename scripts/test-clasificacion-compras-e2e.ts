@@ -89,6 +89,7 @@ async function main() {
   const { Presentacion } = E('productos/presentacion.entity');
   const { Proveedor } = E('compras/proveedor.entity');
   const { Compra } = E('compras/compra.entity');
+  const { CompraDetalle } = E('compras/compra-detalle.entity');
   const { StockMovimiento } = E('productos/stock-movimiento.entity');
 
   const save = (ent: any, data: any) => ds.getRepository(ent).save(ds.getRepository(ent).create(data as any) as any);
@@ -231,7 +232,7 @@ async function main() {
   await invokeHandler('finalizar-compra', anulada.id, {});
   await invokeHandler('anular-compra', anulada.id, 'prueba de anulación');
   // Borrador abierto
-  await invokeHandler('create-compra-borrador', { proveedorId: prov.id, monedaId: pyg.id, fechaCompra: hoy, detalles: [{ productoId: harina.id, presentacionId: pHar.id, cantidad: 1, costoUnitarioPresentacion: 1000 }] });
+  const abierto: any = await invokeHandler('create-compra-borrador', { proveedorId: prov.id, monedaId: pyg.id, fechaCompra: hoy, detalles: [{ productoId: harina.id, presentacionId: pHar.id, cantidad: 1, costoUnitarioPresentacion: 1000 }] });
   // Otra moneda
   const dol: any = await invokeHandler('create-compra-borrador', { proveedorId: prov.id, monedaId: usd.id, fechaCompra: hoy, detalles: [{ productoId: cerveza.id, presentacionId: pCer.id, cantidad: 1, costoUnitarioPresentacion: 20 }] });
   await invokeHandler('finalizar-compra', dol.id, {});
@@ -254,6 +255,39 @@ async function main() {
   const soloUsd: any = await invokeHandler('get-reporte-compras-por-clase', { desde: hoy, hasta: hoy, monedaId: usd.id });
   ok(soloUsd.filas.every((f: any) => f.monedaId === usd.id), 'filtro por moneda');
   await esperaError(() => invokeHandler('get-reporte-compras-por-clase', { desde: '10/11/2026', hasta: hoy }), /AAAA-MM-DD/, 'fecha mal formada se rechaza');
+
+  // ---- #306: filtros del listado por clase y destino ----
+  console.log('[clasif] Listado filtrado por clase/destino (#306)');
+  const ids = async (p: any) => {
+    const r: any = await invokeHandler('get-compras-paginado', { pageSize: 200, ...p });
+    return { ids: r.items.map((c: any) => c.id).sort((a: number, b: number) => a - b), total: r.total };
+  };
+  const todas = await ids({});
+  ok(todas.ids.includes(borr.id) && todas.ids.includes(abierto.id) && todas.ids.includes(anulada.id), 'sin filtros nuevos: igual que antes (ve todas)', todas);
+  const porGas = await ids({ claseId: gas.id });
+  ok(JSON.stringify(porGas.ids) === JSON.stringify([borr.id]) && porGas.total === 1, 'clase gas → solo la mixta', porGas);
+  const porInsumo = await ids({ claseId: INSUMO });
+  ok(porInsumo.ids.includes(borr.id) && porInsumo.ids.includes(anulada.id) && porInsumo.ids.includes(abierto.id) && porInsumo.total === porInsumo.ids.length, 'clase insumo: mixta (2 líneas, sin duplicar), anulada y borrador; total sin duplicados', porInsumo);
+  ok(new Set(porInsumo.ids).size === porInsumo.ids.length, 'sin filas repetidas con 2 líneas de la misma clase');
+  const vigInsumo = await ids({ claseId: INSUMO, estados: 'FINALIZADO,ACTIVO' });
+  ok(JSON.stringify(vigInsumo.ids) === JSON.stringify([borr.id]), 'clase insumo + estados del reporte → solo la mixta (sin anulada ni borrador)', vigInsumo);
+  const cmv = await ids({ destino: 'CMV', estados: ['FINALIZADO', 'ACTIVO'] });
+  ok(JSON.stringify(cmv.ids) === JSON.stringify([borr.id]), 'destino CMV vigente → solo la mixta', cmv);
+  const reventaUsd = await ids({ destino: 'REVENTA', monedaId: usd.id, estados: 'FINALIZADO,ACTIVO' });
+  ok(JSON.stringify(reventaUsd.ids) === JSON.stringify([dol.id]), 'reventa + moneda USD → solo la de dólares', reventaUsd);
+  const sinClaseF = await ids({ claseId: 'SIN_CLASE' });
+  ok(JSON.stringify(sinClaseF.ids) === JSON.stringify([borr.id]), 'SIN_CLASE → solo la que tiene una línea sin clase (la simplificada no sale)', sinClaseF);
+  const combo = await ids({ claseId: gas.id, destino: 'CMV' });
+  ok(combo.ids.length === 0, 'clase y destino se cumplen en la misma línea (gas no es CMV)', combo);
+  // Línea inactiva no cuenta
+  const lineaGas: any = await ds.getRepository(CompraDetalle).findOne({ where: { compra: { id: borr.id }, claseId: gas.id } as any });
+  await ds.getRepository(CompraDetalle).update(lineaGas.id, { activo: false } as any);
+  const porGasInact = await ids({ claseId: gas.id });
+  ok(porGasInact.ids.length === 0, 'línea inactiva de la clase no hace aparecer la compra', porGasInact);
+  await ds.getRepository(CompraDetalle).update(lineaGas.id, { activo: true } as any);
+  await esperaError(() => invokeHandler('get-compras-paginado', { destino: 'COSA' }), /Destino inválido/, 'destino inválido se rechaza');
+  await esperaError(() => invokeHandler('get-compras-paginado', { claseId: 'abc' }), /claseId/, 'claseId inválido se rechaza');
+  await esperaError(() => invokeHandler('get-compras-paginado', { estados: 'FINALIZADO,ROTO' }), /Estado de compra inválido/, 'estado inválido se rechaza');
   actual = sinPermiso;
   await esperaError(() => invokeHandler('get-reporte-compras-por-clase', { desde: hoy, hasta: hoy }), /permis/i, 'reporte pide COMPRAS_DASHBOARD_VER');
   await esperaError(() => invokeHandler('get-alias-productos-proveedor', prov.id), /permis/i, 'alias pide COMPRAS_VER');

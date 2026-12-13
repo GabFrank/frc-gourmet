@@ -34,6 +34,7 @@ import { dispararEventoFt } from '../services/funciones-tareas/eventos';
 import { FtEvento } from '../../src/app/database/entities/rrhh/funciones-tareas/ft.enums';
 import { pagoIdDeDetalle, trasEditarVenta, ventaIdDePago } from '../utils/deuda-venta.utils';
 import { claseParaLineaNueva } from './compra-clases.handler';
+import { filtroClaseCompra, filtroEstadosCompra } from '../utils/compra-clase.utils';
 import { revertirCostoAlAnularCompra, ReversionCosto, bloquearProductosParaCosto } from '../utils/costo-compra.utils';
 
 // ===== Helpers internos =====
@@ -374,6 +375,13 @@ export function registerComprasHandlers(dataSource: DataSource, getCurrentUser: 
     if (params.fechaHasta) qb.andWhere('c.fechaCompra <= :fh', { fh: params.fechaHasta });
     // F5 paso 4: filtro por dispositivo de origen
     if (params.dispositivoId) qb.andWhere('c.dispositivo_id = :compraDispId', { compraDispId: params.dispositivoId });
+    // #306: moneda y varios estados (para el salto desde el reporte por clase)
+    if (params.monedaId) qb.andWhere('c.moneda_id = :compraMonId', { compraMonId: Number(params.monedaId) });
+    const estados = filtroEstadosCompra(params.estados);
+    if (estados) qb.andWhere('c.estado IN (:...compraEstados)', { compraEstados: estados });
+    // #306: compras con al menos una línea activa de esa clase y/o destino (EXISTS: no duplica filas ni el count)
+    const filtroClase = filtroClaseCompra(params.claseId, params.destino);
+    if (filtroClase) qb.andWhere(filtroClase.sql, filtroClase.params);
     if (params.search) {
       qb.andWhere(new Brackets(b => {
         b.where('LOWER(c.numeroNota) LIKE :q', { q: `%${String(params.search).toLowerCase()}%` })
