@@ -331,7 +331,10 @@ async function main() {
     const saldoPag = Number((await get(Cliente, cliK.id)).saldoActual);
     ok(approx(await disp(cliK), 200000 - saldoPag), 'pagada: disponible = límite − saldo real (sin doble liberación)', { saldoPag, disp: await disp(cliK) });
     // Anular: vuelve a ocupar
-    await call('anular-liquidacion-sueldo', liqK.id, 'test');
+    // Consumió de nuevo con el crédito liberado; al anular queda por encima del límite y se avisa
+    await ds.getRepository(Cliente).update(cliK.id, { saldoActual: saldoPag + 150000 } as any);
+    const anK = await call('anular-liquidacion-sueldo', liqK.id, 'test');
+    ok((anK.advertencias || []).some((a: string) => a.includes(`#${cliK.id}`) && /límite/.test(a)), 'anular: avisa que el cliente queda por encima del límite', anK.advertencias);
     ok(approx(await comprometidoEnLiquidacion(ds.manager, cliK.id), 0), 'anulada: no libera nada');
     ok(approx(await disp(cliK), Math.max(0, 200000 - Number((await get(Cliente, cliK.id)).saldoActual))), 'anulada: el crédito vuelve a ocuparse');
     ok(!!k3, 'la 3.ª cuota no entró y nunca liberó');

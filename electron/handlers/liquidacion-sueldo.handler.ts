@@ -1469,7 +1469,7 @@ export function registerLiquidacionSueldoHandlers(
     await queryRunner.startTransaction();
     try {
       const liqRepo = queryRunner.manager.getRepository(LiquidacionSueldo);
-      const liq = await liqRepo.findOne({ where: { id }, relations: ['monedaPago'] });
+      const liq = await liqRepo.findOne({ where: { id }, relations: ['monedaPago', 'funcionario'] });
       if (!liq) throw new Error(`Liquidacion ${id} no encontrada`);
       if (liq.estado === LiquidacionSueldoEstado.ANULADA) throw new Error('La liquidacion ya esta anulada');
 
@@ -1540,6 +1540,23 @@ export function registerLiquidacionSueldoHandlers(
       await liqRepo.save(liq);
 
       await queryRunner.commitTransaction();
+      // Decisión 10/12/2026: el borrador liberaba crédito; al anular vuelve a ocuparse y el
+      // funcionario puede quedar por encima de su límite si consumió entretanto. Se avisa.
+      try {
+        const f = await dataSource.getRepository(Funcionario).findOne({ where: { id: (liq as any).funcionario?.id }, relations: ['persona'] });
+        const advertencias: string[] = [];
+        for (const cid of await clienteIdsDePersona(dataSource.manager, f?.persona?.id)) {
+          const cli = await dataSource.getRepository(Cliente).findOne({ where: { id: cid } });
+          const limite = Number(cli?.limite_credito) || 0;
+          const saldo = Number(cli?.saldoActual) || 0;
+          if (cli && limite > 0 && saldo > limite + 0.005) {
+            advertencias.push(`El cliente #${cli.id} queda por encima de su límite de crédito (debe ${saldo.toFixed(0)}, límite ${limite.toFixed(0)}).`);
+          }
+        }
+        if (advertencias.length) (liq as any).advertencias = advertencias;
+      } catch (e) {
+        console.warn('[anular-liquidacion-sueldo] no se pudo revisar el límite de crédito:', e);
+      }
       return liq;
     } catch (e) {
       await queryRunner.rollbackTransaction();
