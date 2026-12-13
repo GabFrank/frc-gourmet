@@ -101,7 +101,10 @@ export class ComprasDashboardComponent implements OnInit {
     moneda: string;
     totalTexto: string;
     diferenciaTexto: string;
-    filas: { destino: string; clase: string; montoTexto: string; porcentaje: number; inactiva: boolean }[];
+    filas: {
+      destino: string; clase: string; montoTexto: string; porcentaje: number; inactiva: boolean;
+      clickeable: boolean; claseIdRaw: number | 'SIN_CLASE' | null; monedaId: number | null; monedaSimbolo: string;
+    }[];
   }[] = [];
   borradoresTexto = '';
   private monedas: any[] = [];
