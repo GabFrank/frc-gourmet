@@ -56,3 +56,11 @@ Rama: `fix/comanda-completa-pagare-delivery` desde `develop` (3351674a). Sin mig
 
 ## Cómo se vuelve atrás
 Un solo squash-merge: revert por PR a develop → sale una alpha que vuelve al comportamiento anterior. Sin migraciones ni datos que deshacer. Medida de emergencia sin release: ninguna necesaria (los clientes sin `comandaDiferida` ya usan el camino viejo).
+
+## Observaciones de la auditoría del plan (se aplican al implementar)
+- **Compatibilidad y vuelta atrás:** la app de mozos (`projects/mobile`) se sirve desde el mismo servidor y viaja en la misma alpha. Aun así, el `finally` que llama `comanda-items-listos` tolera el error (si el RPC no existe, loguea y sigue: el ítem sale por el respaldo o por el camino viejo), y `createVentaItem` quita `comandaDiferida` antes de guardar. Un servidor viejo ignora el campo porque TypeORM descarta las propiedades que no son columnas; se cubre con una prueba.
+- **Permiso:** `comanda-items-listos` usa el mismo permiso que `createVentaItem` (`VENTAS_PDV`, que ya tienen GERENTE, CAJERO y MOZO según `test-roles-pdv-e2e`). Se suma al test de roles.
+- **Sandbox sin efectos fuera:** la copia de Don Franco corre sin facturación electrónica real (SIFEN desactivado o en ambiente de prueba) y sin envíos de WhatsApp ni correo a clientes; se verifica antes de cobrar.
+- **Un solo proceso:** Gourmet corre un único proceso de servidor (Electron main en la PC del servidor); las exclusiones en memoria valen para ese caso. Las cadenas por venta y por impresora se borran del Map cuando terminan (sin fuga de memoria).
+- **Más de 15 s guardando:** si el aviso llega después de que el respaldo ya imprimió, `comanda-items-listos` detecta los modificadores guardados después de la impresión e imprime ese ítem con «*** MODIFICADO ***» (mismo camino que A6).
+- **B1:** solo se agregan `cliente.id`, nombre, RUC y los campos que lee el diálogo de crédito; el RPC mantiene su permiso actual.
