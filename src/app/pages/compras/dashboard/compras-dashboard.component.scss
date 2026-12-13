@@ -15,3 +15,9 @@
   .clase-nota { font-size: 12px; opacity: .7; margin-top: 4px; &.warn { color: #f57c00; opacity: 1; } }
   .muted { opacity: .6; }
 }
+
+// #306: filas del reporte por clase que abren el listado filtrado
+.compras-por-clase tr.clickeable {
+  cursor: pointer;
+  &:hover td { background: rgba(127, 127, 127, 0.12); }
+}

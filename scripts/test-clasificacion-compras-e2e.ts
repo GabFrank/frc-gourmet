@@ -25,6 +25,7 @@ import { registerComprasHandlers } from '../electron/handlers/compras.handler';
 import { registerCompraClasesHandlers } from '../electron/handlers/compra-clases.handler';
 import { registerFacturaImportHandlers } from '../electron/handlers/factura-import.handler';
 import { resolverClaseLinea, agruparReporteCompras } from '../electron/utils/compra-clase.utils';
+import { validarFiltroClaseInicial } from '../src/app/pages/compras/list-compras/list-compras.filtros';
 import { ClasificacionItemsCompra1794356000000 } from '../src/app/database/migrations/1794356000000-ClasificacionItemsCompra';
 
 let passed = 0, failed = 0;
@@ -52,6 +53,14 @@ async function main() {
     [{ id: 1, nombre: 'X', destino: 'CMV', activo: true }],
   );
   ok(rp.porMoneda[0].diferencia === 0, 'prorrateo cierra exacto con el total', rp.porMoneda);
+
+  console.log('[clasif] Filtro inicial del listado (#306)');
+  const fv = validarFiltroClaseInicial({ claseId: 3, monedaId: 1, estados: ['FINALIZADO', 'ACTIVO'], desde: '2026-12-01', hasta: '2026-12-31' });
+  ok(fv.claseId === 3 && fv.monedaId === 1 && fv.estados?.length === 2 && fv.fechaDesde?.getDate() === 1 && fv.fechaHasta?.getDate() === 31 && !fv.ignorados.length, 'filtro del reporte válido pasa entero', fv);
+  ok(validarFiltroClaseInicial({ claseId: 'SIN_CLASE' }).claseId === 'SIN_CLASE', 'SIN_CLASE pasa');
+  const fm = validarFiltroClaseInicial({ claseId: 'abc', destino: 'COSA', monedaId: -1, estados: ['ROTO'], desde: '01/12/2026' });
+  ok(fm.claseId === null && fm.destino === null && fm.monedaId === null && fm.estados === null && fm.fechaDesde === null
+    && fm.ignorados.join(',') === 'clase,destino,moneda,estados,desde', 'valores inválidos se ignoran y se informan', fm);
 
   // ---- BD ----
   const tmpDir = path.resolve(__dirname, '../.tmp');

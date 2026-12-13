@@ -148,6 +148,11 @@ export class ComprasDashboardComponent implements OnInit {
           montoTexto: fmt(f.monto, f.monedaId),
           porcentaje: pm.totalCompras ? Math.round((f.monto / pm.totalCompras) * 1000) / 10 : 0,
           inactiva: !f.claseActiva,
+          // #306: para abrir las compras de esta fila (la «Sin detalle» no tiene ítems: no se abre)
+          clickeable: f.destino !== 'SIN_DETALLE',
+          claseIdRaw: f.destino === 'SIN_CLASIFICAR' ? 'SIN_CLASE' : f.claseId,
+          monedaId: f.monedaId,
+          monedaSimbolo: simbolo(f.monedaId),
         })),
       }));
       const b = (r?.borradores || []).reduce((s: number, x: any) => s + x.cantidad, 0);
@@ -161,6 +166,26 @@ export class ComprasDashboardComponent implements OnInit {
   }
 
   setData(_data: any): void {}
+
+  /**
+   * #306: abre el listado con las compras que forman esta fila del reporte: misma clase,
+   * mismo mes (fecha de la compra), misma moneda y los mismos estados (sin anuladas ni borradores).
+   */
+  verComprasDeFila(f: any): void {
+    if (!f?.clickeable) return;
+    const [a, m] = this.mesClase.split('-').map(Number);
+    const ultimo = new Date(a, m, 0).getDate();
+    const filtroClase = {
+      claseId: f.claseIdRaw,
+      monedaId: f.monedaId,
+      estados: ['FINALIZADO', 'ACTIVO'],
+      desde: `${this.mesClase}-01`,
+      hasta: `${this.mesClase}-${String(ultimo).padStart(2, '0')}`,
+      etiqueta: `Desde el reporte por clase: ${f.clase} · ${this.mesClase} · ${f.monedaSimbolo || 'moneda'} · sin anuladas ni borradores`,
+    };
+    this.tabsService.openTab(`Compras · ${f.clase}`, ListComprasComponent, { filtroClase },
+      `compras-clase-${this.mesClase}-${f.monedaId}-${f.claseIdRaw}`, true);
+  }
 
   async cargarKpis(): Promise<void> {
     this.loading = true;
