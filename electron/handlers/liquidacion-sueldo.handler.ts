@@ -1,5 +1,6 @@
 import { bloquearSiEsDr, PERMISOS_LECTURA_BONOS } from '../utils/disciplina-proteccion';
 import { ipcMain } from 'electron';
+import { convertirMontoValeALiquidacion } from '../utils/moneda.utils';
 import { Between, DataSource, Not } from 'typeorm';
 import { LiquidacionSueldo } from '../../src/app/database/entities/rrhh/liquidacion-sueldo.entity';
 import { LiquidacionItem } from '../../src/app/database/entities/rrhh/liquidacion-item.entity';
@@ -819,12 +820,16 @@ export function registerLiquidacionSueldoHandlers(
         .where('v.funcionario_id = :fid', { fid: funcionarioId })
         .andWhere('v.estado = :est', { est: ValeEstado.CONFIRMADO })
         .andWhere('(v.liquidacion_id IS NULL OR v.liquidacion_id = :lid)', { lid: liq.id })
+        .leftJoinAndSelect('v.moneda', 'vmon')
         .getMany();
       for (const v of valesPendientes) {
         if (!(Number(v.monto) > 0)) continue;
         const concepto = v.esAdelanto ? 'ADELANTO_DESCUENTO' : 'VALE_DESCUENTO';
         const desc = v.esAdelanto ? `Adelanto #${v.id}` : `Vale #${v.id}`;
-        await crearItem(concepto, desc, Number(v.monto), LiquidacionItemTipo.DESCUENTO, v.id, 'VALE');
+        // Un vale en otra moneda (R$, USD) se convierte a la moneda de pago:
+        // antes se descontaba el número tal cual (R$ 1.600 → ₲ 1.600).
+        const conv = await convertirMontoValeALiquidacion(dataSource, v, monedaPago);
+        await crearItem(concepto, desc, conv.monto, LiquidacionItemTipo.DESCUENTO, v.id, 'VALE', conv.observacion);
         // Enlazar el vale a esta liquidación para que otro periodo no lo tome.
         v.liquidacionId = liq.id;
         await valeRepo.save(v);

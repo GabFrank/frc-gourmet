@@ -126,3 +126,54 @@ export async function getCotizacionBidireccional(
   if (tOrigen != null && tDestino != null && tDestino > 0) return { tasa: tOrigen / tDestino, invertida: false };
   return null;
 }
+
+function formatearMonto(monto: number, decimales: number): string {
+  return Number(monto).toLocaleString('es-PY', { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
+}
+
+export interface ConversionValeLiquidacion {
+  /** Monto a descontar, en la moneda de la liquidación. */
+  monto: number;
+  /** Tasa usada (1 si el vale ya está en la moneda de la liquidación). */
+  tasa: number;
+  /** Moneda original y cotización, para dejar a la vista en el ítem; undefined si no hubo conversión. */
+  observacion?: string;
+}
+
+/**
+ * Convierte el monto de un vale/adelanto a la moneda de pago de una
+ * liquidación (PLAN-vales-moneda-liquidacion). Antes se descontaba
+ * `Number(vale.monto)` tal cual: un vale de R$ 1.600 salía como ₲ 1.600.
+ *
+ * Usa la cotización vigente de Monedas → Cotizaciones (`compraLocal`, la misma
+ * que los pagos mixtos de CPP). No usa `vale.cotizacion`: esa es la conversión
+ * del débito a la cuenta bancaria, no a la moneda de pago.
+ * Sin cotización tira error: es mejor no generar que descontar mal.
+ */
+export async function convertirMontoValeALiquidacion(
+  dataSource: DataSource,
+  vale: { id: number; monto: number | string; moneda?: Moneda | null },
+  monedaDestino: Moneda,
+): Promise<ConversionValeLiquidacion> {
+  const montoOriginal = Number(vale.monto);
+  const decimalesDestino = Number(monedaDestino.decimales ?? 0);
+  const origen = vale.moneda;
+  if (!origen || origen.id === monedaDestino.id) {
+    return { monto: +montoOriginal.toFixed(2), tasa: 1 };
+  }
+  const cot = await getCotizacionBidireccional(dataSource, origen.id, monedaDestino.id);
+  if (!cot || !(cot.tasa > 0)) {
+    throw new Error(
+      `Falta la cotización ${origen.simbolo || origen.denominacion} → ${monedaDestino.simbolo || monedaDestino.denominacion} ` +
+      `para descontar el vale #${vale.id}. Cargala en Monedas → Cotizaciones y volvé a generar la liquidación.`,
+    );
+  }
+  const monto = +(montoOriginal * cot.tasa).toFixed(decimalesDestino);
+  const tasaTexto = cot.invertida
+    ? `÷ ${formatearMonto(1 / cot.tasa, 2)}`
+    : `× ${formatearMonto(cot.tasa, cot.tasa % 1 === 0 ? 0 : 4)}`;
+  const observacion =
+    `${origen.simbolo || origen.denominacion} ${formatearMonto(montoOriginal, Number(origen.decimales ?? 2))} ${tasaTexto} = ` +
+    `${monedaDestino.simbolo || monedaDestino.denominacion} ${formatearMonto(monto, decimalesDestino)} (cotización compra local vigente al generar)`;
+  return { monto, tasa: cot.tasa, observacion };
+}
