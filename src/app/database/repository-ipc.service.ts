@@ -279,6 +279,8 @@ interface ElectronAPI {
   createDelivery: (deliveryData: Partial<Delivery>) => Promise<Delivery>;
   updateDelivery: (deliveryId: number, deliveryData: Partial<Delivery>) => Promise<any>;
   deleteDelivery: (deliveryId: number) => Promise<any>;
+  comandaItemsListos: (params: { ventaId: number; ventaItemIds: number[] }) => Promise<any>;
+  reimprimirComandaItemModificado: (params: { ventaId: number; ventaItemIds: number[] }) => Promise<any>;
   deliveryListarPdv: (cajaId: number, filtros?: any) => Promise<{ data: any[]; total: number }>;
   deliveryListarRepartidores: () => Promise<any[]>;
   deliveryCrear: (payload: any) => Promise<any>;
@@ -2010,6 +2012,14 @@ export class RepositoryIpcService extends RepositoryService {
 
   deleteDelivery(deliveryId: number): Observable<any> {
     return from(this.api.deleteDelivery(deliveryId));
+  }
+
+  comandaItemsListos(params: { ventaId: number; ventaItemIds: number[] }): Observable<any> {
+    return from(this.api.comandaItemsListos(params));
+  }
+
+  reimprimirComandaItemModificado(params: { ventaId: number; ventaItemIds: number[] }): Observable<any> {
+    return from(this.api.reimprimirComandaItemModificado(params));
   }
 
   deliveryListarPdv(cajaId: number, filtros?: any): Observable<{ data: any[], total: number }> {

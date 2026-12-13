@@ -2040,6 +2040,12 @@ contextBridge.exposeInMainWorld('api', {
   // Delivery del PdV — maquina de estados y operaciones transaccionales.
   // Los CRUD genericos de arriba quedan para lectura y datos sueltos: el
   // estado, la cancelacion y el alta van SIEMPRE por estos canales.
+  comandaItemsListos: async (params: { ventaId: number; ventaItemIds: number[] }): Promise<any> => {
+    return await ipcRenderer.invoke('comanda-items-listos', params);
+  },
+  reimprimirComandaItemModificado: async (params: { ventaId: number; ventaItemIds: number[] }): Promise<any> => {
+    return await ipcRenderer.invoke('reimprimir-comanda-item-modificado', params);
+  },
   deliveryListarPdv: async (cajaId: number, filtros?: any): Promise<{ data: any[]; total: number }> => {
     return await ipcRenderer.invoke('delivery-listar-pdv', cajaId, filtros);
   },

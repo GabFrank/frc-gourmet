@@ -368,6 +368,8 @@ export abstract class RepositoryService {
   abstract getDeliveriesByCaja(cajaId: number, filtros?: any): Observable<{ data: any[], total: number }>;
   // Delivery del PdV: maquina de estados + operaciones transaccionales.
   // `updateDelivery` rechaza cualquier cambio de estado o de fechas.
+  abstract comandaItemsListos(params: { ventaId: number; ventaItemIds: number[] }): Observable<any>;
+  abstract reimprimirComandaItemModificado(params: { ventaId: number; ventaItemIds: number[] }): Observable<any>;
   abstract deliveryListarPdv(cajaId: number, filtros?: any): Observable<{ data: any[], total: number }>;
   abstract deliveryListarRepartidores(): Observable<{ id: number; nombre: string; cargo: string | null }[]>;
   abstract deliveryCrear(payload: any): Observable<{ delivery: any; venta: any }>;
