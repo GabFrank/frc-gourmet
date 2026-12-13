@@ -101,4 +101,9 @@
   border: 1px solid var(--warning-color);
   color: var(--warning-color);
   font-size: 0.85rem;
+
+  button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
 }
