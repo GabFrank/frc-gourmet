@@ -336,6 +336,11 @@ async function main() {
     const anK = await call('anular-liquidacion-sueldo', liqK.id, 'test');
     ok((anK.advertencias || []).some((a: string) => a.includes(`#${cliK.id}`) && /límite/.test(a)), 'anular: avisa que el cliente queda por encima del límite', anK.advertencias);
     ok(approx(await comprometidoEnLiquidacion(ds.manager, cliK.id), 0), 'anulada: no libera nada');
+    // Anular un BORRADOR libera las cuotas: el borrador siguiente las vuelve a tomar (antes quedaban trabadas)
+    const liqK3 = await call('generar-liquidacion-borrador', { funcionarioId: K.func.id, periodo: '2026-11', monedaPagoId: pyg.id });
+    ok((await cpcItems(liqK3.id)).length >= 2, 'tras anular, el borrador nuevo vuelve a tomar las cuotas', (await cpcItems(liqK3.id)).map((i: any) => i.referenciaId));
+    await call('anular-liquidacion-sueldo', liqK3.id, 'test');
+    ok(!(await get(CuentaPorCobrarCuota, k1.id)).liquidacionId && !(await get(CuentaPorCobrarCuota, k3.id)).liquidacionId, 'anular un borrador deja las cuotas libres (liquidacion_id null)');
     ok(approx(await disp(cliK), Math.max(0, 200000 - Number((await get(Cliente, cliK.id)).saldoActual))), 'anulada: el crédito vuelve a ocuparse');
     ok(!!k3, 'la 3.ª cuota no entró y nunca liberó');
   }

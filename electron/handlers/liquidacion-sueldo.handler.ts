@@ -1534,6 +1534,16 @@ export function registerLiquidacionSueldoHandlers(
       // Aguinaldo reservado en esta liquidación sin pagar: se libera.
       await liberarAguinaldoReservado(queryRunner, liq.id);
 
+      // Consumos (CPC) reservados por esta liquidación y todavía abiertos: se liberan. Antes
+      // quedaban con liquidacion_id de una ANULADA y ningún borrador nuevo los volvía a tomar.
+      await queryRunner.manager.createQueryBuilder()
+        .update(CuentaPorCobrarCuota)
+        .set({ liquidacionId: null } as any)
+        .where('liquidacion_id = :lid AND estado IN (:...ests)', {
+          lid: liq.id, ests: [CuentaPorCobrarCuotaEstado.PENDIENTE, CuentaPorCobrarCuotaEstado.PARCIAL],
+        })
+        .execute();
+
       liq.estado = LiquidacionSueldoEstado.ANULADA;
       liq.observacion = (liq.observacion ? liq.observacion + ' | ' : '') + 'ANULADA: ' + (motivo || '');
       await setEntityUserTracking(dataSource, liq, userId, true);
