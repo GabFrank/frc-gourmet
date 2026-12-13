@@ -65,6 +65,7 @@ import { MarcasSecciones } from '../utils/ticket-disenos/secciones';
 import { aplicarDiseno, capturarMuestra } from '../utils/ticket-disenos/aplicar';
 import { registrarGeneradorMuestra } from './ticket-disenos.handler';
 import { contextoBase } from '../utils/ticket-disenos/contexto';
+import { enSerie, estaEnArmado } from '../utils/comanda-armado.utils';
 import type { ContextoTicket, SeccionesTicket } from '../utils/ticket-disenos/render-escpos';
 
 type GetCurrentUser = () => Usuario | null;
@@ -313,6 +314,8 @@ export interface DetalleDeItems {
   cambiosByItem: Map<number, string[]>;
   /** Variación: tamaño + sabores con su proporción. */
   pizzaByItem: Map<number, { presentacion: string; mostrarPresentacion: boolean; sabores: { nombre: string; proporcion: number }[] }>;
+  /** Si falló la carga de modificadores: el ticket sale igual, pero hay que avisar. */
+  errorDetalle?: string;
 }
 
 /**
@@ -340,6 +343,7 @@ export async function cargarDetalleDeItems(
   // Pizzas (producto con variación): tamaño + sabores por mitad, para imprimirlos
   // en grande y separados en la comanda.
   const pizzaByItem = new Map<number, { presentacion: string; mostrarPresentacion: boolean; sabores: { nombre: string; proporcion: number }[] }>();
+  let errorDetalle: string | undefined;
   const pushMap = (m: Map<number, string[]>, k: number, v: string) => {
     if (!m.has(k)) m.set(k, []);
     m.get(k)!.push(v);
@@ -415,10 +419,11 @@ export async function cargarDetalleDeItems(
     } catch (e) {
       // Los modificadores son opcionales: si fallan, se imprime la comanda igual.
       console.warn('[cargarDetalleDeItems] no se pudieron cargar los modificadores del ítem:', e);
+      errorDetalle = (e as any)?.message || String(e);
     }
   }
 
-  return { adicionalesByItem, observacionesByItem, removidosByItem, cambiosByItem, pizzaByItem };
+  return { adicionalesByItem, observacionesByItem, removidosByItem, cambiosByItem, pizzaByItem, errorDetalle };
 }
 
 // ============================================================
@@ -431,6 +436,8 @@ export interface PrintComandaOpts {
   forceReprint?: boolean;         // ignora `impreso=true` y reimprime todo
   retryFailed?: boolean;          // worker de retry: incluye también items con intentos fallidos previos (no solo nunca intentados)
   silent?: boolean;               // no emitir toast al renderer aunque haya errores (lo usa el worker de retry para no spamear)
+  ventaItemIds?: number[];        // solo estos ítems (reimpresión de un ítem modificado)
+  leyenda?: string;               // texto destacado arriba del ticket (p. ej. «*** MODIFICADO ***»)
 }
 
 /**
@@ -486,6 +493,16 @@ export async function printComandaInternal(
   ventaId: number,
   opts: PrintComandaOpts = {},
 ): Promise<ImpresionResultado> {
+  // Una venta a la vez: el hook de alta, el aviso de «listo» y el worker de
+  // reintentos no imprimen la misma venta en paralelo (duplicados o cortes).
+  return enSerie(`comanda-venta-${ventaId}`, () => printComandaVenta(dataSource, ventaId, opts));
+}
+
+async function printComandaVenta(
+  dataSource: DataSource,
+  ventaId: number,
+  opts: PrintComandaOpts,
+): Promise<ImpresionResultado> {
   const printed: ImpresionResultado['printed'] = [];
   const errors: ImpresionResultado['errors'] = [];
 
@@ -539,8 +556,13 @@ export async function printComandaInternal(
           ? items.filter(i => !i.impreso && contarIntentosFallidos(i) < MAX_COMANDA_FAILED_RETRIES)
           : items.filter(i => !i.impreso && !(i.impresiones && safeParseJson(i.impresiones).length > 0)))
       : items.filter(i => !i.impreso);
+  const soloIds = opts.ventaItemIds?.length ? new Set(opts.ventaItemIds.map(Number)) : null;
   const itemsAImprimir = baseSet
-    .filter(i => (i as any).producto?.requiereComanda !== false);
+    .filter(i => (i as any).producto?.requiereComanda !== false)
+    .filter(i => !soloIds || soloIds.has(i.id))
+    // Un ítem en armado todavía no tiene guardados sus adicionales/observaciones:
+    // no sale hasta que el PdV avise que está listo (o venza el respaldo).
+    .filter(i => opts.forceReprint || !estaEnArmado(i.id));
   if (itemsAImprimir.length === 0) {
     return { ok: true, printed, errors };
   }
@@ -549,8 +571,12 @@ export async function printComandaInternal(
   // modificaciones de ingredientes) para mostrarlos en la comanda de cocina.
   const itemIds = itemsAImprimir.map(i => i.id);
   const {
-    adicionalesByItem, observacionesByItem, removidosByItem, cambiosByItem, pizzaByItem,
+    adicionalesByItem, observacionesByItem, removidosByItem, cambiosByItem, pizzaByItem, errorDetalle,
   } = await cargarDetalleDeItems(dataSource, itemIds);
+  if (errorDetalle) {
+    // La comanda igual sale, pero quien la lanzó tiene que saber que puede faltar algo.
+    errors.push({ message: `Comanda sin adicionales/observaciones de ${itemIds.length} ítem(s): revisar en cocina (${errorDetalle})` });
+  }
 
   // 2. Cargar M2M producto_sectores para todos los producto_id involucrados
   const productoIds = Array.from(new Set(
@@ -663,6 +689,9 @@ export async function printComandaInternal(
     const marcas = new MarcasSecciones();
     const lines: TicketLine[] = [];
     marcas.marcar('titulo', lines);
+    if (opts.leyenda) {
+      lines.push(ticketText(opts.leyenda, { align: 'C', bold: true, invert: true, size: 'tall' }));
+    }
     lines.push(
       ticketText(`** COMANDA - ${sectorNombre} **`, { align: 'C', bold: true }),
       ticketText(ticketFmtFechaHora(new Date()), { align: 'C' }),

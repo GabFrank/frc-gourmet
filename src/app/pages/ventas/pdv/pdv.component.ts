@@ -1999,6 +1999,8 @@ export class PdvComponent implements OnInit, OnDestroy {
 
       // Persistir nuevas personalizaciones
       await this.persistirPersonalizacion(item.id, result);
+      // Si el ítem ya estaba en cocina, sale de nuevo marcado MODIFICADO.
+      await this.reimprimirItemModificado(item);
 
       // Recargar datos para la vista
       await this.cargarPersonalizacionesItem(item);
@@ -2021,6 +2023,8 @@ export class PdvComponent implements OnInit, OnDestroy {
     dialogRef.afterClosed().subscribe(async (result) => {
       if (result) {
         try {
+          // Para cocina importa la cantidad y las observaciones (no el descuento).
+          let huboCambioCocina = Number(result.cantidad) !== Number(item.cantidad);
           // Construir entrada de historial con valores anteriores
           const historialEntry = {
             fecha: new Date().toISOString(),
@@ -2061,6 +2065,13 @@ export class PdvComponent implements OnInit, OnDestroy {
           // multiplicaban en pantalla y en la comanda. Mismo criterio que
           // `personalizarItem()` y que el flujo de mobile.
           const obsActuales = await firstValueFrom(this.repositoryService.getObservacionesByVentaItem(item.id));
+          const firmaObs = (ids: any[], libre: any) =>
+            [...ids.map(x => String(x)).sort(), String(libre || '').trim()].join('|');
+          const obsAntes = firmaObs(
+            (obsActuales || []).filter((o: any) => o.observacion?.id).map((o: any) => o.observacion.id),
+            (obsActuales || []).find((o: any) => o.observacionLibre)?.observacionLibre,
+          );
+          if (obsAntes !== firmaObs(result.observacionIds || [], result.observacionLibre)) huboCambioCocina = true;
           for (const o of (obsActuales || [])) {
             await firstValueFrom(this.repositoryService.deleteVentaItemObservacion(o.id));
           }
@@ -2079,6 +2090,10 @@ export class PdvComponent implements OnInit, OnDestroy {
               observacionLibre: result.observacionLibre,
             }));
           }
+
+          // Si el ítem ya estaba en cocina, sale de nuevo marcado MODIFICADO
+          // (cantidad u observaciones nuevas que, si no, nunca llegaban).
+          if (huboCambioCocina) await this.reimprimirItemModificado(item);
 
           // Recargar personalizaciones del item
           await this.cargarPersonalizacionesItem(item);
@@ -2197,6 +2212,9 @@ export class PdvComponent implements OnInit, OnDestroy {
       newVentaItem.precioAdicionales = personalizacion?.precioAdicionalTotal || 0;
 
       // Save the new item
+      // Con personalización, la comanda espera a que se guarden adicionales y
+      // observaciones (si no, cocina podía recibir el ítem incompleto).
+      if (personalizacion) (newVentaItem as any).comandaDiferida = true;
       try {
         const savedItem = await firstValueFrom(this.repositoryService.createVentaItem(newVentaItem));
         savedItem.producto = producto;
@@ -2206,7 +2224,11 @@ export class PdvComponent implements OnInit, OnDestroy {
 
         // Persistir personalizaciones
         if (personalizacion) {
-          await this.persistirPersonalizacion(savedItem.id, personalizacion);
+          try {
+            await this.persistirPersonalizacion(savedItem.id, personalizacion);
+          } finally {
+            await this.avisarComandaItemListo(venta?.id, savedItem.id);
+          }
           // Cargar personalizaciones guardadas para mostrar en la tabla expandible
           await this.cargarPersonalizacionesItem(savedItem);
         }
@@ -2386,6 +2408,8 @@ export class PdvComponent implements OnInit, OnDestroy {
     newVentaItem.cantidadSabores = result.sabores.length;
     newVentaItem.recetaPresentacion = recetaPresentacionPrincipal;
 
+    // Los sabores y su personalización se guardan después del ítem: la comanda espera.
+    (newVentaItem as any).comandaDiferida = true;
     try {
       const savedItem = await firstValueFrom(this.repositoryService.createVentaItem(newVentaItem));
       savedItem.producto = producto;
@@ -2395,6 +2419,7 @@ export class PdvComponent implements OnInit, OnDestroy {
       savedItem.precioAdicionales = totalAdicionales;
 
       // Crear VentaItemSabor por cada sabor
+      try {
       for (const sabor of result.sabores) {
         const precio = sabor.recetaPresentacion.preciosVenta?.find((p: any) => p.principal);
         const savedSabor = await firstValueFrom(this.repositoryService.createVentaItemSabor({
@@ -2409,6 +2434,9 @@ export class PdvComponent implements OnInit, OnDestroy {
         if (sabor.personalizacion) {
           await this.persistirPersonalizacionConSabor(savedItem.id, sabor.personalizacion, savedSabor.id);
         }
+      }
+      } finally {
+        await this.avisarComandaItemListo(venta?.id, savedItem.id);
       }
 
       // Cargar personalizaciones para mostrar en tabla expandible
@@ -2440,6 +2468,31 @@ export class PdvComponent implements OnInit, OnDestroy {
       duration: 6000,
       panelClass: 'error-snackbar',
     });
+  }
+
+  /**
+   * Avisa que el ítem ya tiene guardados sus modificadores y puede salir a
+   * cocina. Nunca corta el alta: si el aviso falla, el servidor lo imprime igual
+   * a los pocos segundos con lo que tenga guardado.
+   */
+  private async avisarComandaItemListo(ventaId: number | undefined, ventaItemId: number | undefined): Promise<void> {
+    if (!ventaId || !ventaItemId) return;
+    try {
+      await firstValueFrom(this.repositoryService.comandaItemsListos({ ventaId, ventaItemIds: [ventaItemId] }));
+    } catch (e) {
+      console.warn('[pdv] aviso de comanda lista falló (sale por el respaldo):', e);
+    }
+  }
+
+  /** Cocina recibe de nuevo un ítem ya lanzado que se editó, marcado MODIFICADO. */
+  private async reimprimirItemModificado(item: any): Promise<void> {
+    const ventaId = item?.venta?.id ?? this.ventaSeleccionadaId();
+    if (!ventaId || !item?.id) return;
+    try {
+      await firstValueFrom(this.repositoryService.reimprimirComandaItemModificado({ ventaId, ventaItemIds: [item.id] }));
+    } catch (e) {
+      console.warn('[pdv] reimprimir comanda modificada falló:', e);
+    }
   }
 
   private async persistirPersonalizacionConSabor(ventaItemId: number, result: PersonalizarProductoDialogResult, ventaItemSaborId: number): Promise<void> {

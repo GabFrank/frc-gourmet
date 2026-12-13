@@ -196,6 +196,17 @@ export function registerDeliveryHandlers(
    * `venta.caja_id`, así que un delivery EN_CAMINO sin cobrar desaparecía de la
    * pantalla al cerrar la caja: no había forma de verlo, cobrarlo ni cerrarlo.
    */
+  /** Lo mínimo del cliente que necesita el diálogo de cobro (crédito, saldo, límite, nombre). */
+  const clienteParaCobro = (c: any) => c?.id ? {
+    id: c.id,
+    razon_social: c.razon_social ?? null,
+    ruc: c.ruc ?? null,
+    credito: !!c.credito,
+    limite_credito: c.limite_credito ?? 0,
+    saldoActual: c.saldoActual ?? 0,
+    persona: c.persona ? { id: c.persona.id, nombre: c.persona.nombre, apellido: c.persona.apellido } : null,
+  } : null;
+
   ipcMain.handle('delivery-listar-pdv', async (_event: any, cajaId: number, filtros?: any) => {
     const config = await getConfig(dataSource);
     const pageSize = Number(filtros?.pageSize) || config?.deliveryPageSize || 20;
@@ -331,6 +342,10 @@ export function registerDeliveryHandlers(
         // Para el chip de canal de la lista: distingue el reparto que cargó el
         // cajero del que entró por la tienda online.
         canalOrigen: (venta as any).canalOrigen ?? 'LOCAL',
+        // El diálogo de cobro lee `venta.cliente` para habilitar el crédito: sin
+        // esto, un delivery de un cliente con crédito no se podía cobrar a
+        // crédito desde la lista. Solo lo que ese diálogo usa.
+        cliente: clienteParaCobro((venta.delivery as any)?.cliente),
       },
       pagoPrevisto: pagoPorDelivery.get((venta.delivery as any)?.id) || null,
       pedidoWeb: webPorDelivery.get((venta.delivery as any)?.id) || null,
@@ -552,6 +567,17 @@ export function registerDeliveryHandlers(
         if (nombreNuevo && nombreNuevo !== venta.nombreCliente) {
           venta.nombreCliente = nombreNuevo;
           ventaCambia = true;
+        }
+        // El cliente del delivery es el de la venta: el cobro (y el crédito)
+        // leen `venta.cliente`. Solo mientras la venta sigue abierta; una venta
+        // cobrada o concluida no cambia de cliente por acá.
+        if (payload?.clienteId && venta.estado === VentaEstado.ABIERTA) {
+          const clienteVentaId = (await manager.getRepository(Venta).createQueryBuilder('v')
+            .select('v.cliente_id', 'cid').where('v.id = :id', { id: venta.id }).getRawOne())?.cid;
+          if (Number(clienteVentaId ?? 0) !== Number(payload.clienteId)) {
+            (venta as any).cliente = { id: Number(payload.clienteId) };
+            ventaCambia = true;
+          }
         }
         if (ventaCambia) {
           await setEntityUserTracking(dataSource, venta, usuarioId, true);

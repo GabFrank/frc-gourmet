@@ -1,3 +1,4 @@
+import { resolveRequestDeviceId } from '../utils/current-device.utils';
 import { ipcMain } from 'electron';
 import { DataSource, EntityManager, In, IsNull } from 'typeorm';
 import { CuentaPorCobrar } from '../../src/app/database/entities/financiero/cuenta-por-cobrar.entity';
@@ -1315,6 +1316,10 @@ export function registerCuentasPorCobrarHandlers(
       // después de `commitTransaction`), así el claim ve la venta CONCLUIDA.
       // Orden en la térmica: ticket, pagaré, fichas.
       const imprimirPagare = data?.imprimirPagare === true;
+      // El pagaré lo firma el cliente donde se cobra: sale en la impresora de la
+      // terminal que hizo el cobro (p. ej. la del delivery). Si esa terminal no
+      // tiene impresora, `getPrinterByRol` cae a la general, como antes.
+      const dispositivoCobro = resolveRequestDeviceId(_event) ?? undefined;
       setImmediate(async () => {
         if (imprimirPagare) {
           try {
@@ -1324,7 +1329,7 @@ export function registerCuentasPorCobrarHandlers(
             }
             // Pequeña pausa para que el ticket salga primero en la térmica.
             await new Promise(r => setTimeout(r, 600));
-            await printPagareCpcTicketInternal(dataSource, cpcSaved.id);
+            await printPagareCpcTicketInternal(dataSource, cpcSaved.id, { dispositivoId: dispositivoCobro });
           } catch (e: any) {
             console.warn('[cobrar-venta-credito] auto-print:', e?.message || e);
           }

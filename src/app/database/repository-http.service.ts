@@ -613,6 +613,14 @@ export class RepositoryHttpService extends RepositoryService {
   getDeliveriesByCaja(cajaId: number, filtros?: any): Observable<{ data: any[], total: number }> {
     return throwError(() => new Error(`RepositoryHttpService.getDeliveriesByCaja() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
+  comandaItemsListos(_params: { ventaId: number; ventaItemIds: number[] }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.comandaItemsListos() no esta implementado todavia.`)) as any;
+  }
+
+  reimprimirComandaItemModificado(_params: { ventaId: number; ventaItemIds: number[] }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.reimprimirComandaItemModificado() no esta implementado todavia.`)) as any;
+  }
+
   deliveryListarPdv(cajaId: number, filtros?: any): Observable<{ data: any[], total: number }> {
     return throwError(() => new Error(`RepositoryHttpService.deliveryListarPdv() no esta implementado todavia.`)) as any;
   }

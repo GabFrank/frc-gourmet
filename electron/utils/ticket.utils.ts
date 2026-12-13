@@ -654,7 +654,43 @@ export async function armarBufferEscPos(printer: any, specs: TicketSpec[]): Prom
  * todavía cortaba el anterior (salían sin el encabezado del evento y con la
  * línea `=` mocha). Verificado con papel en una térmica USB de 58 mm.
  */
+// Cola por impresora: dos trabajos a la misma térmica nunca se superponen
+// (mandados a la vez, la térmica corta el papel del primero o pierde el
+// principio del segundo). Cada impresora tiene su cadena de promesas; un
+// trabajo que falla no frena al siguiente y la entrada se borra al vaciarse.
+const _colasImpresora = new Map<string, Promise<unknown>>();
+
+function claveImpresora(printer: any): string {
+  return printer?.id != null
+    ? `id:${printer.id}`
+    : `dir:${printer?.connectionType || ''}|${printer?.address || ''}|${printer?.port || ''}`;
+}
+
+/** Corre `trabajo` cuando terminen los anteriores de la misma impresora. Exportado para tests. */
+export function enColaDeImpresora<T>(printer: any, trabajo: () => Promise<T>): Promise<T> {
+  const clave = claveImpresora(printer);
+  const previa = _colasImpresora.get(clave) ?? Promise.resolve();
+  const actual = previa.catch(() => undefined).then(trabajo);
+  const cola = actual.catch(() => undefined);
+  _colasImpresora.set(clave, cola);
+  cola.then(() => { if (_colasImpresora.get(clave) === cola) _colasImpresora.delete(clave); });
+  return actual;
+}
+
+/** Cantidad de impresoras con trabajos en cola (para tests). */
+export function colasImpresoraActivas(): number {
+  return _colasImpresora.size;
+}
+
 export async function printTicketSpecs(
+  printer: any,
+  specs: TicketSpec[]
+): Promise<{ ok: boolean; error?: string }> {
+  if (!specs.length) return { ok: true };
+  return enColaDeImpresora(printer, () => printTicketSpecsAhora(printer, specs));
+}
+
+async function printTicketSpecsAhora(
   printer: any,
   specs: TicketSpec[]
 ): Promise<{ ok: boolean; error?: string }> {
