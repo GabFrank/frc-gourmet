@@ -74,6 +74,14 @@ Sin permisos nuevos: `get-compras-paginado` mantiene el que tiene hoy (se confir
 
 Solo código (sin migración ni datos). Revert del squash-commit por PR; los clientes que no mandan los params nuevos no cambian.
 
+## 7b. Observaciones de la auditoría del plan (aplicadas al implementar)
+
+- **Permiso verificado:** `get-compras-paginado` hoy **no** llama a `ensurePermission` (lo protege el guard de la ruta de Compras). No se agrega permiso nuevo en este PR para no cortar a quien hoy ve el listado; los filtros nuevos no exponen más datos que el listado y el detalle de compra (que ya muestran la clase por línea). Queda anotado en el PR.
+- **Alinear el salto con la fila del reporte:** el backend suma dos params opcionales: `monedaId` y `estados` (lista; el salto manda `FINALIZADO,ACTIVO`, los mismos estados del reporte; fecha = `fecha_compra`, igual que el reporte). El listado los lee de la URL y muestra un chip «Desde el reporte por clase: moneda X, sin anuladas ni borradores» con «Quitar». Test: la suma de compras del salto incluye exactamente las compras que forman la fila (misma moneda, mismos estados, mismo mes).
+- **Query params inválidos:** el listado ignora `claseId`/`destino`/`monedaId` no válidos (no los manda) y muestra un snackbar «Filtro de la dirección no válido, se ignoró». Unit del componente para ese caso.
+- **repository-http:** `getComprasPaginado` no está implementado en modo HTTP (lanza error, F4); no aplica.
+- **Postgres:** se corre `EXPLAIN ANALYZE` del listado filtrado sobre `donfranco_copia` y se deja el resultado en el PR; umbral: < 300 ms por página.
+
 ## 8. Entrega
 
 Un PR `feat(compras): filtrar compras por clase y destino y abrirlas desde el reporte (#306)` a develop, con auditoría del diff, CI verde y OK de Gabriel → alpha.
