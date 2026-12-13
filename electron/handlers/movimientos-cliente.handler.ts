@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron';
+import { comprometidoEnLiquidacion } from '../utils/credito-tienda.utils';
 import { DataSource } from 'typeorm';
 import { MovimientoCliente } from '../../src/app/database/entities/financiero/movimiento-cliente.entity';
 import { Cliente } from '../../src/app/database/entities/personas/cliente.entity';
@@ -63,7 +64,10 @@ export function registerMovimientosClienteHandlers(
         .andWhere('cuota.fecha_vencimiento < :hoy', { hoy })
         .getCount();
 
-      return { saldoActual, cuotasVencidas };
+      // Decisión 10/12/2026: lo que ya descuenta un borrador de liquidación no ocupa crédito.
+      const liberadoLiquidacion = cliente ? await comprometidoEnLiquidacion(dataSource.manager, cliente.id) : 0;
+      const saldoOcupaCredito = Math.max(0, Math.round((saldoActual - liberadoLiquidacion) * 100) / 100);
+      return { saldoActual, cuotasVencidas, liberadoLiquidacion, saldoOcupaCredito };
     } catch (error) {
       console.error(`Error getting saldo cliente ${clienteId}:`, error);
       throw error;

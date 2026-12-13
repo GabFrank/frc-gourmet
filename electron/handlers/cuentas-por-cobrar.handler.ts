@@ -36,7 +36,7 @@ import { assertTerminalPuedeOperar } from '../utils/terminal-caja.utils';
 import { assertCajaAbiertaSiVino } from '../utils/caja-abierta.utils';
 import { ajustarSaldoCliente, ajustarSaldoCuentaBancaria } from '../utils/saldo-atomico.utils';
 import { sincronizarPedidosPorCierreDeVenta } from '../utils/pedido-online-sync.utils';
-import { clienteBloqueado, reservadoWeb, ventaTieneCpcActiva } from '../utils/credito-tienda.utils';
+import { clienteBloqueado, reservadoWeb, saldoQueOcupaCredito, ventaTieneCpcActiva } from '../utils/credito-tienda.utils';
 
 function calcularEstadoCuota(monto: number, montoCobrado: number): CuentaPorCobrarCuotaEstado {
   if (montoCobrado >= monto) return CuentaPorCobrarCuotaEstado.COBRADO;
@@ -1328,7 +1328,8 @@ export function registerCuentasPorCobrarHandlers(
       // Límite de crédito (decisión 2026-11-09): se respeta siempre. Sin límite cargado no hay
       // crédito, y pasarse no se puede aprobar «igual» (antes avisaba y se forzaba).
       const limite = Number(cliente.limite_credito) || 0;
-      const saldoAct = Number(cliente.saldoActual) || 0;
+      // Decisión 10/12/2026: lo que ya descuenta un borrador de liquidación no ocupa crédito.
+      const saldoAct = await saldoQueOcupaCredito(queryRunner.manager, cliente);
       if (limite <= 0) {
         throw new Error('El cliente no tiene límite de crédito: cargale un límite en su ficha para vender a crédito.');
       }

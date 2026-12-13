@@ -88,11 +88,26 @@ export class CobrarCreditoDialogComponent implements OnInit {
     });
     this.recomputeSaldoProyectado();
     this.recomputeCuotas();
+    this.cargarLiberadoLiquidacion();
     this.form.valueChanges.subscribe(() => this.recomputeCuotas());
   }
 
+  /** Lo que ya descuenta un borrador de liquidación no ocupa crédito (decisión 10/12/2026). */
+  liberadoLiquidacion = 0;
+
+  private async cargarLiberadoLiquidacion(): Promise<void> {
+    try {
+      const r: any = await firstValueFrom(this.repositoryService.getSaldoCliente(this.data.clienteId));
+      this.liberadoLiquidacion = Math.max(0, Number(r?.liberadoLiquidacion) || 0);
+      this.recomputeSaldoProyectado();
+    } catch {
+      /* sin el dato, el control queda como antes; el servidor valida igual */
+    }
+  }
+
   private recomputeSaldoProyectado(): void {
-    this.saldoProyectado = (this.data.saldoActual || 0) + (this.data.monto || 0);
+    const saldoOcupa = Math.max(0, (this.data.saldoActual || 0) - this.liberadoLiquidacion);
+    this.saldoProyectado = saldoOcupa + (this.data.monto || 0);
     const limite = this.data.limiteCredito || 0;
     // El límite se respeta: sin límite no hay crédito, y pasarse no se puede aprobar.
     this.sinLimite = limite <= 0;

@@ -298,6 +298,45 @@ async function main() {
   const refsH2 = (await items(liqH2.id)).filter((i) => i.referenciaTipo === 'CPC_CUOTA').map((i) => i.referenciaId);
   ok(JSON.stringify(refsH2) === JSON.stringify([hNov.id]), 'sin mes trabajado: corta en el fin del período, como antes', refsH2);
 
+  // ===== K =====
+  console.log('\n[K] El crédito se libera al generar el borrador (decisión 10/12/2026)');
+  {
+    const { comprometidoEnLiquidacion, estadoCreditoCliente } = require('../electron/utils/credito-tienda.utils');
+    const disp = async (cli: any) => (await estadoCreditoCliente(ds.manager, await get(Cliente, cli.id))).disponible;
+    const K = await nuevoFunc('KARINA', 100000);
+    const cliK: any = await save(Cliente, { persona: K.persona, tipo_cliente: tipoCli, credito: true, limite_credito: 200000, saldoActual: 180000, activo: true });
+    const k1: any = await consumo(cliK, '2026-10-01', 60000);
+    const k2: any = await consumo(cliK, '2026-10-02', 60000);
+    const k3: any = await consumo(cliK, '2026-10-03', 60000);
+    ok(approx(await disp(cliK), 20000), 'antes del borrador: disponible 200.000 − 180.000 = 20.000', await disp(cliK));
+    const liqK = await call('generar-liquidacion-borrador', { funcionarioId: K.func.id, periodo: '2026-11', monedaPagoId: pyg.id });
+    ok(approx(await comprometidoEnLiquidacion(ds.manager, cliK.id), 100000), 'borrador: libera lo descontado (60.000 + 40.000 parcial)', await comprometidoEnLiquidacion(ds.manager, cliK.id));
+    ok(approx(await disp(cliK), 120000), 'borrador: disponible sube a 120.000', await disp(cliK));
+    ok(approx((await get(Cliente, cliK.id)).saldoActual, 180000), 'borrador: saldoActual no cambia (la deuda sigue)');
+    // Cobro parcial por otra vía de la cuota k2 (ítem 40.000, quedaban 60.000 → cobra 30.000): no libera de más
+    await ds.getRepository(CuentaPorCobrarCuota).update(k2.id, { montoCobrado: 30000, estado: 'PARCIAL' } as any);
+    await ds.getRepository(Cliente).update(cliK.id, { saldoActual: 150000 } as any);
+    ok(approx(await comprometidoEnLiquidacion(ds.manager, cliK.id), 90000), 'cobro aparte: la cuota libera como mucho lo que aún debe (60.000 + 30.000)', await comprometidoEnLiquidacion(ds.manager, cliK.id));
+    // Misma cuota en un ítem manual de otro borrador: cuenta una sola vez
+    const K2 = await nuevoFunc('KARINA2', 500000);
+    const liqK2 = await call('generar-liquidacion-borrador', { funcionarioId: K2.func.id, periodo: '2026-11', monedaPagoId: pyg.id });
+    await save(LiquidacionItem, { liquidacion: { id: liqK2.id }, concepto: conceptoCredito, descripcion: 'dup', monto: 60000, tipo: 'DESCUENTO', manual: true, referenciaId: k1.id, referenciaTipo: 'CPC_CUOTA' });
+    ok(approx(await comprometidoEnLiquidacion(ds.manager, cliK.id), 90000), 'cuota en dos borradores: cuenta una sola vez', await comprometidoEnLiquidacion(ds.manager, cliK.id));
+    await call('anular-liquidacion-sueldo', liqK2.id, 'test');
+    // Aprobada sigue liberando; pagada deja de sumar y saldo baja: sin doble liberación
+    await call('aprobar-liquidacion-sueldo', liqK.id);
+    ok(approx(await comprometidoEnLiquidacion(ds.manager, cliK.id), 90000), 'aprobada: sigue liberado');
+    await call('pagar-liquidacion-sueldo', liqK.id, pagoCaja);
+    ok(approx(await comprometidoEnLiquidacion(ds.manager, cliK.id), 0), 'pagada: ya no suma');
+    const saldoPag = Number((await get(Cliente, cliK.id)).saldoActual);
+    ok(approx(await disp(cliK), 200000 - saldoPag), 'pagada: disponible = límite − saldo real (sin doble liberación)', { saldoPag, disp: await disp(cliK) });
+    // Anular: vuelve a ocupar
+    await call('anular-liquidacion-sueldo', liqK.id, 'test');
+    ok(approx(await comprometidoEnLiquidacion(ds.manager, cliK.id), 0), 'anulada: no libera nada');
+    ok(approx(await disp(cliK), Math.max(0, 200000 - Number((await get(Cliente, cliK.id)).saldoActual))), 'anulada: el crédito vuelve a ocuparse');
+    ok(!!k3, 'la 3.ª cuota no entró y nunca liberó');
+  }
+
   await ds.destroy();
   console.log(`\n[liquidacion-descuento-cpc] Resultado: ${passed} OK, ${failed} FALLARON.`);
   process.exit(failed === 0 ? 0 : 1);

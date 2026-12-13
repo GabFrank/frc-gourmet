@@ -29,6 +29,10 @@
       <span class="label">Saldo actual</span>
       <span class="value">{{ data.saldoActual | number:'1.0-2' }}</span>
     </div>
+    <div class="saldo-row" *ngIf="liberadoLiquidacion > 0">
+      <span class="label">Ya en liquidación de sueldo (libera crédito)</span>
+      <span class="value">-{{ liberadoLiquidacion | number:'1.0-2' }}</span>
+    </div>
     <div class="saldo-row">
       <span class="label">Saldo proyectado</span>
       <span class="value strong">{{ saldoProyectado | number:'1.0-2' }}</span>
