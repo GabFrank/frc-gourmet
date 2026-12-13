@@ -2,7 +2,7 @@
   <!-- ── HOJA (destino) ── -->
   <ng-container *ngIf="esHoja(node); else rama">
     <!-- Hoja de nivel superior (ej: Dashboard): estilo item principal -->
-    <a *ngIf="level === 0" mat-list-item class="nav-list-item" (click)="onActivate(node)">
+    <a *ngIf="level === 0" mat-list-item class="nav-list-item" (click)="onActivate(node)" [title]="node.label">
       <div class="menu-item-content" [ngClass]="{ 'centered': !isMenuExpanded }">
         <mat-icon class="nav-icon"
                   [matBadge]="badgeValue(node)" matBadgeColor="warn" matBadgeSize="small">{{ node.icon }}</mat-icon>
