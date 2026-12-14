@@ -11,7 +11,7 @@ import { MatDividerModule } from '@angular/material/divider';
 import { MatTableModule } from '@angular/material/table';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { firstValueFrom } from 'rxjs';
+import { debounceTime, distinctUntilChanged, firstValueFrom } from 'rxjs';
 
 import { RepositoryService } from '../../../database/repository.service';
 import { esCajaCerrada, mensajeDeErrorCaja } from '../../utils/caja-error.util';
@@ -252,8 +252,8 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
   // Cliente asignado a la venta + autocomplete para asignar / cambiar
   selectedCliente: Cliente | null = null;
   clienteControl = new FormControl<Cliente | string | null>(null);
-  clientes: Cliente[] = [];
   filteredClientes: Cliente[] = [];
+  private clienteReqSeq = 0;
   clienteLabel = '';
   clienteChipColor: 'success' | 'info' = 'info';
   savingCliente = false;
@@ -331,23 +331,53 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
     }
   }
 
+  /**
+   * Preselecciona el cliente de la venta y carga las primeras opciones del buscador.
+   * La búsqueda es en el servidor (antes se traían todos los clientes activos).
+   */
   private async loadClientes(): Promise<void> {
-    try {
-      const list = await firstValueFrom(this.repositoryService.getClientes({ activo: true }));
-      this.clientes = (list || []).map((c: any) => {
-        c._label = this.clienteDisplayLabel(c);
-        return c;
-      });
-      this.filteredClientes = this.clientes.slice(0, 50);
-      // Si la venta ya tiene cliente, preseleccionar
-      const c: any = this.data.venta?.cliente;
-      if (c?.id) {
-        const existente = this.clientes.find((x: any) => x.id === c.id) || c;
-        this.selectedCliente = existente as Cliente;
+    const c: any = this.data.venta?.cliente;
+    if (c?.id) {
+      this.selectedCliente = c as Cliente;
+      // Trae el crédito disponible del cliente preseleccionado (no viene con la venta).
+      try {
+        const res = await firstValueFrom(this.repositoryService.getClientesPaginated({ id: c.id, pageSize: 1 }));
+        const fresco = res?.items?.[0];
+        if (fresco && (this.selectedCliente as any)?.id === fresco.id) this.selectedCliente = fresco as Cliente;
+      } catch (e) {
+        console.error('Error leyendo crédito del cliente en cobrar-venta:', e);
       }
-    } catch (e) {
-      console.error('Error cargando clientes en cobrar-venta:', e);
     }
+    await this.buscarClientes('');
+  }
+
+  /** Busca clientes activos en el servidor (20 por vez). Descarta respuestas viejas. */
+  private async buscarClientes(termino: string): Promise<void> {
+    const seq = ++this.clienteReqSeq;
+    try {
+      const res = await firstValueFrom(this.repositoryService.getClientesPaginated({
+        termino: termino.trim() || undefined,
+        page: 0,
+        pageSize: 20,
+        activo: true,
+      }));
+      if (seq !== this.clienteReqSeq) return;
+      this.filteredClientes = (res?.items || []).map((x: any) => {
+        x._label = this.clienteDisplayLabel(x);
+        return x;
+      });
+    } catch (e) {
+      if (seq !== this.clienteReqSeq) return;
+      console.error('Error buscando clientes en cobrar-venta:', e);
+      this.filteredClientes = [];
+      this.snackBar.open('No se pudo buscar clientes. El cobro sigue igual sin cliente.', 'Cerrar', { duration: 3000 });
+    }
+  }
+
+  /** Crédito disponible de un cliente (null = sin crédito). */
+  creditoDisponible(c: any): number | null {
+    const v = c?.creditoDisponible;
+    return v === null || v === undefined ? null : Number(v);
   }
 
   private clienteDisplayLabel(c: Cliente | null): string {
@@ -359,16 +389,12 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
   }
 
   private setupClienteAutocomplete(): void {
-    this.clienteControl.valueChanges.subscribe((value) => {
-      if (typeof value === 'string') {
-        const filter = value.toUpperCase();
-        this.filteredClientes = this.clientes
-          .filter((c) => this.clienteDisplayLabel(c).toUpperCase().includes(filter))
-          .slice(0, 50);
-      } else {
-        this.filteredClientes = this.clientes.slice(0, 50);
-      }
-    });
+    this.clienteControl.valueChanges
+      .pipe(debounceTime(250), distinctUntilChanged())
+      .subscribe((value) => {
+        // Al elegir una opción el valor es el objeto cliente: no hay que buscar.
+        if (typeof value === 'string' || value == null) this.buscarClientes(value || '');
+      });
   }
 
   displayCliente = (c: any): string => (c && typeof c === 'object' ? this.clienteDisplayLabel(c) : '');
@@ -414,7 +440,7 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
       this.selectedCliente = null;
       (this.data.venta as any).cliente = null;
       this.clienteControl.setValue('', { emitEvent: false });
-      this.filteredClientes = this.clientes.slice(0, 50);
+      this.buscarClientes('');
       this.snackBar.open('Cliente removido de la venta', 'Cerrar', { duration: 2000 });
       this.refreshClienteLabel();
     } catch (e) {
@@ -434,8 +460,11 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
     });
     ref.afterClosed().subscribe(async (result) => {
       if (result?.saved && result.cliente) {
-        await this.loadClientes();
-        const nuevo = this.clientes.find((c) => c.id === result.cliente.id) || result.cliente;
+        let nuevo: any = result.cliente;
+        try {
+          const res = await firstValueFrom(this.repositoryService.getClientesPaginated({ id: result.cliente.id, pageSize: 1 }));
+          nuevo = res?.items?.[0] || nuevo;
+        } catch { /* se asigna igual con lo que devolvió el alta */ }
         if (nuevo) await this.onClienteSelected(nuevo as Cliente);
       }
     });

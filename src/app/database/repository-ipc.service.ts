@@ -67,7 +67,7 @@ import { RecetaAdicionalVinculacion } from './entities/productos/receta-adiciona
 import { RecetaIngredienteIntercambiable } from './entities/productos/receta-ingrediente-intercambiable.entity';
 
 // LoginResult queda definido en repository.service.ts (abstract base)
-import { RepositoryService, LoginResult, ClienteFilters, DashboardVentasFiltro, CajaSelectorItem } from './repository.service';
+import { RepositoryService, LoginResult, ClienteFilters, ClientesPaginatedParams, ClientesPaginatedResult, DashboardVentasFiltro, CajaSelectorItem } from './repository.service';
 
 // Define an interface for the electron API
 interface ElectronAPI {
@@ -105,6 +105,7 @@ interface ElectronAPI {
   deleteTipoCliente: (tipoClienteId: number) => Promise<any>;
   // Cliente operations
   getClientes: (filters?: ClienteFilters) => Promise<Cliente[]>;
+  getClientesPaginated: (params?: ClientesPaginatedParams) => Promise<ClientesPaginatedResult>;
   getCliente: (clienteId: number) => Promise<Cliente>;
   createCliente: (clienteData: any) => Promise<Cliente>;
   updateCliente: (clienteId: number, clienteData: any) => Promise<any>;
@@ -1357,6 +1358,10 @@ export class RepositoryIpcService extends RepositoryService {
   // Cliente methods
   getClientes(filters?: ClienteFilters): Observable<Cliente[]> {
     return from(this.api.getClientes(filters));
+  }
+
+  getClientesPaginated(params?: ClientesPaginatedParams): Observable<ClientesPaginatedResult> {
+    return from(this.api.getClientesPaginated(params));
   }
 
   getCliente(clienteId: number): Observable<Cliente> {

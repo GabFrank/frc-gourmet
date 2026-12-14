@@ -1614,6 +1614,16 @@ contextBridge.exposeInMainWorld('api', {
   }): Promise<Cliente[]> => {
     return await ipcRenderer.invoke('get-clientes', filters);
   },
+  getClientesPaginated: async (params?: {
+    id?: number;
+    termino?: string;
+    page?: number;
+    pageSize?: number;
+    activo?: boolean;
+    soloCredito?: boolean;
+  }): Promise<{ items: Cliente[]; total: number }> => {
+    return await ipcRenderer.invoke('get-clientes-paginated', params);
+  },
   getCliente: async (clienteId: number): Promise<Cliente> => {
     return await ipcRenderer.invoke('get-cliente', clienteId);
   },

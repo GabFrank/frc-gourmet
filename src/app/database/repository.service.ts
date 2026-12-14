@@ -116,6 +116,24 @@ export interface ClienteFilters {
   conCredito?: boolean;
 }
 
+/** Parámetros de `get-clientes-paginated` (buscadores de cliente del PdV y delivery). */
+export interface ClientesPaginatedParams {
+  id?: number;
+  termino?: string;
+  page?: number;
+  pageSize?: number;
+  activo?: boolean;
+  soloCredito?: boolean;
+}
+
+/** `creditoDisponible`: null = sin crédito; si no, límite − saldo − pedidos web a cuenta. */
+export type ClienteConCredito = Cliente & { creditoDisponible?: number | null };
+
+export interface ClientesPaginatedResult {
+  items: ClienteConCredito[];
+  total: number;
+}
+
 /**
  * Filtro del resumen de ventas (`get-dashboard-ventas-kpis`).
  *
@@ -225,6 +243,7 @@ export abstract class RepositoryService {
   abstract updateTipoCliente(tipoClienteId: number, tipoClienteData: Partial<TipoCliente>): Observable<any>;
   abstract deleteTipoCliente(tipoClienteId: number): Observable<any>;
   abstract getClientes(filters?: ClienteFilters): Observable<Cliente[]>;
+  abstract getClientesPaginated(params?: ClientesPaginatedParams): Observable<ClientesPaginatedResult>;
   abstract getCliente(clienteId: number): Observable<Cliente>;
   abstract createCliente(clienteData: Partial<Cliente>): Observable<Cliente>;
   abstract updateCliente(clienteId: number, clienteData: Partial<Cliente>): Observable<any>;
