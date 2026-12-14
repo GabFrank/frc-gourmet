@@ -1111,6 +1111,7 @@ interface ElectronAPI {
   createCuentaPorCobrar: (data: any) => Promise<any>;
   updateCuentaPorCobrar: (id: number, data: any) => Promise<any>;
   cancelarCuentaPorCobrar: (payload: any) => Promise<any>;
+  reactivarCuentaPorCobrar: (payload: any) => Promise<any>;
   getCuentaPorCobrarCuotas: (cpcId: number) => Promise<any[]>;
   cobrarCpcCuota: (payload: any) => Promise<any>;
   anularCobroCpcCuota: (payload: any) => Promise<any>;
@@ -4401,6 +4402,9 @@ export class RepositoryIpcService extends RepositoryService {
   }
   cancelarCuentaPorCobrar(payload: any): Observable<any> {
     return from(this.api.cancelarCuentaPorCobrar(payload));
+  }
+  reactivarCuentaPorCobrar(payload: { id: number; motivo: string }): Observable<any> {
+    return from(this.api.reactivarCuentaPorCobrar(payload));
   }
   getCuentaPorCobrarCuotas(cpcId: number): Observable<any[]> {
     return from(this.api.getCuentaPorCobrarCuotas(cpcId));

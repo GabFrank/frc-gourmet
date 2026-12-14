@@ -1094,6 +1094,7 @@ export abstract class RepositoryService {
   abstract createCuentaPorCobrar(data: any): Observable<any>;
   abstract updateCuentaPorCobrar(id: number, data: any): Observable<any>;
   abstract cancelarCuentaPorCobrar(payload: any): Observable<any>;
+  abstract reactivarCuentaPorCobrar(payload: { id: number; motivo: string }): Observable<any>;
   abstract getCuentaPorCobrarCuotas(cpcId: number): Observable<any[]>;
   abstract cobrarCpcCuota(payload: any): Observable<any>;
   abstract anularCobroCpcCuota(payload: any): Observable<any>;

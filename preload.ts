@@ -4209,6 +4209,12 @@ contextBridge.exposeInMainWorld('api', {
   cancelarCpcLote: async (payload: any): Promise<any> => {
     return await ipcRenderer.invoke('cancelar-cpc-lote', payload);
   },
+  reactivarCuentaPorCobrar: async (payload: any): Promise<any> => {
+    return await ipcRenderer.invoke('reactivar-cuenta-por-cobrar', payload);
+  },
+  reactivarCpcLote: async (payload: any): Promise<any> => {
+    return await ipcRenderer.invoke('reactivar-cpc-lote', payload);
+  },
   fusionarClientes: async (payload: any): Promise<any> => {
     return await ipcRenderer.invoke('fusionar-clientes', payload);
   },
