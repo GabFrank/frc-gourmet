@@ -8,6 +8,7 @@ import { DataSource, EntityTarget } from 'typeorm';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
 import { DrGrupo } from '../../src/app/database/entities/rrhh/disciplina/dr-grupo.entity';
 import { DrGrupoMiembro } from '../../src/app/database/entities/rrhh/disciplina/dr-grupo-miembro.entity';
+import { validarCamposEncuestaV2 } from './disciplina-votacion.handler';
 import { DrEncuesta } from '../../src/app/database/entities/rrhh/disciplina/dr-encuesta.entity';
 import { DrEncuestaPregunta } from '../../src/app/database/entities/rrhh/disciplina/dr-encuesta-pregunta.entity';
 import { DrPremio } from '../../src/app/database/entities/rrhh/disciplina/dr-premio.entity';
@@ -31,12 +32,14 @@ interface Catalogo {
   orden?: Record<string, 'ASC' | 'DESC'>;
   /** Campos numéricos que no pueden ser negativos. */
   noNegativos?: string[];
+  /** Validación extra antes de guardar. */
+  validar?: (data: any) => void;
 }
 
 const CATALOGOS: Catalogo[] = [
   { canal: 'grupos', entidad: DrGrupo, relaciones: [], requeridos: ['nombre'], orden: { nombre: 'ASC' } },
   { canal: 'grupo-miembros', entidad: DrGrupoMiembro, relaciones: ['grupo', 'funcionario', 'funcionario.persona'], requeridos: ['grupo', 'funcionario'], noNegativos: ['pesoVoto'] },
-  { canal: 'encuestas', entidad: DrEncuesta, relaciones: ['grupo', 'preguntas'], requeridos: ['titulo'], orden: { titulo: 'ASC' } },
+  { canal: 'encuestas', entidad: DrEncuesta, relaciones: ['grupo', 'preguntas'], requeridos: ['titulo'], orden: { titulo: 'ASC' }, validar: validarCamposEncuestaV2 },
   { canal: 'encuesta-preguntas', entidad: DrEncuestaPregunta, relaciones: ['encuesta'], requeridos: ['encuesta', 'texto', 'tipo'], orden: { orden: 'ASC' } },
   { canal: 'premios', entidad: DrPremio, relaciones: ['moneda', 'encuesta', 'grupo'], requeridos: ['nombre', 'metodo'], orden: { orden: 'ASC' }, noNegativos: ['monto'] },
   { canal: 'tipos-error', entidad: DrTipoError, relaciones: ['gravedad', 'grupo'], requeridos: ['nombre', 'gravedad'], orden: { nombre: 'ASC' } },
@@ -79,6 +82,7 @@ export function registerDisciplinaCatalogosHandlers(dataSource: DataSource, getC
         const v = data[r] ?? ent[r];
         if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) fail('VALIDACION', `FALTA ${r.toUpperCase()}`);
       }
+      c.validar?.(data);
       for (const n of c.noNegativos ?? []) if (data[n] !== undefined && Number(data[n]) < 0) fail('VALIDACION', `${n.toUpperCase()} NO PUEDE SER NEGATIVO`);
       for (const [k, v] of Object.entries(data)) {
         if (k === 'id' || META.includes(k)) continue;

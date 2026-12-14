@@ -41,6 +41,24 @@ export interface DrRegistrarFaltaResultado {
   ignoradas: { funcionarioId: number; motivo: string }[];
 }
 
+export type DrRolParticipante = 'EVALUADOR' | 'EVALUADO' | 'AMBOS';
+
+export interface DrParticipanteEncuesta {
+  id?: number;
+  grupoId?: number | null;
+  grupoNombre?: string | null;
+  funcionarioId?: number | null;
+  funcionarioNombre?: string | null;
+  rol: DrRolParticipante;
+}
+
+/** Avance de una sesión abierta: quién falta votar (nunca qué votó nadie). */
+export interface DrAvancePeriodo {
+  votaron: number;
+  total: number;
+  faltan: { funcionarioId: number; nombre: string }[];
+}
+
 export interface DrEjemploResultado {
   creados: string[];
   existentes: string[];
@@ -189,6 +207,18 @@ export class DisciplinaApiService implements DrIpc {
     return this.call('dr-ajustar-resultado-premio', d);
   }
   getResultadosEncuesta(periodoId: number): Promise<any> { return this.call('dr-get-resultados-encuesta', periodoId); }
+
+  // ── Sesiones de votación (v2) ──
+  getParticipantesEncuesta(encuestaId: number): Promise<DrParticipanteEncuesta[]> { return this.call('dr-get-participantes-encuesta', encuestaId); }
+  setParticipantesEncuesta(encuestaId: number, items: { grupoId?: number; funcionarioId?: number; rol: DrRolParticipante }[]): Promise<any> {
+    return this.call('dr-set-participantes-encuesta', encuestaId, items);
+  }
+  /** `cierraEn` (ISO, opcional): fecha y hora de cierre de la sesión. */
+  abrirPeriodo(data: { encuestaId: number; desde: string; hasta: string; cierraEn?: string | null }): Promise<any> {
+    return this.call('dr-abrir-periodo', data);
+  }
+  getAvancePeriodo(periodoId: number): Promise<DrAvancePeriodo> { return this.call('dr-get-avance-periodo', periodoId); }
+  publicarResultados(periodoId: number): Promise<any> { return this.call('dr-publicar-resultados', periodoId); }
 
   // ── Tablero y reportes (fase 4, solo lectura) ──
   getTablero(q: { desde: string; hasta: string; grupoId?: number | null }): Promise<any> { return this.call('dr-tablero', q); }

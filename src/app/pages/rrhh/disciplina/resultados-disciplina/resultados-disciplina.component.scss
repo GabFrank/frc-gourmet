@@ -35,3 +35,11 @@
 .aviso { display: flex; gap: 8px; align-items: center; padding: 12px; border-radius: 8px; background: var(--surface); color: var(--warning-color, #ffa726); }
 table.matriz { border-collapse: collapse; width: 100%; th, td { padding: 8px 10px; border-bottom: 1px solid var(--divider-color, rgba(255,255,255,.12)); color: var(--text-primary); } th { position: sticky; top: 0; background: var(--surface); text-align: left; } }
 .comentarios { margin: 0; padding-left: 18px; color: var(--text-primary); li { margin-bottom: 4px; } }
+.titulo-sesiones { margin: 4px 0 0; font-size: 15px; color: var(--text-primary); }
+.sesion-cab { display: flex; align-items: center; gap: 8px; justify-content: space-between; h3 { margin: 0; } }
+.avance { margin: 10px 0 6px; }
+.progreso { height: 8px; border-radius: 4px; background: var(--divider-color, rgba(128,128,128,.25)); overflow: hidden; margin-top: 6px; }
+.progreso-relleno { height: 100%; background: var(--primary-color, #42a5f5); }
+.faltan { margin: 4px 0 0; padding-left: 18px; color: var(--text-primary); columns: 2; font-size: 13px; li { margin-bottom: 2px; } }
+.acciones-sesion { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.inline-spinner { display: inline-block; margin-right: 6px; vertical-align: middle; }
