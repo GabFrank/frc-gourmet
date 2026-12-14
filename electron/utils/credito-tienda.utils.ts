@@ -82,6 +82,42 @@ export async function reservadoWeb(m: EntityManager, clienteId: number, excluirP
   return Number(r?.total) || 0;
 }
 
+/**
+ * `reservadoWeb` de varios clientes en una sola consulta (para listas paginadas).
+ * Mismos filtros que `reservadoWeb`; los clientes sin pedidos reservados no aparecen en el mapa.
+ */
+export async function reservadoWebPorClientes(m: EntityManager, clienteIds: number[]): Promise<Map<number, number>> {
+  const out = new Map<number, number>();
+  if (!clienteIds.length) return out;
+  const rows = await m.getRepository(PedidoOnline).createQueryBuilder('p')
+    .select('p.cliente_id', 'clienteId')
+    .addSelect('COALESCE(SUM(p.total), 0)', 'total')
+    .where('p.cliente_id IN (:...ids)', { ids: clienteIds })
+    .andWhere('p.metodo_pago = :m', { m: MetodoPagoOnline.CREDITO })
+    .andWhere('p.venta_id IS NULL')
+    .andWhere('p.estado IN (:...e)', { e: ESTADOS_RESERVA })
+    .groupBy('p.cliente_id')
+    .getRawMany();
+  for (const r of rows) out.set(Number(r.clienteId), Number(r.total) || 0);
+  return out;
+}
+
+/**
+ * Crédito disponible para mostrar en buscadores (misma regla que el cobro a crédito):
+ * null si el cliente no tiene crédito (inactivo, sin crédito o límite 0);
+ * si no, max(0, límite − saldo − reservado web).
+ */
+export function creditoDisponibleCliente(
+  cliente: { activo?: boolean; credito?: boolean; limite_credito?: any; saldoActual?: any } | null | undefined,
+  reservado = 0,
+): number | null {
+  if (!cliente || cliente.activo === false || !cliente.credito) return null;
+  const limite = Number(cliente.limite_credito) || 0;
+  if (limite <= 0) return null;
+  const saldo = Number(cliente.saldoActual) || 0;
+  return Math.max(0, Math.round((limite - saldo - (Number(reservado) || 0)) * 100) / 100);
+}
+
 export interface EstadoCredito {
   habilitado: boolean;
   /** null = sin tope (límite 0). */

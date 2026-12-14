@@ -38,7 +38,13 @@
         <div class="cliente-chip" [ngClass]="'chip-' + clienteChipColor">
           <mat-icon>person</mat-icon>
           <span class="cliente-nombre">{{ clienteLabel }}</span>
-          <span class="cliente-credito" *ngIf="selectedCliente.credito">crédito habilitado</span>
+          <span class="cliente-credito" *ngIf="creditoDisponible(selectedCliente) !== null; else credSinDato"
+                [class.credito-agotado]="(creditoDisponible(selectedCliente) || 0) <= 0">
+            crédito disp. ₲ {{ creditoDisponible(selectedCliente) | number:'1.0-0' }}
+          </span>
+          <ng-template #credSinDato>
+            <span class="cliente-credito" *ngIf="selectedCliente.credito && $any(selectedCliente).creditoDisponible === undefined">crédito habilitado</span>
+          </ng-template>
         </div>
         <button mat-stroked-button type="button" (click)="clearCliente()" [disabled]="savingCliente">
           <mat-icon>close</mat-icon> Quitar
@@ -57,7 +63,8 @@
                             (optionSelected)="onClienteSelected($event.option.value)">
             <mat-option *ngFor="let c of $any(filteredClientes)" [value]="c">
               {{ c._label || c.razon_social || ('#' + c.id) }}
-              <span class="cliente-credito-tag" *ngIf="c.credito"> · crédito</span>
+              <span class="cliente-credito-tag" *ngIf="creditoDisponible(c) !== null"
+                    [class.credito-agotado]="(creditoDisponible(c) || 0) <= 0"> · crédito disp. ₲ {{ creditoDisponible(c) | number:'1.0-0' }}</span>
             </mat-option>
           </mat-autocomplete>
         </mat-form-field>

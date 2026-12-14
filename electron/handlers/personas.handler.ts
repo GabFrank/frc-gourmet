@@ -10,6 +10,7 @@ import { Convenio } from '../../src/app/database/entities/personas/convenio.enti
 import { setEntityUserTracking } from '../utils/entity.utils'; // Import the utility function
 import { hashPassword, verifyPassword } from '../utils/password.utils';
 import { ensurePermission, getEffectiveUser } from '../utils/auth.utils';
+import { creditoDisponibleCliente, reservadoWebPorClientes } from '../utils/credito-tienda.utils';
 
 export function registerPersonasHandlers(dataSource: DataSource, getCurrentUser: () => Usuario | null) {
 
@@ -715,6 +716,67 @@ export function registerPersonasHandlers(dataSource: DataSource, getCurrentUser:
       return await qb.getMany();
     } catch (error) {
       console.error('Error getting clientes:', error);
+      throw error;
+    }
+  });
+
+  // Buscador paginado (crear delivery, asociar cliente, cobro del PdV): búsqueda en el servidor
+  // y crédito disponible por cliente, con la misma regla que el cobro a crédito.
+  ipcMain.handle('get-clientes-paginated', async (_event: any, params?: {
+    /** Un cliente puntual (para refrescar el crédito del ya asignado). */
+    id?: number;
+    termino?: string;
+    page?: number;
+    pageSize?: number;
+    activo?: boolean;
+    soloCredito?: boolean;
+  }) => {
+    try {
+      const page = Math.max(0, Math.floor(Number(params?.page) || 0));
+      const pageSize = Math.min(100, Math.max(1, Math.floor(Number(params?.pageSize) || 20)));
+      const qb = dataSource.getRepository(Cliente).createQueryBuilder('cliente')
+        .leftJoinAndSelect('cliente.persona', 'persona')
+        .leftJoinAndSelect('cliente.tipo_cliente', 'tipo_cliente')
+        .orderBy('persona.nombre', 'ASC')
+        .addOrderBy('cliente.id', 'ASC')
+        .skip(page * pageSize)
+        .take(pageSize);
+
+      const termino = (params?.termino || '').trim().toUpperCase();
+      if (termino) {
+        const t = `%${termino}%`;
+        // Teléfono y documento: se comparan también sin espacios ni guiones.
+        const digitos = termino.replace(/[\s-]/g, '');
+        const d = `%${digitos || termino}%`;
+        qb.andWhere(
+          `(UPPER(persona.nombre) LIKE :t
+            OR UPPER(COALESCE(persona.apellido, '')) LIKE :t
+            OR UPPER(COALESCE(cliente.razon_social, '')) LIKE :t
+            OR UPPER(COALESCE(cliente.ruc, '')) LIKE :t
+            OR REPLACE(REPLACE(UPPER(COALESCE(persona.documento, '')), ' ', ''), '-', '') LIKE :d
+            OR REPLACE(REPLACE(COALESCE(persona.telefono, ''), ' ', ''), '-', '') LIKE :d)`,
+          { t, d },
+        );
+      }
+      if (params?.activo !== undefined && params?.activo !== null) {
+        qb.andWhere('cliente.activo = :activo', { activo: !!params.activo });
+      }
+      if (params?.id) {
+        qb.andWhere('cliente.id = :id', { id: Number(params.id) });
+      }
+      if (params?.soloCredito) {
+        qb.andWhere('cliente.credito = :cred', { cred: true });
+      }
+
+      const [clientes, total] = await qb.getManyAndCount();
+      const conCredito = clientes.filter((c) => c.credito && Number(c.limite_credito) > 0).map((c) => c.id);
+      const reservados = await reservadoWebPorClientes(dataSource.manager, conCredito);
+      const items = clientes.map((c) => Object.assign(c, {
+        creditoDisponible: creditoDisponibleCliente(c, reservados.get(c.id) || 0),
+      }));
+      return { items, total };
+    } catch (error) {
+      console.error('Error getting clientes paginated:', error);
       throw error;
     }
   });

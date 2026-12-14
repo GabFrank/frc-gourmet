@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Observable, throwError, of } from 'rxjs';
-import { RepositoryService, LoginResult, ClienteFilters, DashboardVentasFiltro, CajaSelectorItem } from './repository.service';
+import { RepositoryService, LoginResult, ClienteFilters, ClientesPaginatedParams, ClientesPaginatedResult, DashboardVentasFiltro, CajaSelectorItem } from './repository.service';
 import { Printer } from './entities/printer.entity';
 import { Persona } from './entities/personas/persona.entity';
 import { DocumentoTipo } from './entities/personas/documento-tipo.enum';
@@ -170,6 +170,9 @@ export class RepositoryHttpService extends RepositoryService {
   }
   getClientes(_filters?: ClienteFilters): Observable<Cliente[]> {
     return throwError(() => new Error(`RepositoryHttpService.getClientes() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  getClientesPaginated(_params?: ClientesPaginatedParams): Observable<ClientesPaginatedResult> {
+    return throwError(() => new Error(`RepositoryHttpService.getClientesPaginated() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
   getCliente(clienteId: number): Observable<Cliente> {
     return throwError(() => new Error(`RepositoryHttpService.getCliente() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
