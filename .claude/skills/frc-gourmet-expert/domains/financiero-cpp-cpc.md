@@ -207,6 +207,15 @@ Cierra CPC **sin cobrar** en lote (p. ej. consumos ya descontados por otra vía)
 - Devuelve `{ simulado, motivo, cantidadCanceladas, total, totalPorMoneda, porCliente (saldoAntes/saldoDespues), canceladas, saltadas }`. No mueve caja ni banco. Vuelta atrás: `scripts/sql/restaurar-cpc-lote.sql`. Test: `test:cpc-lote`.
 - Para unir dos fichas del mismo cliente (mover CPC entre clientes) ver `fusionar-clientes` en [personas-clientes.md](personas-clientes.md).
 
+### Reactivar CPC cancelada (#380, dic 2026)
+
+Deshace una cancelación **manual** (`cancelar-cuenta-por-cobrar` / `cancelar-cpc-lote`). Permiso `CPC_CANCELAR` (el mismo de cancelar, sin migración).
+- `reactivar-cuenta-por-cobrar` `{ id, motivo }` y `reactivar-cpc-lote` `{ ids, motivo, simular?, esperado? }` (**solo por ids**, nunca por cliente; misma forma que `cancelar-cpc-lote`: simular hace rollback, la real exige `esperado {cantidad,total}`, tope 2000). Devuelve `{ simulado, motivo, cantidadReactivadas, total, reactivadas, saltadas }`.
+- `reactivarCpcEnTx`: CPC → ACTIVO, `fechaCancelacion`/`motivoCancelacion` a null, `observacion` += `REACTIVADA dd/mm/aaaa: <motivo>`; cuotas CANCELADO sin cobro → PENDIENTE (`reactivarCuotasCanceladasDeCpc`); `ajustarSaldoCliente(+montoTotal)`; MovimientoCliente AJUSTE_POSITIVO `REACTIVACION CPC #id - <motivo>` con `ventaId`. El AJUSTE_NEGATIVO de la cancelación queda como traza.
+- No reactivables (razón en `saltadas` o error): `NO_CANCELADA`, `CON_COBROS`, `OTRA_CANCELACION` (la canceló la anulación/edición de la venta: no hay más movimientos `CANCELACION CPC #id - …` que `REACTIVACION CPC #id - …`), `VENTA_CANCELADA`, `VENTA_CON_OTRA_CPC`, `NO_EXISTE`. En Postgres, FOR UPDATE de las CPC.
+- No valida límite de crédito ni bloqueo del cliente: es restaurar una deuda real. Las cuotas vuelven a PENDIENTE aunque su vencimiento ya haya pasado por una liquidación o un cobro consolidado (no se habían descontado: entran en el próximo).
+- UI: Caja mayor › Cuentas por cobrar, menú de la fila «Reactivar» (CANCELADO sin cobros) con motivo obligatorio. Test: `test:cpc-reactivar`.
+
 ## Cobro Consolidado por Convenio
 
 Cobra de una sola vez **toda la deuda cobrable de todos los clientes que comparten un `Convenio`** (agrupación empresa/entidad — ver [personas-clientes.md](personas-clientes.md) §Convenio). Pensado para que la empresa pague a fin de mes la cuenta de sus funcionarios/afiliados y luego descuente internamente.
