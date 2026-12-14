@@ -50,3 +50,9 @@ quiere separado, es un cambio chico con migración aparte); tocar las 12 de nov.
 - `ng build`, `npm run check`, `test:all` (sin fallas nuevas vs línea base: 6).
 - UI en la copia de Don Franco (oscuro): cancelar y reactivar desde el menú; captura.
 - No toca cobro, factura ni PdV.
+
+## Auditoría del plan (14/12, aprobado con observaciones) — cómo quedó
+- Altas: solo se reactivan CPC canceladas a mano (traza `CANCELACION CPC #id -` > `REACTIVACION CPC #id -`): las que cancela la anulación o edición de la venta dan `OTRA_CANCELACION`. Venta con otra CPC no cancelada → `VENTA_CON_OTRA_CPC`.
+- Media FOR UPDATE: en los dos handlers. Baja ventaId: va en el AJUSTE_POSITIVO.
+- Media límite de crédito / bloqueo: no se valida (es restaurar una deuda real); documentado.
+- Media cuotas ya pasadas por liquidación/convenio: las canceladas no se descontaron, así que volver a PENDIENTE las deja para el próximo descuento; documentado.
