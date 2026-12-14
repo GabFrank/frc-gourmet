@@ -361,7 +361,7 @@ export function registerPedidosOnlinePedidosHandlers(
     if (itemsIn.some((it) => Number(it?.cantidad) > MAX_CANTIDAD_ITEM)) return { success: false, error: 'cantidad_excedida' };
     // #343: tipos antes de consultar la base (un objeto o un texto en productoId llegaba al WHERE).
     if (itemsIn.some((it) => !esIdValido(it?.productoId))) return { success: false, error: 'producto_invalido' };
-    if (itemsIn.some((it) => it?.cantidad != null && !(Number.isFinite(Number(it.cantidad)) && Number(it.cantidad) > 0))) {
+    if (itemsIn.some((it) => it?.cantidad != null && !(Number.isFinite(Number(it.cantidad)) && Number(it.cantidad) >= 1))) {
       return { success: false, error: 'cantidad_invalida' };
     }
     const metodoPagoPedido = String(data?.metodoPago || MetodoPagoOnline.EFECTIVO).toUpperCase();

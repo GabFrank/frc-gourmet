@@ -35,3 +35,6 @@ Bajo. Todo es validación de entrada o endurecimiento en la superficie pública,
 
 ## Auditoría del plan (14/12/2026)
 APROBADO CON OBSERVACIONES: (1) B con `ignoreExpiration` — corregido arriba; (2) D: verificado en producción que los productos de la carta online tienen precio solo en guaraníes; (3) H: un proveedor REDIRECCION sin hosts se rechaza (solo uPay es REDIRECCION y tiene hosts); (4) E solo alcanza al camino IPC (JSON no trae NaN), inofensivo; (5) G: `FetchLike` acepta `init: any`; uPay STG no se pudo probar (sin claves), el pago con tarjeta sigue apagado.
+
+## Auditoría del diff (14/12/2026)
+APROBADO CON OBSERVACIONES (bajas): (1) con la poda, los fallos de login de una cuenta desde una IP que no llegaron al bloqueo se olvidan 15–25 min después del último (antes, hasta un login correcto); quedan los topes por hora (20 por IP, 30 por cuenta). Aceptado. (2) cantidad ≥ 1 como dice el plan — corregido. (3) el tótem tiene su propia idempotencia y un reintento de un pedido cancelado sigue devolviendo `repetido`; cambiarlo pide tocar la pantalla del tótem: queda anotado en #343. (4) `reiniciarLimitesTienda` ya limpia las acciones (falso positivo).
