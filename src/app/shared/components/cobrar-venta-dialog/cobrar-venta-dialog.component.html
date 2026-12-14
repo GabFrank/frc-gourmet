@@ -64,7 +64,7 @@
             <mat-option *ngFor="let c of $any(filteredClientes)" [value]="c">
               {{ c._label || c.razon_social || ('#' + c.id) }}
               <span class="cliente-credito-tag" *ngIf="creditoDisponible(c) !== null"
-                    [class.credito-agotado]="(creditoDisponible(c) || 0) <= 0"> · crédito disp. ₲ {{ creditoDisponible(c) | number:'1.0-0' }}</span>
+                    [class.credito-agotado]="(creditoDisponible(c) || 0) <= 0">&nbsp;· crédito disp. ₲ {{ creditoDisponible(c) | number:'1.0-0' }}</span>
             </mat-option>
           </mat-autocomplete>
         </mat-form-field>
