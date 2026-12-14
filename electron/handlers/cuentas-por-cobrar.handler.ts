@@ -121,11 +121,12 @@ const RAZON_NO_REACTIVABLE: Record<string, string> = {
 /** En Postgres bloquea la fila y relee estado y cobrado (otra caja pudo cambiarla). */
 async function bloquearCpcPg(manager: EntityManager, cpcs: CuentaPorCobrar[]): Promise<void> {
   if (manager.connection.options.type !== 'postgres' || !cpcs.length) return;
-  const filas: any[] = await manager.query('SELECT id, estado, monto_cobrado FROM cuentas_por_cobrar WHERE id = ANY($1) FOR UPDATE', [cpcs.map((c) => c.id)]);
+  // ORDER BY id: dos lotes a la vez toman los locks en el mismo orden (sin deadlock).
+  const filas: any[] = await manager.query('SELECT id, estado, monto_total, monto_cobrado FROM cuentas_por_cobrar WHERE id = ANY($1) ORDER BY id FOR UPDATE', [cpcs.map((c) => c.id)]);
   const porId = new Map(cpcs.map((c) => [c.id, c]));
   for (const f of filas) {
     const c = porId.get(Number(f.id));
-    if (c) { c.estado = f.estado; c.montoCobrado = Number(f.monto_cobrado); }
+    if (c) { c.estado = f.estado; c.montoTotal = Number(f.monto_total); c.montoCobrado = Number(f.monto_cobrado); }
   }
 }
 
