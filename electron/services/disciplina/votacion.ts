@@ -53,6 +53,8 @@ export interface AgregadoVoto {
   sumaPonderada: number;
   sumaPesos: number;
   cantidad: number;
+  /** v2: suma sin ponderar (vista personal). Ausente en blobs v1. */
+  sumaSimple?: number;
   conteoSi: number;
   conteoNo: number;
 }
@@ -200,6 +202,7 @@ export function acumular(
   }
   a.sumaPonderada += x * w;
   a.sumaPesos += w;
+  a.sumaSimple = (Number(a.sumaSimple) || 0) + x;
   a.cantidad++;
   return a;
 }

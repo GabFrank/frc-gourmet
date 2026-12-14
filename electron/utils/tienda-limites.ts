@@ -31,6 +31,11 @@ class Ventana {
   contar(key: string, ahora = Date.now()): number { return this.vigentes(key, ahora).length; }
   sumar(key: string, ahora = Date.now()): void { this.marcas.set(key, [...this.vigentes(key, ahora), ahora]); }
   limpiar(key?: string): void { if (key == null) this.marcas.clear(); else this.marcas.delete(key); }
+  /** #343: saca las claves sin marcas vigentes (las que nadie vuelve a consultar). */
+  podar(ahora = Date.now()): void {
+    for (const k of Array.from(this.marcas.keys())) this.vigentes(k, ahora);
+  }
+  get tamano(): number { return this.marcas.size; }
   /** Saca la última marca (un intento reservado que terminó bien). */
   restarUltima(key: string): void {
     const v = this.marcas.get(key);
@@ -68,7 +73,7 @@ export const PEDIDOS_MESA_POR_IP_HORA = 40;
 /** F5 (M-auth6): altas de cuenta por email por IP por hora. */
 export const REGISTROS_POR_IP_HORA = 10;
 const fallosCuenta = new Ventana(60 * MIN);
-const fallosCuentaIp = new Map<string, { fallos: number; bloqueadoHasta: number }>();
+const fallosCuentaIp = new Map<string, { fallos: number; bloqueadoHasta: number; ultimo?: number }>();
 
 const claveCuentaIp = (cuentaId: number, ip: string) => `${cuentaId}|${claveIp(ip)}`;
 
@@ -91,6 +96,7 @@ export function registrarLoginFallido(cuentaId: number | null, ip: string, ahora
   const e = fallosCuentaIp.get(k) || { fallos: 0, bloqueadoHasta: 0 };
   if (e.bloqueadoHasta && e.bloqueadoHasta <= ahora) { e.fallos = 0; e.bloqueadoHasta = 0; }
   e.fallos++;
+  e.ultimo = ahora;
   if (e.fallos >= LOGIN_FALLOS_CUENTA_IP) { e.bloqueadoHasta = ahora + LOGIN_BLOQUEO_MS; e.fallos = 0; }
   fallosCuentaIp.set(k, e);
 }
@@ -159,6 +165,27 @@ export function accionClientePermitida(cuentaId: number, ip: string, ahora = Dat
   accionesIp.sumar(ki, ahora);
   return true;
 }
+
+/**
+ * #343: poda de los topes. Sin esto, cada IP o cuenta que pasó una vez dejaba su clave en
+ * memoria hasta que se volviera a consultar. Devuelve cuántas claves quedan (para tests).
+ */
+export function podarTopes(ahora = Date.now()): number {
+  const ventanas = [fallosIp, otpIp, otpIpDia, registrosIp, pedidosMesa, pedidosMesaIp, fallosCuenta, accionesCuenta, accionesIp];
+  for (const v of ventanas) v.podar(ahora);
+  for (const [k, e] of Array.from(fallosCuentaIp.entries())) {
+    // Sin bloqueo vigente y sin fallos recientes (los fallos sueltos valen lo que dura un bloqueo).
+    if (e.bloqueadoHasta <= ahora && (e.bloqueadoHasta > 0 || e.fallos === 0 || ahora - (e.ultimo ?? 0) >= LOGIN_BLOQUEO_MS)) {
+      fallosCuentaIp.delete(k);
+    }
+  }
+  return ventanas.reduce((n, v) => n + v.tamano, 0) + fallosCuentaIp.size;
+}
+
+const PODA_CADA_MS = 10 * MIN;
+const timerPoda = setInterval(() => podarTopes(), PODA_CADA_MS);
+// No mantiene vivo el proceso (tests, cierre de la app).
+(timerPoda as any).unref?.();
 
 /** Solo para tests. */
 export function reiniciarLimitesTienda(): void {

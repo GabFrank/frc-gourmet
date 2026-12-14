@@ -176,7 +176,23 @@ function respuestaInicio(prov: ProveedorPagoOnline, creds: any, guardado: string
   if (prov.modo === 'FORMULARIO') {
     return { success: true, checkoutUrl: guardado, tipo: 'FORMULARIO', procesoId: guardado, script: prov.scriptUrl ? prov.scriptUrl(creds) : '', proveedor: prov.id, hosts: prov.hosts };
   }
+  // #343: el servidor no manda al cliente a un lugar que no sea del proveedor (https + su host).
+  if (!esUrlDelProveedor(guardado, prov.hosts)) return { success: false, error: 'pago_url_invalida' };
   return { success: true, checkoutUrl: guardado, tipo: 'REDIRECCION', hosts: prov.hosts };
+}
+
+/** #343: misma regla que la tienda (`esUrlPagoPermitida`): https y host exacto o subdominio. */
+export function esUrlDelProveedor(url: string, hosts: string[] | null | undefined): boolean {
+  if (!hosts || !hosts.length) return false;
+  let u: URL;
+  try {
+    u = new URL(String(url || ''));
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'https:') return false;
+  const h = u.hostname.toLowerCase();
+  return hosts.some((d) => h === d.toLowerCase() || h.endsWith('.' + d.toLowerCase()));
 }
 
 /** URL pública de la tienda (vuelta del pago, URL de confirmación del proveedor). Solo https. */

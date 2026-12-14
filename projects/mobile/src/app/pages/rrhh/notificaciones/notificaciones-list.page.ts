@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { Router } from '@angular/router';
 import { RepositoryService } from '@frc/shared-core';
 
 interface NotifVM {
@@ -12,6 +13,14 @@ interface NotifVM {
   fecha: string;
   leida: boolean;
   prioridad?: string;
+  /** Ruta interna de la PWA (p. ej. /rrhh/disciplina/votacion/123); solo se navega si empieza con «/». */
+  accionUrl: string | null;
+}
+
+/** Solo rutas internas («/x», no «//host» ni URLs absolutas): la bandeja no abre sitios externos. */
+function rutaInterna(u: unknown): string | null {
+  const s = typeof u === 'string' ? u.trim() : '';
+  return s.startsWith('/') && !s.startsWith('//') ? s : null;
 }
 
 /** Vista (solo lectura) de Notificaciones RRHH. */
@@ -20,9 +29,11 @@ interface NotifVM {
   standalone: true,
   imports: [CommonModule, MatCardModule, MatIconModule, MatProgressBarModule],
   templateUrl: './notificaciones-list.page.html',
+  styles: ['.notif-accion { cursor: pointer; } .notif-chev { color: var(--text-secondary); flex: 0 0 auto; }'],
 })
 export class NotificacionesListPage implements OnInit {
   private readonly repo = inject(RepositoryService);
+  private readonly router = inject(Router);
 
   items: NotifVM[] = [];
   loading = true;
@@ -39,6 +50,7 @@ export class NotificacionesListPage implements OnInit {
           fecha: n.fechaGenerada ? String(n.fechaGenerada).slice(0, 10) : '',
           leida: !!n.fechaLeida,
           prioridad: n.prioridad,
+          accionUrl: rutaInterna(n.accionUrl),
         }));
         this.loading = false;
       },
@@ -47,5 +59,9 @@ export class NotificacionesListPage implements OnInit {
         this.loading = false;
       },
     });
+  }
+
+  abrir(n: NotifVM): void {
+    if (n.accionUrl) this.router.navigateByUrl(n.accionUrl);
   }
 }

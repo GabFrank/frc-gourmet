@@ -2638,6 +2638,9 @@ export class RepositoryHttpService extends RepositoryService {
   cancelarCuentaPorCobrar(payload: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.cancelarCuentaPorCobrar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
+  reactivarCuentaPorCobrar(payload: { id: number; motivo: string }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.reactivarCuentaPorCobrar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
   getCuentaPorCobrarCuotas(cpcId: number): Observable<any[]> {
     return throwError(() => new Error(`RepositoryHttpService.getCuentaPorCobrarCuotas() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }

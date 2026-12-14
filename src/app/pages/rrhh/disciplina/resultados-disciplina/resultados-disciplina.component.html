@@ -179,5 +179,93 @@
         </ng-container>
       </div>
     </mat-tab>
+    <!-- Sesiones de votación (v2): abrir, avance, cerrar y publicar -->
+    <mat-tab>
+      <ng-template mat-tab-label><mat-icon class="tab-icon">event_available</mat-icon>Sesiones</ng-template>
+      <div class="tab-body">
+        <mat-card class="bloque">
+          <h3>Abrir sesión</h3>
+          <div class="filtros">
+            <mat-form-field appearance="outline" class="ancho" subscriptSizing="dynamic">
+              <mat-label>Encuesta</mat-label>
+              <mat-select [(ngModel)]="nueva.encuestaId">
+                <mat-option *ngFor="let e of encuestas" [value]="e.id">{{ e.titulo }}</mat-option>
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Evalúa desde</mat-label>
+              <input matInput type="date" [(ngModel)]="nueva.desde" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Evalúa hasta</mat-label>
+              <input matInput type="date" [(ngModel)]="nueva.hasta" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>Cierre (opcional)</mat-label>
+              <input matInput type="datetime-local" [(ngModel)]="nueva.cierraEn" />
+            </mat-form-field>
+            <button mat-flat-button color="primary" (click)="abrirSesion()" [disabled]="abriendo || !nueva.encuestaId || !nueva.desde || !nueva.hasta">
+              <mat-spinner *ngIf="abriendo" diameter="18" class="inline-spinner"></mat-spinner>
+              <mat-icon *ngIf="!abriendo">play_arrow</mat-icon> Abrir sesión
+            </button>
+          </div>
+          <p class="sub">Sin fecha de cierre, la sesión queda abierta hasta que la cierres a mano. Se toman los participantes y la configuración de la encuesta en este momento.</p>
+        </mat-card>
+
+        <div class="filtros">
+          <h3 class="titulo-sesiones">En curso</h3>
+          <span class="spacer"></span>
+          <button mat-icon-button (click)="cargarSesiones()" [disabled]="cargandoSesiones" matTooltip="Actualizar"><mat-icon>refresh</mat-icon></button>
+        </div>
+        <div class="spinner" *ngIf="cargandoSesiones"><mat-spinner diameter="32"></mat-spinner></div>
+        <div class="vacio" *ngIf="!cargandoSesiones && !sesionesAbiertas.length">No hay sesiones abiertas.</div>
+        <div class="columnas" *ngIf="!cargandoSesiones">
+          <mat-card class="bloque" *ngFor="let p of sesionesAbiertas">
+            <div class="sesion-cab">
+              <h3>{{ p.encuesta?.titulo ?? 'ENCUESTA' }}</h3>
+              <span [class]="claseEstado(p.estado)">{{ p.estado }}</span>
+            </div>
+            <div class="sub">Evalúa {{ fechaVista(p.desde) }} – {{ fechaVista(p.hasta) }} · Abrió {{ fechaHora(p.abreEn) }} · Cierra {{ p.cierraEn ? fechaHora(p.cierraEn) : 'a mano' }}</div>
+            <ng-container *ngIf="avances[p.id] as av; else sinAvance">
+              <div class="avance">
+                <div class="kpi-valor">{{ av.votaron }} de {{ av.total }} votaron</div>
+                <div class="progreso"><div class="progreso-relleno" [style.width.%]="av.total ? (100 * av.votaron / av.total) : 0"></div></div>
+              </div>
+              <div class="sub" *ngIf="av.faltan.length">Faltan votar ({{ av.faltan.length }}):</div>
+              <ul class="faltan" *ngIf="av.faltan.length"><li *ngFor="let f of av.faltan">{{ f.nombre }}</li></ul>
+              <div class="sub verde" *ngIf="!av.faltan.length && av.total">Ya votaron todos.</div>
+            </ng-container>
+            <ng-template #sinAvance><div class="sub">No se pudo cargar el avance.</div></ng-template>
+            <p class="hint"><mat-icon>lock</mat-icon> Solo se ve quién votó, nunca qué votó.</p>
+            <div class="acciones-sesion">
+              <button mat-stroked-button (click)="cargarAvance(p.id)"><mat-icon>refresh</mat-icon> Actualizar avance</button>
+              <span class="spacer"></span>
+              <button mat-flat-button color="warn" (click)="cerrarSesion(p)" [disabled]="procesandoSesionId === p.id">
+                <mat-icon>stop</mat-icon> Cerrar ahora
+              </button>
+            </div>
+          </mat-card>
+        </div>
+
+        <h3 class="titulo-sesiones">Cerradas sin publicar</h3>
+        <div class="vacio" *ngIf="!cargandoSesiones && !sesionesCerradas.length">No hay sesiones cerradas pendientes de publicar.</div>
+        <div class="columnas" *ngIf="!cargandoSesiones">
+          <mat-card class="bloque" *ngFor="let p of sesionesCerradas">
+            <div class="sesion-cab">
+              <h3>{{ p.encuesta?.titulo ?? 'ENCUESTA' }}</h3>
+              <span [class]="claseEstado(p.estado)">{{ p.estado }}</span>
+            </div>
+            <div class="sub">Evaluó {{ fechaVista(p.desde) }} – {{ fechaVista(p.hasta) }} · Cerró {{ fechaHora(p.cierraEn) }}</div>
+            <p class="hint"><mat-icon>visibility</mat-icon> Revisá los resultados en la pestaña Encuesta antes de publicar.</p>
+            <div class="acciones-sesion">
+              <span class="spacer"></span>
+              <button mat-flat-button color="primary" (click)="publicarSesion(p)" [disabled]="procesandoSesionId === p.id">
+                <mat-icon>publish</mat-icon> Publicar resultados
+              </button>
+            </div>
+          </mat-card>
+        </div>
+      </div>
+    </mat-tab>
   </mat-tab-group>
 </div>

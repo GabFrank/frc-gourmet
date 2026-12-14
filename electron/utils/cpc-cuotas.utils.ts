@@ -20,3 +20,21 @@ export async function cancelarCuotasAbiertasDeCpc(manager: EntityManager, cpcId:
     .execute();
   return r.affected ?? 0;
 }
+
+/**
+ * #380: inverso de `cancelarCuotasAbiertasDeCpc` al reactivar una CPC. Las
+ * cuotas CANCELADO sin cobros vuelven a PENDIENTE. Misma transacción que la
+ * reactivación. Devuelve cuántas cuotas cambió.
+ */
+export async function reactivarCuotasCanceladasDeCpc(manager: EntityManager, cpcId: number): Promise<number> {
+  const r = await manager.getRepository(CuentaPorCobrarCuota)
+    .createQueryBuilder()
+    .update(CuentaPorCobrarCuota)
+    .set({ estado: CuentaPorCobrarCuotaEstado.PENDIENTE })
+    .where('cuenta_por_cobrar_id = :id AND estado = :est AND COALESCE(monto_cobrado, 0) = 0', {
+      id: cpcId,
+      est: CuentaPorCobrarCuotaEstado.CANCELADO,
+    })
+    .execute();
+  return r.affected ?? 0;
+}

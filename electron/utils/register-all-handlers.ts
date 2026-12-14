@@ -64,6 +64,7 @@ import { registerConfiguracionRrhhHandlers } from '../handlers/configuracion-rrh
 import { registerRrhhFuncionariosHandlers } from '../handlers/rrhh-funcionarios.handler';
 import { registerDisciplinaHandlers } from '../handlers/disciplina.handler';
 import { registerDisciplinaVotacionHandlers } from '../handlers/disciplina-votacion.handler';
+import { iniciarDisciplinaScheduler } from '../services/disciplina-scheduler';
 import { registerDisciplinaPremiosHandlers } from '../handlers/disciplina-premios.handler';
 import { registerDisciplinaCatalogosHandlers } from '../handlers/disciplina-catalogos.handler';
 import { registerDisciplinaPuntosHandlers } from '../handlers/disciplina-puntos.handler';
@@ -173,6 +174,8 @@ export function registerAllAppHandlers(opts: RegisterAllOptions): void {
   registerAsistenciasHandlers(dataSource, getCurrentUser); // RRHH Fase 2: Turnos + Asistencias + Penalizaciones
   registerDisciplinaHandlers(dataSource, getCurrentUser); // RRHH: Disciplina y Reconocimiento (faltas → Penalizacion [DR])
   registerDisciplinaVotacionHandlers(dataSource, getCurrentUser); // RRHH: DR votación anónima (agregados cifrados)
+  // Votaciones v2: apertura/cierre automáticos (solo con RRHH_SCHEDULER_ACTIVO=1 o DR_SCHEDULER_ACTIVO=true).
+  iniciarDisciplinaScheduler(dataSource).catch((e) => console.warn('[DR scheduler] no arrancó:', e?.message));
   registerDisciplinaPremiosHandlers(dataSource, getCurrentUser); // RRHH: DR premios → Bono [DR]
   registerDisciplinaCatalogosHandlers(dataSource, getCurrentUser); // RRHH: DR catálogos configurables
   registerDisciplinaPuntosHandlers(dataSource, getCurrentUser); // RRHH: DR errores/puntos y puntaje por criterios

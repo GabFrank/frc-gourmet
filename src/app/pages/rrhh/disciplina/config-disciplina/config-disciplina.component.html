@@ -80,6 +80,9 @@
                       <button mat-menu-item (click)="abrirForm(s, f)">
                         <mat-icon>edit</mat-icon><span>Editar</span>
                       </button>
+                      <button mat-menu-item *ngIf="s.id === 'encuestas'" (click)="abrirParticipantes(f)">
+                        <mat-icon>group_add</mat-icon><span>Participantes</span>
+                      </button>
                       <button mat-menu-item (click)="cambiarActivo(s, f)">
                         <mat-icon>{{ f.activo ? 'toggle_off' : 'toggle_on' }}</mat-icon>
                         <span>{{ f.activo ? 'Desactivar' : 'Activar' }}</span>

@@ -18,6 +18,7 @@ import { MatInputModule } from '@angular/material/input';
 import { firstValueFrom } from 'rxjs';
 import { RepositoryService } from 'src/app/database/repository.service';
 import { ConfirmationDialogComponent } from 'src/app/shared/components/confirmation-dialog/confirmation-dialog.component';
+import { PromptDialogComponent } from 'src/app/shared/components/prompt-dialog/prompt-dialog.component';
 import { CreateCuentaPorCobrarDialogComponent } from '../create-cuenta-por-cobrar-dialog/create-cuenta-por-cobrar-dialog.component';
 import { CuentaPorCobrarDetalleComponent } from '../cuenta-por-cobrar-detalle/cuenta-por-cobrar-detalle.component';
 import { CobroConsolidadoComponent } from 'src/app/pages/personas/convenios/cobro-consolidado/cobro-consolidado.component';
@@ -170,6 +171,29 @@ export class ListCuentasPorCobrarComponent implements OnInit {
     } catch (e: any) {
       console.error(e);
       this.snackBar.open(e?.message || 'Error al cancelar', 'Cerrar', { duration: 3000 });
+    }
+  }
+
+  /** #380: deshace una cancelación manual; el servidor valida el resto. */
+  async reactivar(c: any): Promise<void> {
+    const ref = this.dialog.open(PromptDialogComponent, {
+      data: {
+        title: 'Reactivar Cuenta',
+        message: `La cuenta "${c.descripcion || 'CPC #' + c.id}" vuelve a ACTIVO y su monto vuelve al saldo del cliente.`,
+        label: 'Motivo',
+        required: true,
+        confirmText: 'Reactivar',
+      },
+    });
+    const motivo: string | undefined = await firstValueFrom(ref.afterClosed());
+    if (!motivo?.trim()) return;
+    try {
+      await firstValueFrom(this.repositoryService.reactivarCuentaPorCobrar({ id: c.id, motivo: motivo.trim() }));
+      this.snackBar.open('Cuenta reactivada', 'Cerrar', { duration: 3000 });
+      this.loadData();
+    } catch (e: any) {
+      console.error(e);
+      this.snackBar.open(e?.message || 'Error al reactivar', 'Cerrar', { duration: 4000 });
     }
   }
 

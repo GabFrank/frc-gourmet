@@ -31,6 +31,7 @@ import { DrPremioMetodo, DrPremioPeriodo, DrReglaEmpate } from 'src/app/database
 import { DrPreguntaTipo } from 'src/app/database/entities/rrhh/disciplina/dr-pregunta-tipo.enum';
 import { DrGrupoRol } from 'src/app/database/entities/rrhh/disciplina/dr-grupo-rol.enum';
 import { DisciplinaApiService, DrCanal, drMensajeError, drNombreFuncionario } from '../disciplina-api.service';
+import { ParticipantesEncuestaDialogComponent, ParticipantesEncuestaDialogData } from './participantes-encuesta-dialog.component';
 import { DrCampo, DrFormDialogComponent, DrFormDialogData, DrOpcion } from '../dr-form-dialog/dr-form-dialog.component';
 
 type Fuente = 'grupos' | 'monedas' | 'gravedades' | 'encuestas' | 'funcionarios';
@@ -81,6 +82,17 @@ interface Pestania {
 const opcionesEnum = (e: Record<string, string>): DrOpcion[] => Object.values(e).map((v) => ({ valor: v, label: v.replace(/_/g, ' ') }));
 const DIAS: DrOpcion[] = ['LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO', 'DOMINGO'].map((d, i) => ({ valor: i + 1, label: d }));
 const COLORES: DrOpcion[] = ['VERDE', 'AMARILLO', 'NARANJA', 'ROJO', 'CELESTE'].map((c) => ({ valor: c, label: c }));
+const TIPOS_ENCUESTA: DrOpcion[] = [
+  { valor: 'EVALUACION_COMPANEROS', label: 'EVALUACIÓN DE COMPAÑEROS' },
+  { valor: 'AUTOEVALUACION', label: 'AUTOEVALUACIÓN' },
+  { valor: 'ENCUESTA_GENERAL', label: 'ENCUESTA GENERAL' },
+];
+const VISIBILIDADES: DrOpcion[] = [
+  { valor: 'PRIVADO_ADMIN', label: 'PRIVADO (SOLO ADMINISTRACIÓN)' },
+  { valor: 'PUBLICO_TOP', label: 'PÚBLICO (RANKING DE LOS PRIMEROS)' },
+];
+const PERIODICIDADES: DrOpcion[] = ['MANUAL', 'UNICA', 'DIARIA', 'SEMANAL', 'QUINCENAL', 'MENSUAL']
+  .map((v) => ({ valor: v, label: v === 'UNICA' ? 'ÚNICA' : v }));
 const siNo = (b: any) => (b ? 'SÍ' : 'NO');
 const rel = (campo: string, prop = 'nombre') => (r: any) => r?.[campo]?.[prop] ?? '-';
 
@@ -284,7 +296,9 @@ export class ConfigDisciplinaComponent implements OnInit {
       id: 'encuestas', titulo: 'Encuestas', canal: 'encuestas', singular: 'encuesta',
       columnas: [
         { key: 'titulo', label: 'Título', valor: (r) => r.titulo },
+        { key: 'tipo', label: 'Tipo', valor: (r) => TIPOS_ENCUESTA.find((t) => t.valor === r.tipo)?.label ?? '-' },
         { key: 'grupo', label: 'Grupo', valor: rel('grupo') },
+        { key: 'periodicidad', label: 'Periodicidad', valor: (r) => r.periodicidad || 'MANUAL' },
         { key: 'dia', label: 'Día de apertura', valor: (r) => DIAS.find((d) => d.valor === r.diaApertura)?.label ?? '-' },
         { key: 'hora', label: 'Hora', valor: (r) => r.horaApertura || '-' },
         { key: 'horas', label: 'Horas abierta', numero: true, valor: (r) => Number(r.horasAbierta) || 0 },
@@ -294,10 +308,32 @@ export class ConfigDisciplinaComponent implements OnInit {
         { key: 'titulo', label: 'Título', tipo: 'texto', requerido: true },
         { key: 'area', label: 'Área', tipo: 'texto' },
         { key: 'descripcion', label: 'Descripción', tipo: 'textarea' },
-        { key: 'grupo', label: 'Grupo que vota', tipo: 'select', fuente: 'grupos', relacion: true },
-        { key: 'diaApertura', label: 'Día de apertura', tipo: 'select', opciones: DIAS },
-        { key: 'horaApertura', label: 'Hora de apertura', tipo: 'hora' },
-        { key: 'horasAbierta', label: 'Horas abierta', tipo: 'entero', min: 1, defecto: 24, requerido: true },
+        { key: '_tipo', label: 'Tipo y anonimato', tipo: 'seccion' },
+        { key: 'tipo', label: 'Tipo de encuesta', tipo: 'select', opciones: TIPOS_ENCUESTA, requerido: true, defecto: 'EVALUACION_COMPANEROS',
+          hint: 'Compañeros: cada uno evalúa a los demás. Autoevaluación: cada uno se evalúa. General: preguntas sin evaluado' },
+        { key: '_anonima', label: 'Anonimato', tipo: 'fijo', defecto: 'ANÓNIMA',
+          hint: 'Nadie, ni el administrador, puede ver qué votó cada persona' },
+        { key: '_participacion', label: 'Participación', tipo: 'seccion',
+          hint: 'Quiénes votan y a quiénes se evalúa se cargan con «Participantes» en el menú de la encuesta' },
+        { key: 'grupo', label: 'Grupo que vota (si no hay participantes)', tipo: 'select', fuente: 'grupos', relacion: true,
+          hint: 'Compatibilidad: se usa solo si la encuesta no tiene participantes cargados' },
+        { key: 'obligatoria', label: 'Obligatoria', tipo: 'bool', defecto: false,
+          hint: 'El administrador ve quién falta votar (nunca qué votó)' },
+        { key: '_resultados', label: 'Resultados', tipo: 'seccion' },
+        { key: 'visibilidadResultado', label: 'Quién ve los resultados', tipo: 'select', opciones: VISIBILIDADES, requerido: true, defecto: 'PRIVADO_ADMIN',
+          hint: 'Público: los participantes ven el ranking cuando se publican los resultados' },
+        { key: 'topN', label: 'Puestos del ranking público', tipo: 'entero', min: 1, defecto: 3,
+          hint: 'Cuántos primeros puestos se muestran (solo si es público)' },
+        { key: 'minVotantesVistaPersonal', label: 'Mínimo de votantes para ver resultados', tipo: 'entero', min: 5, defecto: 5, requerido: true,
+          hint: 'Con menos votantes no se muestra nada, para proteger el anonimato (mínimo 5)' },
+        { key: '_horario', label: 'Horario', tipo: 'seccion',
+          hint: 'MANUAL: las sesiones se abren a mano desde Resultados › Sesiones' },
+        { key: 'periodicidad', label: 'Periodicidad', tipo: 'select', opciones: PERIODICIDADES, requerido: true, defecto: 'MANUAL' },
+        { key: 'diaApertura', label: 'Día de apertura', tipo: 'select', opciones: DIAS, hint: 'Para semanal y quincenal' },
+        { key: 'horaApertura', label: 'Hora de apertura', tipo: 'hora', hint: 'HH:MM, ej. 08:00' },
+        { key: 'horaCierre', label: 'Hora de cierre', tipo: 'hora', hint: 'HH:MM; vacío = usar horas abierta' },
+        { key: 'horasAbierta', label: 'Horas abierta', tipo: 'entero', min: 1, defecto: 24, requerido: true,
+          hint: 'Cuánto dura la sesión si no hay hora de cierre' },
       ],
     });
     const preguntas = this.seccion({
@@ -330,7 +366,7 @@ export class ConfigDisciplinaComponent implements OnInit {
       { id: 'premios', label: 'Premios', icon: 'emoji_events', secciones: [premios] },
       { id: 'grupos', label: 'Grupos y miembros', icon: 'groups', secciones: [grupos, miembros] },
       { id: 'encuestas', label: 'Encuestas y preguntas', icon: 'how_to_vote', secciones: [encuestas, preguntas],
-        nota: 'La apertura y el cierre por día y hora todavía no son automáticos: los períodos se abren y cierran a mano.' },
+        nota: 'Con periodicidad MANUAL las sesiones se abren y cierran a mano desde Resultados › Sesiones. Una vez abierta, la sesión usa la configuración del momento en que se abrió.' },
     ];
   }
 
@@ -418,6 +454,7 @@ export class ConfigDisciplinaComponent implements OnInit {
     const campos: DrCampo[] = s.campos.map((c) => (c.fuente ? { ...c, opciones: this.fuentes[c.fuente as Fuente] ?? [] } : c));
     const fijos: Record<string, any> = {};
     if (s.padre && s.padreId) fijos[s.padre.relacion] = { id: s.padreId };
+    if (s.id === 'encuestas') fijos['anonima'] = true; // por ahora solo anónimas
     const data: DrFormDialogData = {
       titulo: `${fila ? 'Editar' : 'Nuevo'} ${s.singular}`,
       campos,
@@ -430,6 +467,19 @@ export class ConfigDisciplinaComponent implements OnInit {
       if (!r) return;
       this.snackBar.open(`${s.singular.toUpperCase()} GUARDADO`, 'Cerrar', { duration: 2500 });
       await this.recargarDesde(s);
+    });
+  }
+
+  // ───────────── Participantes de la encuesta ─────────────
+  abrirParticipantes(fila: FilaVista): void {
+    const data: ParticipantesEncuestaDialogData = {
+      encuestaId: fila.raw.id,
+      titulo: fila.raw.titulo,
+      grupos: this.fuentes.grupos,
+      funcionarios: this.fuentes.funcionarios,
+    };
+    this.dialog.open(ParticipantesEncuestaDialogComponent, { data, width: '760px', maxHeight: '90vh' }).afterClosed().subscribe((ok) => {
+      if (ok) this.snackBar.open('PARTICIPANTES GUARDADOS', 'Cerrar', { duration: 2500 });
     });
   }
 

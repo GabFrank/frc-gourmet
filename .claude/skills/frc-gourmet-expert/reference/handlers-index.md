@@ -21,7 +21,7 @@
 | **configuracion-rrhh.handler.ts** | 165 | ConfiguracionRrhh + helpers getConfigNumber/Boolean/String/Date + `seedConfiguracionRrhh` |
 | **convenios.handler.ts** | 527 | Convenios + cobro consolidado de clientes |
 | **cotizacion-mercado.handler.ts** | 21 | Scraping on-demand de cotizaciones de mercado |
-| **cuentas-por-cobrar.handler.ts** | 1332 | CuentaPorCobrar*, `cobrar-cpc-cuota`, cobro en lote. Nov 2026: `cancelar-cpc-lote` (#367, `CPC_CANCELAR`, simular + esperado) y `fusionar-clientes` (#368, `CPC_GESTIONAR`, simular + esperado); `cancelar-cuenta-por-cobrar` cancela cuotas (#346) |
+| **cuentas-por-cobrar.handler.ts** | 1332 | CuentaPorCobrar*, `cobrar-cpc-cuota`, cobro en lote. Nov 2026: `cancelar-cpc-lote` (#367, `CPC_CANCELAR`, simular + esperado) y `fusionar-clientes` (#368, `CPC_GESTIONAR`, simular + esperado); `cancelar-cuenta-por-cobrar` cancela cuotas (#346). Dic 2026: `reactivar-cuenta-por-cobrar` y `reactivar-cpc-lote` (#380, `CPC_CANCELAR`, solo cancelaciones manuales) |
 | **cuentas-por-pagar.handler.ts** | 819 | CompraCategoria, CuentaPorPagar*, `aplicar-pago-cpp`, pago en lote |
 | **dashboard-caja-mayor.handler.ts** | 186 | KPIs Caja Mayor |
 | **dashboard-compras.handler.ts** | 135 | KPIs Compras |

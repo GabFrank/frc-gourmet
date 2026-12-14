@@ -12,7 +12,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { RepositoryService } from '../../../database/repository.service';
 import { HasPermissionDirective } from 'src/app/shared/directives/has-permission.directive';
 import { firstValueFrom, of } from 'rxjs';
-import { catchError, switchMap } from 'rxjs/operators';
+import { catchError, finalize, switchMap } from 'rxjs/operators';
 import { AuthService } from '../../../services/auth.service';
 import { MatDialogModule } from '@angular/material/dialog';
 import { textoErrorPedidoOnline, textoExcepcionPedidoOnline } from '../../../shared/utils/pedido-online-errores.util';
@@ -55,6 +55,8 @@ export class ListPedidosOnlineComponent implements OnInit, OnDestroy {
   confirmandoRechazoId: number | null = null;
   /** F9: pedido cuya solicitud de cancelación se está respondiendo (y con qué). */
   resolviendoId: number | null = null;
+  /** #343: pedido cuya aceptación está en curso (deshabilita «Aceptar»). */
+  aceptandoId: number | null = null;
   resolviendoAprobar = false;
   respuestaCancelacion = '';
   resolviendo = false;
@@ -212,12 +214,16 @@ export class ListPedidosOnlineComponent implements OnInit, OnDestroy {
    * muestra al operador por qué no llegó a cocina (PLAN-tienda-online M7).
    */
   aceptar(p: any): void {
+    // #343: un segundo clic mientras la primera aceptación viaja no manda otra.
+    if (this.aceptandoId != null) return;
+    this.aceptandoId = p.id;
     const usuarioId = this.auth.currentUser?.id;
     const caja$ = usuarioId
       ? this.repo.getCajaAbiertaByUsuario(usuarioId).pipe(catchError(() => of(null)))
       : of(null);
     caja$.pipe(
       switchMap((caja: any) => this.repo.aceptarPedidoOnline(p.id, caja?.id ? { cajaId: caja.id } : undefined)),
+      finalize(() => { this.aceptandoId = null; }),
     ).subscribe({
       next: (res) => {
         if (res?.success) {
