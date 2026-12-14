@@ -27,3 +27,11 @@
 .aviso mat-icon { color: var(--info-color); }
 .error { color: var(--error-color); }
 mat-progress-spinner { display: inline-block; margin-right: 6px; vertical-align: middle; }
+.bloque-titulo {
+  margin: 8px 0 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--divider-color, rgba(128, 128, 128, .25));
+  h4 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-primary); }
+  small { color: var(--text-secondary); }
+}
+.bloque-titulo:first-child { border-top: none; padding-top: 0; margin-top: 0; }

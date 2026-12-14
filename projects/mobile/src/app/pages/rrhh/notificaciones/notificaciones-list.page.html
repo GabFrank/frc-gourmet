@@ -3,7 +3,16 @@
   <p *ngIf="error" class="crud-error">{{ error }}</p>
 
   <div class="crud-list" *ngIf="!loading && !error">
-    <mat-card *ngFor="let n of items" class="crud-card" appearance="outlined">
+    <mat-card
+      *ngFor="let n of items"
+      class="crud-card"
+      appearance="outlined"
+      [class.notif-accion]="!!n.accionUrl"
+      [attr.role]="n.accionUrl ? 'link' : null"
+      [attr.tabindex]="n.accionUrl ? 0 : null"
+      (click)="abrir(n)"
+      (keydown.enter)="abrir(n)"
+    >
       <div class="crud-card-body">
         <div class="crud-card-main">
           <span class="crud-name">{{ n.titulo }}</span>
@@ -13,6 +22,7 @@
         <span class="crud-chip" [class.warn]="!n.leida" [class.off]="n.leida">
           {{ n.leida ? 'Leída' : 'Nueva' }}
         </span>
+        <mat-icon *ngIf="n.accionUrl" class="notif-chev">chevron_right</mat-icon>
       </div>
     </mat-card>
     <p *ngIf="items.length === 0" class="crud-empty">No hay notificaciones.</p>

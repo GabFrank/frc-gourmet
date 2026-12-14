@@ -67,7 +67,9 @@ async function main() {
   await hastaDr();
   const conDr = await esquema();
   const tablasDr = drDe(conDr);
-  const esperadas = ds.entityMetadatas.map((m) => m.tableName).filter((t) => t.startsWith('dr_')).sort();
+  const esperadas = ds.entityMetadatas.map((m) => m.tableName).filter((t) => t.startsWith('dr_'))
+    // Tablas de Votaciones v2: las crea la migración VotacionesV2, no esta.
+    .filter((t) => !['dr_encuesta_participante', 'dr_periodo_participante'].includes(t)).sort();
   ok(esperadas.length > 0 && JSON.stringify(tablasDr) === JSON.stringify(esperadas), `up crea las ${esperadas.length} tablas dr_* de las entidades`, { tablasDr, esperadas });
 
   await ds.undoLastMigration({ transaction: 'each' });

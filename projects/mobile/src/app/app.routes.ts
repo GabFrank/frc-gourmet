@@ -29,7 +29,8 @@ const RRHH_ITEMS: SectionItem[] = [
   { label: 'Registrar falta', icon: 'report', path: '/rrhh/disciplina/falta', enabled: true, permiso: 'RRHH_DR_REGISTRAR' },
   { label: 'Registrar error', icon: 'error_outline', path: '/rrhh/disciplina/error', enabled: true, permiso: 'RRHH_DR_REGISTRAR' },
   { label: 'Puntaje del día', icon: 'star_rate', path: '/rrhh/disciplina/puntaje', enabled: true, permiso: 'RRHH_DR_PUNTUAR' },
-  { label: 'Votación anónima', icon: 'how_to_vote', path: '/rrhh/disciplina/votar', enabled: true, permiso: 'RRHH_DR_VOTAR' },
+  { label: 'Votaciones', icon: 'how_to_vote', path: '/rrhh/disciplina/votacion', enabled: true, permiso: 'RRHH_DR_VOTAR' },
+  { label: 'Mis resultados', icon: 'leaderboard', path: '/rrhh/disciplina/mis-resultados', enabled: true, permiso: ['RRHH_DR_VOTAR', 'RRHH_DR_MIS_DATOS'] },
   { label: 'Mi resumen', icon: 'insights', path: '/rrhh/disciplina/mi-resumen', enabled: true, permiso: 'RRHH_DR_MIS_DATOS' },
   { label: 'Aprobaciones DR', icon: 'rule', path: '/rrhh/disciplina/aprobaciones', enabled: true, permiso: 'RRHH_DR_APROBAR' },
   // Funciones y tareas (FT) — fase 4 mobile. Configuración y tablero están en desktop.
@@ -717,11 +718,27 @@ export const routes: Routes = [
         data: { title: 'Puntaje del día', permiso: 'RRHH_DR_PUNTUAR' },
         loadComponent: () => import('./pages/rrhh/disciplina/puntaje-dia/puntaje-dia.page').then((m) => m.PuntajeDiaPage),
       },
+      // Votaciones v2: lista de sesiones, detalle (destino del push y de la bandeja) y mis resultados.
+      { path: 'rrhh/disciplina/votar', redirectTo: 'rrhh/disciplina/votacion', pathMatch: 'full' },
       {
-        path: 'rrhh/disciplina/votar',
+        path: 'rrhh/disciplina/votacion',
         canActivate: [permisoGuard],
-        data: { title: 'Votación anónima', permiso: 'RRHH_DR_VOTAR' },
+        data: { title: 'Votaciones', permiso: 'RRHH_DR_VOTAR' },
         loadComponent: () => import('./pages/rrhh/disciplina/votacion/votacion.page').then((m) => m.VotacionPage),
+      },
+      {
+        path: 'rrhh/disciplina/votacion/:periodoId',
+        canActivate: [permisoGuard],
+        data: { title: 'Votación', permiso: 'RRHH_DR_VOTAR' },
+        loadComponent: () =>
+          import('./pages/rrhh/disciplina/votacion/votacion-sesion.page').then((m) => m.VotacionSesionPage),
+      },
+      {
+        path: 'rrhh/disciplina/mis-resultados',
+        canActivate: [permisoGuard],
+        data: { title: 'Mis resultados', permiso: ['RRHH_DR_VOTAR', 'RRHH_DR_MIS_DATOS'] },
+        loadComponent: () =>
+          import('./pages/rrhh/disciplina/mis-resultados/mis-resultados.page').then((m) => m.MisResultadosPage),
       },
       {
         path: 'rrhh/disciplina/mi-resumen',
