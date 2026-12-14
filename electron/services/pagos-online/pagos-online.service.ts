@@ -848,10 +848,13 @@ export interface DevolucionAutomatica {
  * Sale bien → DEVUELTO (condicionado: dos intentos a la vez no se pisan). Sale mal → queda en la
  * cola DEVOLVER como siempre, con el motivo en el evento. Devuelve null si no se intentó.
  */
-export async function intentarDevolucionAutomatica(ds: DataSource, pedidoId: number): Promise<DevolucionAutomatica | null> {
+export async function intentarDevolucionAutomatica(
+  ds: DataSource, pedidoId: number, opts: { manual?: boolean } = {},
+): Promise<DevolucionAutomatica | null> {
   try {
     const cfg = await getCfg(ds);
-    if (!cfg?.pagoDevolucionAutomatica) return null;
+    // El interruptor gobierna lo automático; lo que el personal pide a mano lo saltea.
+    if (!opts.manual && !cfg?.pagoDevolucionAutomatica) return null;
     const p = await ds.getRepository(PedidoOnline).findOne({ where: { id: pedidoId } });
     if (!p || p.estadoPago !== EstadoPagoOnline.REEMBOLSO_PENDIENTE || !p.pagoSesionId) return null;
     const provP = proveedorDelPedido(p);
@@ -875,18 +878,59 @@ export async function intentarDevolucionAutomatica(ds: DataSource, pedidoId: num
       // el aviso pide verificarlo en el proveedor antes de devolver a mano (no devolver dos veces).
       r = { ok: false, incierto: true, detalle: `sin respuesta de ${prov.nombre}; verificá allá si se anuló antes de devolverlo a mano (${e?.message || e})` };
     }
-    await registrar(ds, p, 'DEVOLUCION_AUTO', r.ok ? 'OK' : r.incierto ? 'INCIERTO' : 'FALLO', { detalle: r.detalle, respuesta: r.crudo ?? null });
+    await registrar(ds, p, opts.manual ? 'DEVOLUCION_MANUAL' : 'DEVOLUCION_AUTO', r.ok ? 'OK' : r.incierto ? 'INCIERTO' : 'FALLO', { detalle: r.detalle, respuesta: r.crudo ?? null });
     if (!r.ok) {
       await mover(EstadoPagoOnline.DEVOLVIENDO, EstadoPagoOnline.REEMBOLSO_PENDIENTE);
       return { ok: false, detalle: r.detalle };
     }
     const u = await mover(EstadoPagoOnline.DEVOLVIENDO, EstadoPagoOnline.DEVUELTO);
-    if (u.affected) await registrar(ds, p, 'DEVUELTO', 'automática', null);
+    if (u.affected) await registrar(ds, p, 'DEVUELTO', opts.manual ? 'manual' : 'automática', null);
     return { ok: true, detalle: r.detalle };
   } catch (e: any) {
     console.warn('[pagos-online] devolución automática falló:', e?.message || e);
     return { ok: false, detalle: e?.message || String(e) };
   }
+}
+
+export interface ResultadoReintentoDevolucion {
+  /**
+   * DEVUELTO: el proveedor anuló el cobro. FALLO: el proveedor no lo anuló (queda pendiente).
+   * EN_CURSO: otra devolución ya está en marcha. NO_CORRESPONDE: el pedido no está para devolver
+   * por API. INCIERTA_PREVIA: el último intento no tuvo respuesta clara; no se llamó al proveedor.
+   */
+  estado: 'DEVUELTO' | 'FALLO' | 'EN_CURSO' | 'NO_CORRESPONDE' | 'INCIERTA_PREVIA';
+  detalle: string;
+}
+
+/** El último intento de devolución quedó sin respuesta clara (timeout o proceso cortado). */
+async function ultimaDevolucionIncierta(ds: DataSource, pedidoId: number): Promise<boolean> {
+  const e = await ds.getRepository(PagoOnlineEvento).createQueryBuilder('e')
+    .where('e.pedidoOnlineId = :id AND e.tipo IN (:...t)', { id: pedidoId, t: ['DEVOLUCION_AUTO', 'DEVOLUCION_MANUAL'] })
+    .orderBy('e.id', 'DESC').getOne();
+  return !!e && (e.estadoProveedor === 'INCIERTO' || e.estadoProveedor === 'TRABADA');
+}
+
+/**
+ * Reintento MANUAL de la devolución por API de un pedido en REEMBOLSO_PENDIENTE (el personal lo pide
+ * desde la bandeja). Ignora el interruptor de la devolución automática. Si el último intento quedó
+ * incierto (no se sabe si el proveedor anuló), NO llama al proveedor salvo `confirmarIncierto`:
+ * un segundo intento a ciegas podría devolver dos veces.
+ */
+export async function reintentarDevolucion(
+  ds: DataSource, pedidoId: number, opts: { confirmarIncierto?: boolean } = {},
+): Promise<ResultadoReintentoDevolucion> {
+  const p = await ds.getRepository(PedidoOnline).findOne({ where: { id: pedidoId } });
+  if (!p) return { estado: 'NO_CORRESPONDE', detalle: 'pedido no encontrado' };
+  if (p.estadoPago === EstadoPagoOnline.DEVOLVIENDO) return { estado: 'EN_CURSO', detalle: 'ya hay una devolución en curso' };
+  if (p.estadoPago !== EstadoPagoOnline.REEMBOLSO_PENDIENTE || !p.pagoSesionId || !proveedorDelPedido(p)?.devolver) {
+    return { estado: 'NO_CORRESPONDE', detalle: 'el pedido no tiene una devolución pendiente que se pueda hacer por API' };
+  }
+  if (!opts.confirmarIncierto && (await ultimaDevolucionIncierta(ds, pedidoId))) {
+    return { estado: 'INCIERTA_PREVIA', detalle: `el último intento no tuvo respuesta clara: verificá en ${nombreProveedor(p.pagoProveedor)} si ya se anuló antes de reintentar` };
+  }
+  const r = await intentarDevolucionAutomatica(ds, pedidoId, { manual: true });
+  if (!r) return { estado: 'EN_CURSO', detalle: 'otra devolución se adelantó' };
+  return { estado: r.ok ? 'DEVUELTO' : 'FALLO', detalle: r.detalle };
 }
 
 /** Texto del aviso al personal para algo que quedó para devolver, según la devolución automática. */

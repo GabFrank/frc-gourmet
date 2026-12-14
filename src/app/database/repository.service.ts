@@ -554,6 +554,7 @@ export abstract class RepositoryService {
   abstract probarTiendaUpay(): Observable<any>;
   abstract probarTiendaPago(proveedorId?: string): Observable<any>;
   abstract marcarPagoDevueltoPedidoOnline(pedidoId: number): Observable<any>;
+  abstract reintentarDevolucionPedidoOnline(pedidoId: number, opciones?: { confirmarIncierto?: boolean }): Observable<any>;
   // F8b: cuentas de la tienda ↔ Cliente interno
   abstract getFormasPagoOnline(): Observable<any>;
   abstract guardarFormaPagoOnline(data: any): Observable<any>;

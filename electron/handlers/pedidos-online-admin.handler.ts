@@ -2,7 +2,8 @@ import { cuentaDeForma, listarFormasPago } from '../services/pagos-online/cuenta
 import { proveedorPorId } from '../services/pagos-online/proveedores';
 import { estadoCreditoCliente } from '../utils/credito-tienda.utils';
 import { Cliente } from '../../src/app/database/entities/personas/cliente.entity';
-import { marcarDevuelto, registrarDecisionPago, resolverDevolucionPendiente } from '../services/pagos-online/pagos-online.service';
+import { marcarDevuelto, registrarDecisionPago, reintentarDevolucion, resolverDevolucionPendiente } from '../services/pagos-online/pagos-online.service';
+import { proveedorDelPedido } from '../services/pagos-online/proveedores';
 import { DecisionPago, DecisionPagoError, decisionNoDevuelve, estadoPagoPorDecision, normalizarDecisionPago, PERM_PAGO_NO_DEVOLVER } from '../utils/decision-pago-online.utils';
 import { nombreProveedor } from '../services/pagos-online/proveedores';
 import { cierreSolicitudAlSalir, ESTADOS_CANCELABLES_CLIENTE, limpiarMotivo, motivoAtencion, WHERE_ATENCION, PARAMS_ATENCION } from '../utils/pedido-acciones.utils';
@@ -91,6 +92,8 @@ function mapPedidoAdmin(p: PedidoOnline, monedas: Pick<MonedaTienda, 'id' | 'sim
     estadoPago: p.estadoPago ?? null,
     pagoId: p.pagoId ?? null,
     pagoProveedorNombre: p.estadoPago ? nombreProveedor(p.pagoProveedor) : null,
+    // El proveedor del pago sabe anular por API: habilita «Reintentar devolución».
+    devuelvePorApi: !!(p.estadoPago && proveedorDelPedido(p)?.devolver),
     pagoMonto: p.pagoMonto != null ? Number(p.pagoMonto) : null,
     pagoDetalle: p.pagoDetalle ?? null,
     pagadoEn: p.pagadoEn ?? null,
@@ -456,6 +459,17 @@ export function registerPedidosOnlineAdminHandlers(
     await ensurePermission(dataSource, getCurrentUser, PERM_GESTIONAR);
     const okDev = await marcarDevuelto(dataSource, Number(pedidoId));
     return okDev ? { success: true } : { success: false, error: 'no_hay_devolucion_pendiente' };
+  });
+
+  // Reintento MANUAL de la devolución por API (ignora el interruptor de la devolución automática).
+  // Tras un intento incierto (sin respuesta clara) no llama al proveedor salvo `confirmarIncierto`.
+  ipcMain.handle('reintentar-devolucion-pedido-online', async (_event: any, pedidoId: number, opciones?: { confirmarIncierto?: boolean }) => {
+    await ensurePermission(dataSource, getCurrentUser, PERM_GESTIONAR);
+    const r = await reintentarDevolucion(dataSource, Number(pedidoId), { confirmarIncierto: opciones?.confirmarIncierto === true });
+    if (r.estado === 'INCIERTA_PREVIA') return { success: false, error: 'devolucion_incierta', detalle: r.detalle };
+    if (r.estado === 'EN_CURSO') return { success: false, error: 'devolucion_en_curso', detalle: r.detalle };
+    if (r.estado === 'NO_CORRESPONDE') return { success: false, error: 'no_hay_devolucion_pendiente', detalle: r.detalle };
+    return { success: true, devuelto: r.estado === 'DEVUELTO', detalle: r.detalle };
   });
 
   // Auditoría post-F10: antes de cancelar una venta (historial, PdV), saber si tiene un pedido web

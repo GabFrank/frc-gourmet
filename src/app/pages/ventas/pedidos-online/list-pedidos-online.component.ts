@@ -14,7 +14,8 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
 import { firstValueFrom, of } from 'rxjs';
 import { catchError, finalize, switchMap } from 'rxjs/operators';
 import { AuthService } from '../../../services/auth.service';
-import { MatDialogModule } from '@angular/material/dialog';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { ConfirmationDialogComponent } from '../../../shared/components/confirmation-dialog/confirmation-dialog.component';
 import { textoErrorPedidoOnline, textoExcepcionPedidoOnline } from '../../../shared/utils/pedido-online-errores.util';
 
 /**
@@ -101,6 +102,7 @@ export class ListPedidosOnlineComponent implements OnInit, OnDestroy {
     private snack: MatSnackBar,
     private auth: AuthService,
     private decisionPago: DecisionPagoOnlineService,
+    private dialog: MatDialog,
   ) {}
 
   private get api(): any {
@@ -293,6 +295,40 @@ export class ListPedidosOnlineComponent implements OnInit, OnDestroy {
         }
       },
       error: (e) => this.snack.open('Error: ' + (e?.message || ''), 'OK', { duration: 3500 }),
+    });
+  }
+
+  /**
+   * Reintenta la devolución por API del proveedor (pedido en REEMBOLSO_PENDIENTE). Mueve plata del
+   * cliente: pide confirmación con el monto. Si el último intento quedó incierto (sin respuesta
+   * clara del proveedor) el servidor no llama y se pide una segunda confirmación, más fuerte.
+   */
+  reintentarDevolucion(p: any, confirmarIncierto = false): void {
+    const monto = Number(p.pagoMonto || 0).toLocaleString('es-PY');
+    const proveedor = p.pagoProveedorNombre || 'el proveedor';
+    const data = confirmarIncierto
+      ? {
+          title: 'El intento anterior no tuvo respuesta clara',
+          message: `No se sabe si ${proveedor} ya anuló los ₲ ${monto} del pedido ${p.numero}.\nVerificalo en el portal de ${proveedor} antes de seguir: si ya se anuló, reintentar devuelve la plata dos veces.\n¿Reintentar igual?`,
+          confirmText: 'Reintentar igual',
+        }
+      : {
+          title: 'Reintentar devolución',
+          message: `Se le va a pedir a ${proveedor} que anule el cobro de ₲ ${monto} del pedido ${p.numero}.`,
+          confirmText: 'Reintentar',
+        };
+    this.dialog.open(ConfirmationDialogComponent, { data }).afterClosed().subscribe((ok) => {
+      if (!ok) return;
+      this.repo.reintentarDevolucionPedidoOnline(p.id, { confirmarIncierto }).subscribe({
+        next: (res) => {
+          if (res?.error === 'devolucion_incierta') { this.reintentarDevolucion(p, true); return; }
+          if (!res?.success) { this.snack.open('No se pudo reintentar: ' + textoErrorPedidoOnline(res), 'OK', { duration: 6000 }); return; }
+          if (res.devuelto) this.snack.open(`Pedido ${p.numero}: devolución hecha en ${proveedor}`, 'OK', { duration: 3500 });
+          else this.snack.open(`${proveedor} no anuló el cobro: ${res.detalle || 'sin detalle'}`, 'OK', { duration: 8000 });
+          this.cargar(true);
+        },
+        error: (e) => this.snack.open('Error: ' + (e?.message || ''), 'OK', { duration: 3500 }),
+      });
     });
   }
 

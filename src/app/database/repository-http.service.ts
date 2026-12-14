@@ -1134,6 +1134,9 @@ export class RepositoryHttpService extends RepositoryService {
   probarTiendaPago(_proveedorId?: string): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.probarTiendaPago() no esta implementado todavia.`)) as any;
   }
+  reintentarDevolucionPedidoOnline(_pedidoId: number, _opciones?: { confirmarIncierto?: boolean }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.reintentarDevolucionPedidoOnline() no esta implementado todavia.`)) as any;
+  }
   marcarPagoDevueltoPedidoOnline(_pedidoId: number): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.marcarPagoDevueltoPedidoOnline() no esta implementado todavia.`)) as any;
   }

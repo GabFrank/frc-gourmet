@@ -3,7 +3,7 @@
  * AUTO-GENERADO por scripts/generate-mobile-api-map.js — NO editar a mano.
  * Mapa método de window.api → canal IPC (extraído de preload.ts).
  * Regenerar tras tocar preload.ts: `node scripts/generate-mobile-api-map.js`.
- * Total: 921 métodos.
+ * Total: 922 métodos.
  */
 export const API_CHANNEL_MAP: Record<string, string> = {
   "abrirCajaDesdeConteo": "abrir-caja-desde-conteo",
@@ -766,6 +766,7 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "registrarCobroParcial": "registrarCobroParcial",
   "registrarPagoConsolidado": "registrar-pago-consolidado",
   "reimprimirComandaItemModificado": "reimprimir-comanda-item-modificado",
+  "reintentarDevolucionPedidoOnline": "reintentar-devolucion-pedido-online",
   "removeAtajoItemFromGrupo": "removeAtajoItemFromGrupo",
   "removeProductoFromAtajoItem": "removeProductoFromAtajoItem",
   "removeRoleFromUsuario": "remove-role-from-usuario",

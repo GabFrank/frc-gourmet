@@ -498,6 +498,7 @@ interface ElectronAPI {
   probarTiendaUpay: () => Promise<any>;
   probarTiendaPago: (proveedorId?: string) => Promise<any>;
   marcarPagoDevueltoPedidoOnline: (pedidoId: number) => Promise<any>;
+  reintentarDevolucionPedidoOnline: (pedidoId: number, opciones?: { confirmarIncierto?: boolean }) => Promise<any>;
   getFormasPagoOnline: () => Promise<any>;
   guardarFormaPagoOnline: (data: any) => Promise<any>;
   eliminarFormaPagoOnline: (id: number) => Promise<any>;
@@ -2720,6 +2721,9 @@ export class RepositoryIpcService extends RepositoryService {
 
   probarTiendaPago(proveedorId?: string): Observable<any> {
     return from(this.api.probarTiendaPago(proveedorId));
+  }
+  reintentarDevolucionPedidoOnline(pedidoId: number, opciones?: { confirmarIncierto?: boolean }): Observable<any> {
+    return from(this.api.reintentarDevolucionPedidoOnline(pedidoId, opciones));
   }
   marcarPagoDevueltoPedidoOnline(pedidoId: number): Observable<any> {
     return from(this.api.marcarPagoDevueltoPedidoOnline(pedidoId));

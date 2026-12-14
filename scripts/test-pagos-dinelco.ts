@@ -17,7 +17,7 @@ import { TiendaOnlineConfig } from '../src/app/database/entities/pedidos-online/
 import { EstadoPagoOnline, EstadoPedidoOnline, FORMA_PAGO_DINELCO, TipoPedidoOnline } from '../src/app/database/entities/pedidos-online/pedido-online.enums';
 import {
   iniciarPagoPedido, verificarPagoPedido, setPagosOnlineDeps, pagoOnlineDisponible, procesarAvisoPago,
-  registrarDecisionPago,
+  registrarDecisionPago, reintentarDevolucion, intentarDevolucionAutomatica,
 } from '../electron/services/pagos-online/pagos-online.service';
 import { dinelcoProveedor, interpretarSesionDinelco } from '../electron/services/pagos-online/proveedores/dinelco.proveedor';
 
@@ -33,7 +33,7 @@ const HOST = 'test-checkout.dinelco.com.py';
 interface Sesion { sessionId: number; ref: string; amount: number; token: string; body: any; payment?: any; brand?: string }
 const sesiones = new Map<number, Sesion>();
 const llamadas: Array<{ metodo: string; ruta: string; body: any; auth: string }> = [];
-let reversa: 'OK' | 'VENCIDA' | 'MARCA' | 'RED' = 'OK';
+let reversa: 'OK' | 'VENCIDA' | 'MARCA' | 'RED' | 'PERMISO' = 'OK';
 let sid = 17000;
 let op = 526124790000;
 const fakeFetch = async (url: string, init: any = {}) => {
@@ -70,6 +70,7 @@ const fakeFetch = async (url: string, init: any = {}) => {
   }
   if (ruta === '/payment/reversal' && init.method === 'POST') {
     if (reversa === 'RED') throw new Error('timeout');
+    if (reversa === 'PERMISO') return res(403, { message: 'Insufficient API Key permissions', error: 'Forbidden', statusCode: 403 });
     const s = [...sesiones.values()].find((x) => x.payment?.operationNumber === body?.operationNumber);
     if (!s || s.payment.status !== 'APPROVED') return res(400, { message: 'El pago no fue encontrado o ya ha sido revertido', errorCode: 'APPROVED_PAYMENT_NOT_FOUND_FOR_REVERSAL' });
     if (reversa === 'VENCIDA') return res(400, { message: 'Tiempo limite para revertir excedido', errorCode: 'APPROVED_PAYMENT_NOT_FOUND_FOR_REVERSAL' });
@@ -292,6 +293,80 @@ async function main() {
       `${txt} → queda en la cola DEVOLVER («devolvelo desde el portal de dinelco»)`, d);
   }
   reversa = 'OK';
+
+  console.log('Reintento manual de la devolución');
+  const reversas = () => llamadas.filter((l) => l.ruta === '/payment/reversal').length;
+  // Con la devolución automática APAGADA, cancelar con «devolver» deja el pedido pendiente (caso real 2026-12-14).
+  await conDinelco({ pagoDevolucionAutomatica: false });
+  reversa = 'OK';
+  const m1 = await nuevoPagado(16000);
+  const antes1 = reversas();
+  const dm1: any = await registrarDecisionPago(ds, m1.p.id, { decision: 'DEVOLVER' as any, motivo: null }, 'CANCELADO_PDV', 1);
+  ok(dm1.devolucionAutomatica === null && (await leer(m1.p.id)).estadoPago === EstadoPagoOnline.REEMBOLSO_PENDIENTE && reversas() === antes1,
+    'interruptor apagado: cancelar con «devolver» no llama a dinelco y deja REEMBOLSO_PENDIENTE', dm1);
+  ok((await intentarDevolucionAutomatica(ds, m1.p.id)) === null && reversas() === antes1, 'sin «manual», el interruptor apagado sigue frenando la devolución automática');
+
+  // Clave sin permiso de reversa (403): queda pendiente, con el motivo, y no se traba en DEVOLVIENDO.
+  reversa = 'PERMISO';
+  const r403 = await reintentarDevolucion(ds, m1.p.id);
+  ok(r403.estado === 'FALLO' && /Insufficient API Key permissions/.test(r403.detalle) && (await leer(m1.p.id)).estadoPago === EstadoPagoOnline.REEMBOLSO_PENDIENTE,
+    'reintento con la clave sin permiso (403) → FALLO con el motivo y sigue REEMBOLSO_PENDIENTE', r403);
+  ok((await eventos(m1.p.id)).includes('DEVOLUCION_MANUAL:FALLO'), 'el intento manual queda en el historial como DEVOLUCION_MANUAL', await eventos(m1.p.id));
+
+  // Con el permiso: reintento OK → DEVUELTO, una sola reversa, evento marcado manual.
+  reversa = 'OK';
+  const antes2 = reversas();
+  const rOk = await reintentarDevolucion(ds, m1.p.id);
+  const ev1 = await eventos(m1.p.id);
+  ok(rOk.estado === 'DEVUELTO' && (await leer(m1.p.id)).estadoPago === EstadoPagoOnline.DEVUELTO && reversas() === antes2 + 1 && m1.s.payment.status === 'VOIDED',
+    'reintento con permiso → anulado en dinelco y DEVUELTO (una reversa)', rOk);
+  ok(ev1.includes('DEVOLUCION_MANUAL:OK') && ev1.includes('DEVUELTO:manual') && !ev1.includes('DEVUELTO:automática'), 'el cierre queda marcado «manual», no «automática»', ev1);
+  const rYa = await reintentarDevolucion(ds, m1.p.id);
+  ok(rYa.estado === 'NO_CORRESPONDE' && reversas() === antes2 + 1, 'un pedido ya DEVUELTO no vuelve a llamar al proveedor', rYa);
+
+  // INCIERTO (timeout): el siguiente reintento NO llama sin confirmación explícita (riesgo de devolver dos veces).
+  const m2 = await nuevoPagado(16100);
+  await registrarDecisionPago(ds, m2.p.id, { decision: 'DEVOLVER' as any, motivo: null }, 'CANCELADO_PDV', 1);
+  reversa = 'RED';
+  const rRed = await reintentarDevolucion(ds, m2.p.id);
+  ok(rRed.estado === 'FALLO' && (await eventos(m2.p.id)).includes('DEVOLUCION_MANUAL:INCIERTO') && (await leer(m2.p.id)).estadoPago === EstadoPagoOnline.REEMBOLSO_PENDIENTE,
+    'timeout → FALLO, evento INCIERTO y vuelve a pendiente', rRed);
+  reversa = 'OK';
+  const antes3 = reversas();
+  const rBloq = await reintentarDevolucion(ds, m2.p.id);
+  ok(rBloq.estado === 'INCIERTA_PREVIA' && reversas() === antes3 && m2.s.payment.status === 'APPROVED',
+    'tras un intento INCIERTO el reintento no llama al proveedor sin confirmación', rBloq);
+  const rConf = await reintentarDevolucion(ds, m2.p.id, { confirmarIncierto: true });
+  ok(rConf.estado === 'DEVUELTO' && reversas() === antes3 + 1, 'con confirmación explícita sí reintenta (una reversa)', rConf);
+
+  // TRABADA (el barrido de 10 min) cuenta igual que INCIERTO.
+  const m3 = await nuevoPagado(16200);
+  await registrarDecisionPago(ds, m3.p.id, { decision: 'DEVOLVER' as any, motivo: null }, 'CANCELADO_PDV', 1);
+  await ds.getRepository(PagoOnlineEvento).insert({ pedidoOnlineId: m3.p.id, tipo: 'DEVOLUCION_AUTO', estadoProveedor: 'TRABADA' } as any);
+  const antes4 = reversas();
+  const rTr = await reintentarDevolucion(ds, m3.p.id);
+  ok(rTr.estado === 'INCIERTA_PREVIA' && reversas() === antes4, 'tras una devolución TRABADA tampoco llama sin confirmación', rTr);
+  // Un FALLO posterior al INCIERTO aclara el panorama: el último evento manda.
+  await ds.getRepository(PagoOnlineEvento).insert({ pedidoOnlineId: m3.p.id, tipo: 'DEVOLUCION_MANUAL', estadoProveedor: 'FALLO' } as any);
+  const rDesp = await reintentarDevolucion(ds, m3.p.id);
+  ok(rDesp.estado === 'DEVUELTO' && reversas() === antes4 + 1, 'un FALLO claro posterior al INCIERTO levanta el bloqueo', rDesp);
+
+  // DEVOLVIENDO (otra devolución en marcha) → EN_CURSO, sin llamar.
+  const m4 = await nuevoPagado(16300);
+  await registrarDecisionPago(ds, m4.p.id, { decision: 'DEVOLVER' as any, motivo: null }, 'CANCELADO_PDV', 1);
+  await repo.update({ id: m4.p.id }, { estadoPago: EstadoPagoOnline.DEVOLVIENDO } as any);
+  const antes5 = reversas();
+  const rEn = await reintentarDevolucion(ds, m4.p.id);
+  ok(rEn.estado === 'EN_CURSO' && reversas() === antes5, 'pedido DEVOLVIENDO → EN_CURSO, sin llamar al proveedor', rEn);
+
+  // Dos reintentos a la vez: una sola reversa (el claim condicionado).
+  const m5 = await nuevoPagado(16400);
+  await registrarDecisionPago(ds, m5.p.id, { decision: 'DEVOLVER' as any, motivo: null }, 'CANCELADO_PDV', 1);
+  const antes6 = reversas();
+  const dos = await Promise.all([reintentarDevolucion(ds, m5.p.id), reintentarDevolucion(ds, m5.p.id)]);
+  ok(reversas() === antes6 + 1 && dos.filter((x) => x.estado === 'DEVUELTO').length === 1 && (await leer(m5.p.id)).estadoPago === EstadoPagoOnline.DEVUELTO,
+    'dos reintentos simultáneos → una sola reversa y un solo DEVUELTO', dos);
+  await conDinelco({ pagoDevolucionAutomatica: true });
 
   console.log('Clave rechazada');
   const p8 = await nuevo(12000);

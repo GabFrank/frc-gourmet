@@ -2625,6 +2625,9 @@ contextBridge.exposeInMainWorld('api', {
   probarTiendaPago: async (proveedorId?: string): Promise<any> => {
     return await ipcRenderer.invoke('probar-tienda-pago', proveedorId);
   },
+  reintentarDevolucionPedidoOnline: async (pedidoId: number, opciones?: { confirmarIncierto?: boolean }): Promise<any> => {
+    return await ipcRenderer.invoke('reintentar-devolucion-pedido-online', pedidoId, opciones);
+  },
   marcarPagoDevueltoPedidoOnline: async (pedidoId: number): Promise<any> => {
     return await ipcRenderer.invoke('marcar-pago-devuelto-pedido-online', pedidoId);
   },
