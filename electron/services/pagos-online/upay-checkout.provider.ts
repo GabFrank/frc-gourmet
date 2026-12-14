@@ -55,6 +55,8 @@ export class UpayCheckoutProvider {
         headers,
         body: cuerpo ? JSON.stringify(cuerpo) : undefined,
         signal: ctrl.signal,
+        // #343: si uPay redirige, no se sigue (fetch reenviaría la X-Api-Key al otro host).
+        redirect: 'error',
       });
       const raw = await r.text();
       let body: any = null;

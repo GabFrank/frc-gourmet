@@ -126,7 +126,7 @@
       <ng-container *ngIf="!p.pideCancelar">
         <ng-container *ngIf="p.estado === 'RECIBIDO'">
           <ng-container *ngIf="confirmandoRechazoId !== p.id">
-            <button mat-flat-button color="primary" (click)="aceptar(p)">
+            <button mat-flat-button color="primary" [disabled]="aceptandoId !== null" (click)="aceptar(p)">
               <mat-icon>check</mat-icon> Aceptar
             </button>
             <button mat-stroked-button class="btn-peligro" (click)="confirmarRechazo(p)">Rechazar</button>

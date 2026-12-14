@@ -235,6 +235,20 @@ export class AdicionalInvalidoError extends Error {
   constructor(public readonly adicionalId: number) { super('adicional_invalido'); }
 }
 
+/** #343: id de la base que viene de la tienda (número o texto con dígitos), entero positivo. */
+export function esIdValido(v: any): boolean {
+  if (typeof v !== 'number' && typeof v !== 'string') return false;
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n > 0 && String(v).trim() !== '';
+}
+
+/** #343: punto del mapa con números de verdad (NaN e Infinity también son `number`). */
+export function esCoordenadaValida(lat: any, lng: any): boolean {
+  return typeof lat === 'number' && typeof lng === 'number'
+    && Number.isFinite(lat) && Number.isFinite(lng)
+    && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+}
+
 async function siguienteNumero(repo: any): Promise<string> {
   const count = await repo.count();
   return `PO-${String(count + 1).padStart(6, '0')}`;
@@ -308,6 +322,11 @@ export function registerPedidosOnlinePedidosHandlers(
   // Reintento del mismo invitado (misma mesa y clave): el token anterior no se puede
   // recuperar (solo está el hash), así que se rota y se le entrega uno nuevo.
   const respuestaExistenteInvitado = async (p: PedidoOnline, cuenta: CuentaCliente | null) => {
+    // #343: el pedido de esa clave ya no sigue (cancelado o rechazado): no es un éxito. La
+    // tienda descarta la clave al recibir la respuesta y el próximo intento va con otra.
+    if (p.estado === EstadoPedidoOnline.CANCELADO || p.estado === EstadoPedidoOnline.RECHAZADO) {
+      return { success: false, error: 'pedido_cancelado', numero: p.numero, estado: p.estado };
+    }
     const base: any = respuestaExistente(p);
     if (p.estado === EstadoPedidoOnline.PENDIENTE_PAGO) {
       const ini = await iniciarPagoPedido(dataSource, p.id);
@@ -340,6 +359,11 @@ export function registerPedidosOnlinePedidosHandlers(
     // Topes de entrada (PLAN-tienda-online A2).
     if (itemsIn.length > MAX_ITEMS_PEDIDO) return { success: false, error: 'demasiados_items' };
     if (itemsIn.some((it) => Number(it?.cantidad) > MAX_CANTIDAD_ITEM)) return { success: false, error: 'cantidad_excedida' };
+    // #343: tipos antes de consultar la base (un objeto o un texto en productoId llegaba al WHERE).
+    if (itemsIn.some((it) => !esIdValido(it?.productoId))) return { success: false, error: 'producto_invalido' };
+    if (itemsIn.some((it) => it?.cantidad != null && !(Number.isFinite(Number(it.cantidad)) && Number(it.cantidad) > 0))) {
+      return { success: false, error: 'cantidad_invalida' };
+    }
     const metodoPagoPedido = String(data?.metodoPago || MetodoPagoOnline.EFECTIVO).toUpperCase();
 
     // Config de tienda: apertura.
@@ -479,7 +503,7 @@ export function registerPedidosOnlinePedidosHandlers(
 
     for (const it of itemsIn) {
       const producto = await productoRepo.findOne({
-        where: { id: it.productoId },
+        where: { id: Number(it.productoId) },
         relations: [
           'receta',
           'presentaciones',
@@ -516,6 +540,8 @@ export function registerPedidosOnlinePedidosHandlers(
       if (!opcion) return { success: false, error: `opcion_invalida:${producto.nombre}` };
       if (opcion.error) return { success: false, error: `${opcion.error}:${producto.nombre}` };
       if (monedaId == null && opcion.moneda) monedaId = opcion.moneda.id;
+      // #343: un pedido tiene una sola moneda; el total no puede sumar ₲ con otra.
+      else if (opcion.moneda && opcion.moneda.id !== monedaId) return { success: false, error: 'monedas_mezcladas' };
 
       // Adicionales validados contra el catálogo (precio del server, no del cliente).
       const adicionalIds: number[] = Array.isArray(it.adicionalIds) ? it.adicionalIds : [];
@@ -601,8 +627,8 @@ export function registerPedidosOnlinePedidosHandlers(
       // El pin es obligatorio: sin coordenadas no hay polígono que resolver, y
       // una dirección escrita no se puede cotizar. El texto sigue viajando como
       // complemento (referencia, piso, portón) porque le sirve al repartidor.
-      const tieneCoords =
-        typeof data?.latitud === 'number' && typeof data?.longitud === 'number';
+      // #343: NaN/Infinity o fuera de rango no son un punto (typeof NaN === 'number').
+      const tieneCoords = esCoordenadaValida(data?.latitud, data?.longitud);
       if (!tieneCoords) return { success: false, error: 'falta_ubicacion_mapa' };
 
       const zonas = await dataSource.getRepository(ZonaDelivery).find({ where: { activa: true } });
@@ -931,7 +957,7 @@ export function registerPedidosOnlinePedidosHandlers(
   // costo ANTES de confirmar. Es sólo una previsualización: el precio que vale
   // es el que recalcula `crear-pedido-online` con la misma función.
   ipcMain.handle('cotizar-envio-online', async (_event: any, lat: number, lng: number) => {
-    if (typeof lat !== 'number' || typeof lng !== 'number') {
+    if (!esCoordenadaValida(lat, lng)) {
       return { success: false, error: 'coordenadas_invalidas' };
     }
     const zonas = await dataSource.getRepository(ZonaDelivery).find({

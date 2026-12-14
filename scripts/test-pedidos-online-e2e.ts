@@ -422,6 +422,27 @@ async function main() {
   ok(cantMal.result?.error === 'cantidad_excedida', 'A2: cantidad > 50 → rechazado', cantMal.result);
   const muchos = await pub('pedido.crear', [{ ...base, items: Array.from({ length: 41 }, () => base.items[0]) }], token);
   ok(muchos.result?.error === 'demasiados_items', 'A2: más de 40 ítems → rechazado', muchos.result);
+  // #343: tipos de entrada antes de tocar la base (directo al handler: el /pub/rpc tiene tope por minuto).
+  const prodObj = { result: await invokeHandlerWithContext('crear-pedido-online', {} as any, { ...base, items: [{ ...base.items[0], productoId: { $gt: 0 } }] }) as any };
+  ok(prodObj.result?.error === 'producto_invalido', '#343: productoId objeto → producto_invalido', prodObj.result);
+  const prodTxt = { result: await invokeHandlerWithContext('crear-pedido-online', {} as any, { ...base, items: [{ ...base.items[0], productoId: '1 OR 1=1' }] }) as any };
+  ok(prodTxt.result?.error === 'producto_invalido', '#343: productoId texto → producto_invalido', prodTxt.result);
+  const cantNeg = { result: await invokeHandlerWithContext('crear-pedido-online', {} as any, { ...base, items: [{ ...base.items[0], cantidad: -3 }] }) as any };
+  ok(cantNeg.result?.error === 'cantidad_invalida', '#343: cantidad negativa → cantidad_invalida', cantNeg.result);
+  const cantTxt = { result: await invokeHandlerWithContext('crear-pedido-online', {} as any, { ...base, items: [{ ...base.items[0], cantidad: 'muchas' }] }) as any };
+  ok(cantTxt.result?.error === 'cantidad_invalida', '#343: cantidad texto → cantidad_invalida', cantTxt.result);
+  // Con UPAY apagado frena después de validar los ítems: así no crea un pedido de más.
+  const prodStr = { result: await invokeHandlerWithContext('crear-pedido-online', {} as any, { ...base, metodoPago: 'UPAY', items: [{ ...base.items[0], productoId: String(seeded.producto.id) }] }) as any };
+  ok(prodStr.result?.error === 'metodo_pago_no_disponible', '#343: productoId numérico en texto pasa la validación de tipos', prodStr.result);
+  // #343: coordenadas que no son un punto (por IPC puede llegar NaN; por JSON, null).
+  const cotNaN: any = await invokeHandlerWithContext('cotizar-envio-online', {} as any, NaN, -57.6);
+  ok(cotNaN?.success === false, '#343: envio.cotizar con NaN → rechazado', cotNaN);
+  const cotFuera: any = await invokeHandlerWithContext('cotizar-envio-online', {} as any, -125.3, -57.6);
+  ok(cotFuera?.success === false, '#343: envio.cotizar con latitud fuera de rango → rechazado', cotFuera);
+  // #343: el /pub/rpc no acepta cuerpos enormes (el global de 50 MB es para el staff).
+  const grande = await fetch(`${BASE}/pub/rpc`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ op: 'menu.get', params: ['x'.repeat(2 * 1024 * 1024)] }) });
+  ok(grande.status === 413, '#343: /pub/rpc con 2 MB → 413', grande.status);
 
   // 8. DELIVERY válido (3×25000=75000 ≥ 50000) + envío 15000
   const deliv = await pub('pedido.crear', [{
@@ -987,6 +1008,15 @@ async function main() {
     'idempotencia: la misma clave de otra cuenta no devuelve el pedido ajeno', idemOtra);
   const nIdem = await dataSource.getRepository('PedidoOnline').count({ where: { idempotencyKey: idemKey } });
   ok(nIdem === 2, 'idempotencia: un pedido por dueño con esa clave (2 dueños → 2)', nIdem);
+  // #343: si el pedido de esa clave se canceló, el reintento no es un éxito.
+  const idemCanc = 'a1b2c3d4-0000-4000-8000-0000000c4343';
+  // Directo al handler con el cliente de token2 (el /pub/rpc tiene tope por minuto).
+  const ctx2 = { customerId: (require('jsonwebtoken').decode(token2) as any)?.sub } as any;
+  const canc1 = { result: await invokeHandlerWithContext('crear-pedido-online', ctx2, idemBody(idemCanc)[0]) as any };
+  await dataSource.getRepository('PedidoOnline').update({ numero: canc1.result?.numero }, { estado: 'CANCELADO' });
+  const canc2 = { result: await invokeHandlerWithContext('crear-pedido-online', ctx2, idemBody(idemCanc)[0]) as any };
+  ok(canc1.result?.success === true && canc2.result?.success === false && canc2.result?.error === 'pedido_cancelado',
+    '#343: reintento con la clave de un pedido CANCELADO → pedido_cancelado', canc2.result);
   const idemBasura = await pub('pedido.crear', idemBody("x'; drop"), token2);
   ok(idemBasura.result?.success === true && !idemBasura.result?.repetido, 'idempotencia: clave inválida se ignora (pedido normal)', idemBasura.result);
 
