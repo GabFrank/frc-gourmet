@@ -92,6 +92,10 @@ async function comoSistemaOnline<T>(
   return withRequestUser(sistema, fn);
 }
 
+/** #343: topes de cuerpo de la superficie pública (el global de 50 MB es para el staff). */
+export const BODY_LIMIT_PUB_RPC = 1024 * 1024;
+export const BODY_LIMIT_AVISO_PAGO = 256 * 1024;
+
 export function registerPublicRoutes(fastify: FastifyInstance, dataSource?: DataSource): void {
   // ---- Health público (sin auth) — ping del namespace de pedidos online.
   fastify.get('/pub/health', async () => ({
@@ -107,7 +111,7 @@ export function registerPublicRoutes(fastify: FastifyInstance, dataSource?: Data
   // conocidos (letras), y con el mismo tope que el RPC público.
   fastify.post<{ Params: { proveedor: string } }>(
     '/pub/pagos/:proveedor/aviso',
-    { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
+    { bodyLimit: BODY_LIMIT_AVISO_PAGO, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } },
     async (request, reply) => {
       const proveedor = String(request.params.proveedor || '').toUpperCase();
       if (!/^[A-Z]{2,20}(-\d{1,9})?$/.test(proveedor)) {
@@ -145,6 +149,8 @@ export function registerPublicRoutes(fastify: FastifyInstance, dataSource?: Data
   fastify.post<{ Body: { op: string; params?: any[] } }>(
     '/pub/rpc',
     {
+      // #343: el global es 50 MB (uploads del staff); un pedido o un login no pasa de unos KB.
+      bodyLimit: BODY_LIMIT_PUB_RPC,
       // Rate limit más estricto que el global (300/min) para la superficie pública.
       config: {
         rateLimit: {

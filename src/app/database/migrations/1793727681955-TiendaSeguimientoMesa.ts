@@ -27,6 +27,14 @@ export class TiendaSeguimientoMesa1793727681955 implements MigrationInterface {
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`DROP INDEX IF EXISTS "IDX_pedidos_online_seguimiento"`);
-    await queryRunner.query(`ALTER TABLE "pedidos_online" DROP COLUMN "seguimiento_token_hash"`);
+    // #343: idempotente, como el up (SQLite no tiene DROP COLUMN IF EXISTS).
+    if (queryRunner.connection.options.type === 'postgres') {
+      await queryRunner.query(`ALTER TABLE "pedidos_online" DROP COLUMN IF EXISTS "seguimiento_token_hash"`);
+    } else {
+      const cols: any[] = await queryRunner.query(`PRAGMA table_info("pedidos_online")`);
+      if (cols.some((c) => c.name === 'seguimiento_token_hash')) {
+        await queryRunner.query(`ALTER TABLE "pedidos_online" DROP COLUMN "seguimiento_token_hash"`);
+      }
+    }
   }
 }

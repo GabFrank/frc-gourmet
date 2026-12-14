@@ -232,6 +232,10 @@ export function registerPedidosOnlineAuthHandlers(
   });
 
   // ============== LOGIN POR PASSWORD ==============
+  // #343: hash de una contraseña al azar, calculado una sola vez (mismo costo que uno real).
+  let hashFicticioP: Promise<string> | null = null;
+  const hashFicticio = () => (hashFicticioP ??= hashPassword(crypto.randomBytes(16).toString('hex')));
+
   ipcMain.handle('pub-cliente-login-password', async (event: any, identificador: string, password: string) => {
     const ip = String(event?._clientIp || '');
     const idRaw = String(identificador || '').trim();
@@ -248,6 +252,9 @@ export function registerPedidosOnlineAuthHandlers(
     // F5 (A-auth2): el intento se reserva (cuenta como fallo) ANTES de la verificación asíncrona.
     if (!reservarIntentoLogin(cuenta?.id ?? null, ip)) return { success: false, error: 'demasiados_intentos' };
     if (!cuenta || !cuenta.activo || !cuenta.passwordHash) {
+      // #343: se verifica igual contra un hash ficticio, así la respuesta tarda lo mismo
+      // exista o no la cuenta (si no, el tiempo delataba qué teléfonos o emails existen).
+      await verifyPassword(String(password), await hashFicticio());
       return { success: false, error: 'cuenta_o_password_invalidos' };
     }
     const ok = await verifyPassword(password, cuenta.passwordHash);
