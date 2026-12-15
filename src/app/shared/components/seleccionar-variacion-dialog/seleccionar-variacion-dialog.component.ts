@@ -18,7 +18,8 @@ import { RepositoryService } from '../../../database/repository.service';
 import {
   PersonalizarProductoDialogComponent,
   PersonalizarProductoDialogData,
-  PersonalizarProductoDialogResult
+  PersonalizarProductoDialogResult,
+  precioAdicionalesEnSabor,
 } from '../personalizar-producto-dialog/personalizar-producto-dialog.component';
 
 interface VariacionLabels {
@@ -380,7 +381,7 @@ export class SeleccionarVariacionDialogComponent implements OnInit {
     let totalAdicionales = 0;
     for (const sabor of this.saboresSeleccionados) {
       if (sabor.personalizacion) {
-        totalAdicionales += sabor.personalizacion.precioAdicionalTotal * sabor.proporcion;
+        totalAdicionales += precioAdicionalesEnSabor(sabor.personalizacion, sabor.proporcion);
       }
     }
 

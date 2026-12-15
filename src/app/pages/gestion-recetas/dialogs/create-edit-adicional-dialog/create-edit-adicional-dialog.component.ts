@@ -100,6 +100,7 @@ export class CreateEditAdicionalDialogComponent implements OnInit {
       nombre: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(255)]],
       precioBase: [0, [Validators.required, Validators.min(0)]],
       activo: [true],
+      cobroEnteroEnFraccion: [false], // #244
       categoria: [''],
       recetaId: [null] // ✅ NUEVO: Campo para receta
     });
@@ -116,6 +117,7 @@ export class CreateEditAdicionalDialogComponent implements OnInit {
       nombre: adicional.nombre,
       precioBase: adicional.precioBase,
       activo: adicional.activo,
+      cobroEnteroEnFraccion: !!adicional.cobroEnteroEnFraccion,
       categoria: adicional.categoria,
       recetaId: adicional.receta?.id || null // ✅ NUEVO: Cargar receta asociada
     });
@@ -196,7 +198,7 @@ export class CreateEditAdicionalDialogComponent implements OnInit {
         } else {
           // Recargar la lista
           this.loadAdicionales();
-          this.adicionalForm.reset({ activo: true });
+          this.adicionalForm.reset({ activo: true, cobroEnteroEnFraccion: false });
         }
       },
       error: (error: any) => {

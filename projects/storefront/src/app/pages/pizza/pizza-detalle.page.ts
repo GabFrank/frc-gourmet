@@ -6,7 +6,7 @@ import { CartService } from '../../core/cart.service';
 import { MenuService } from '../../core/menu.service';
 import { ConfigService } from '../../core/config.service';
 import { AppImgPipe } from '../../core/app-img.pipe';
-import { MenuProducto, MenuSaborPizza, MenuTamano, MenuAdicional, MenuObservacion, PersonalizacionReceta, PersonalizacionSabor } from '../../core/models';
+import { MenuProducto, MenuSaborPizza, MenuTamano, MenuAdicional, MenuObservacion, PersonalizacionReceta, PersonalizacionSabor, precioAdicionalEnSabor } from '../../core/models';
 import { GuaraniPipe } from '../../core/guarani.pipe';
 import { PrecioPipe } from '../../core/precio.pipe';
 import { MonedasService } from '../../core/monedas.service';
@@ -268,9 +268,9 @@ export class PizzaDetallePage implements OnInit {
     else ps.adicionales.push({ ...a });
   }
 
-  /** Lo que suma un adicional en este sabor: precio × proporción (mitad → 50 %), como el PdV. */
+  /** Lo que suma un adicional en este sabor: × proporción (mitad → 50 %) o entero si está marcado (#244), como el PdV. */
   precioEnSabor(a: MenuAdicional): number {
-    return Math.round(a.precio / Math.max(1, this.saboresSel.length));
+    return Math.round(precioAdicionalEnSabor(a, this.saboresSel.length));
   }
 
   get hayPersonalizacion(): boolean {
@@ -281,7 +281,7 @@ export class PizzaDetallePage implements OnInit {
     const n = Math.max(1, this.saboresSel.length);
     let total = 0;
     for (const s of this.saboresSel) {
-      for (const a of this.persSabores.get(s.saborId)?.adicionales || []) total += a.precio / n;
+      for (const a of this.persSabores.get(s.saborId)?.adicionales || []) total += precioAdicionalEnSabor(a, n);
     }
     return Math.round(total);
   }

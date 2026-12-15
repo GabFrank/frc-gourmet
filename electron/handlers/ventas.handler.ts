@@ -98,6 +98,7 @@ import { Pago } from '../../src/app/database/entities/compras/pago.entity';
 import { invalidarCacheJornada } from './dashboard-ventas.handler';
 import { ajustarSaldoCliente } from '../utils/saldo-atomico.utils';
 import { DeudaVentaError, trasEditarVenta, ventaIdDeItem, verificarEdicionVentaConDeuda } from '../utils/deuda-venta.utils';
+import { precioAdicionalEnSabor } from '../utils/tienda-personalizacion-sabor.utils';
 
 /**
  * M-04: mutex por-venta para serializar procesarStockVenta. El chequeo de
@@ -518,9 +519,10 @@ export async function materializarPedidoOnlineEnVenta(
       // El pedido congela precioUnitario = opcion.valor + Σ adicionales.
       // Se separa igual que el PdV: precioVentaUnitario base + precioAdicionales.
       // F6b: los adicionales de cada sabor suman precio × proporción (regla del PdV, mismo
-      // redondeo que el alta del pedido).
+      // redondeo que el alta del pedido). #244: los marcados `entero` en el snapshot van
+      // completos; pedidos viejos (sin la marca) siguen proporcionales, como se cobraron.
       const adicSabores = Math.round(sabores.reduce((acc, s) => acc + (Array.isArray(s?.personalizacion?.adicionales)
-        ? s.personalizacion.adicionales.reduce((t: number, a: any) => t + (Number(a?.precio) || 0) * (Number(s.proporcion) || 1 / sabores.length), 0)
+        ? s.personalizacion.adicionales.reduce((t: number, a: any) => t + precioAdicionalEnSabor(Number(a?.precio) || 0, Number(s.proporcion) || 1 / sabores.length, a?.entero === true), 0)
         : 0), 0));
       const adicTotal = adicionales.reduce((s, a) => s + (Number(a?.precio) || 0), 0) + adicSabores;
       const precioVentaUnitario = Math.max(0, Number(pItem.precioUnitario || 0) - adicTotal);

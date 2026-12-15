@@ -65,7 +65,7 @@ import { AtajoConfigDialogComponent } from 'src/app/shared/components/atajo-conf
 import { Sector } from 'src/app/database/entities/ventas/sector.entity';
 import { DeliveryDialogComponent, DeliveryDialogData } from 'src/app/shared/components/delivery-dialog/delivery-dialog.component';
 import { Delivery } from 'src/app/database/entities/ventas/delivery.entity';
-import { PersonalizarProductoDialogComponent, PersonalizarProductoDialogResult } from 'src/app/shared/components/personalizar-producto-dialog/personalizar-producto-dialog.component';
+import { PersonalizarProductoDialogComponent, PersonalizarProductoDialogResult, precioAdicionalesEnSabor } from 'src/app/shared/components/personalizar-producto-dialog/personalizar-producto-dialog.component';
 import { SeleccionarVariacionDialogComponent, SeleccionarVariacionDialogData, SeleccionarVariacionDialogResult } from 'src/app/shared/components/seleccionar-variacion-dialog/seleccionar-variacion-dialog.component';
 import { PesajeBuffetDialogComponent, PesajeBuffetDialogResult } from 'src/app/shared/components/pesaje-buffet-dialog/pesaje-buffet-dialog.component';
 import { resolverPrecioVigente } from 'src/app/shared/utils/precio-vigencia.util';
@@ -2381,7 +2381,7 @@ export class PdvComponent implements OnInit, OnDestroy {
     let totalAdicionales = 0;
     for (const sabor of result.sabores) {
       if (sabor.personalizacion) {
-        totalAdicionales += sabor.personalizacion.precioAdicionalTotal * sabor.proporcion;
+        totalAdicionales += precioAdicionalesEnSabor(sabor.personalizacion, sabor.proporcion);
       }
     }
 

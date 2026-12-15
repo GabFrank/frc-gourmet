@@ -22,6 +22,17 @@ export interface MenuAdicional {
   id: number;
   nombre: string;
   precio: number;
+  /** #244: en un sabor de pizza multisabor se cobra completo (si no, × proporción). */
+  entero?: boolean;
+}
+
+/**
+ * #244: lo que suma un adicional en un sabor de una pizza de `n` sabores: completo
+ * si está marcado `entero`, si no precio / n. Misma regla que el PdV y el servidor.
+ */
+export function precioAdicionalEnSabor(a: Pick<MenuAdicional, 'precio' | 'entero'>, n: number): number {
+  const p = Math.max(0, Number(a.precio) || 0);
+  return a.entero ? p : p / Math.max(1, n);
 }
 
 /** Pizza: un tamaño ofertado. */
