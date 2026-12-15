@@ -17,6 +17,13 @@ export class Adicional extends BaseModel {
   @Column({ type: 'varchar', length: 100, nullable: true })
   categoria?: string; // Ej: "Carnes", "Lácteos", "Salsas"
 
+  /**
+   * #244: en un sabor de pizza multisabor (fracción), true = se cobra el precio
+   * completo (ej. borde relleno); false = precio × proporción (ej. jalapeño en media).
+   */
+  @Column({ name: 'cobro_entero_en_fraccion', type: 'boolean', default: false })
+  cobroEnteroEnFraccion!: boolean;
+
   // ✅ NUEVA RELACIÓN: Cada adicional puede tener su propia receta
   @OneToOne('Receta', { nullable: true })
   @JoinColumn({ name: 'receta_id' })

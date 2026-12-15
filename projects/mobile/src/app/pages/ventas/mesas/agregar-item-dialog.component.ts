@@ -36,6 +36,8 @@ export type AgregarItemQuitar = 'QUITAR';
 export interface AgregarItemResult {
   cantidad: number;
   precioAdicionalTotal: number; // por unidad
+  /** #244: parte de precioAdicionalTotal de adicionales marcados «cobrar entero en media pizza». */
+  precioAdicionalEntero?: number;
   adicionales: { id: number; precio: number }[];
   observaciones: number[]; // ids de Observacion predefinida
   observacionLibre?: string;
@@ -50,6 +52,8 @@ interface AdicionalVM {
   nombre: string;
   precio: number;
   sel: boolean;
+  /** #244: en una fracción de pizza se cobra entero */
+  entero?: boolean;
 }
 
 interface ObsVM {
@@ -315,6 +319,8 @@ export class AgregarItemDialogComponent implements OnInit {
   cargando = true;
 
   totalAdicionales = 0;
+  /** #244: parte de totalAdicionales marcada «cobrar entero en media pizza». */
+  totalAdicionalesEnteros = 0;
   totalLinea = 0;
 
   constructor(
@@ -344,6 +350,7 @@ export class AgregarItemDialogComponent implements OnInit {
                   id: v.adicional.id,
                   nombre: v.adicional.nombre,
                   precio: Number(v.precioAdicional) || 0,
+                  entero: !!v.adicional.cobroEnteroEnFraccion,
                   sel: (this.data.adicionalesPreSel || []).includes(v.adicional.id),
                 }));
               resolve();
@@ -473,6 +480,9 @@ export class AgregarItemDialogComponent implements OnInit {
     this.totalAdicionales = this.adicionales
       .filter((a) => a.sel)
       .reduce((sum, a) => sum + a.precio, 0);
+    this.totalAdicionalesEnteros = this.adicionales
+      .filter((a) => a.sel && a.entero)
+      .reduce((sum, a) => sum + a.precio, 0);
     this.totalLinea = (this.data.precioUnitario + this.totalAdicionales) * this.cantidad;
   }
 
@@ -480,6 +490,7 @@ export class AgregarItemDialogComponent implements OnInit {
     const result: AgregarItemResult = {
       cantidad: this.cantidad,
       precioAdicionalTotal: this.totalAdicionales,
+      precioAdicionalEntero: this.totalAdicionalesEnteros,
       adicionales: this.adicionales.filter((a) => a.sel).map((a) => ({ id: a.id, precio: a.precio })),
       observaciones: this.observaciones.filter((o) => o.sel).map((o) => o.id),
       observacionLibre: this.observacionLibre.trim() || undefined,

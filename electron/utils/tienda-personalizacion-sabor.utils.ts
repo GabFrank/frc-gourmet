@@ -30,11 +30,22 @@ export interface SaborResuelto {
 export interface PersonalizacionSaborSnap {
   quitados: { id: number; nombre: string }[];
   cambios: { id: number; nombre: string; reemplazoId: number; reemplazoNombre: string }[];
-  adicionales: { id: number; nombre: string; precio: number }[];
+  /** `entero: true` (#244) = se cobró completo aunque el sabor sea una fracción. */
+  adicionales: { id: number; nombre: string; precio: number; entero?: true }[];
+}
+
+/**
+ * #244: lo que suma un adicional en un sabor de pizza multisabor: entero si el
+ * adicional está marcado «cobrar entero en media pizza», si no precio × proporción.
+ * Misma regla que el PdV (escritorio y móvil) y la tienda.
+ */
+export function precioAdicionalEnSabor(precio: number, proporcion: number, entero: boolean): number {
+  const p = Math.max(0, Number(precio) || 0);
+  return entero ? p : p * (Number(proporcion) || 0);
 }
 
 export interface PersonalizacionResuelta {
-  /** Σ por sabor de (precio del adicional × proporción), como `addVariacionItem` del PdV. */
+  /** Σ por sabor de `precioAdicionalEnSabor` (× proporción salvo los «entero»), como el PdV. */
   total: number;
   porSabor: Map<number, PersonalizacionSaborSnap>;
 }
@@ -139,8 +150,9 @@ export async function resolvePersonalizacionSabores(
       const v: any = (vincs as any[]).find((x) => x.receta?.id === recetaId && x.adicional?.id === id);
       if (!v || !v.adicional?.activo) throw new PersonalizacionInvalidaError('adicional_invalido');
       const precio = Math.max(0, Number(v.precioAdicional ?? v.adicional.precio ?? 0));
-      snap.adicionales.push({ id, nombre: v.adicional.nombre, precio });
-      total += precio * (Number(p.sabor.proporcion) || 1);
+      const entero = !!v.adicional.cobroEnteroEnFraccion;
+      snap.adicionales.push(entero ? { id, nombre: v.adicional.nombre, precio, entero: true } : { id, nombre: v.adicional.nombre, precio });
+      total += precioAdicionalEnSabor(precio, Number(p.sabor.proporcion) || 1, entero);
     }
     porSabor.set(p.sabor.saborId, snap);
   }
@@ -151,7 +163,8 @@ export async function resolvePersonalizacionSabores(
 export interface PersonalizacionReceta {
   quitables: { id: number; nombre: string }[];
   cambiables: { id: number; nombre: string; opciones: { productoId: number; nombre: string }[] }[];
-  adicionales: { id: number; nombre: string; precio: number }[];
+  /** `entero` (#244): en media pizza se cobra completo. */
+  adicionales: { id: number; nombre: string; precio: number; entero: boolean }[];
 }
 
 /**
@@ -205,7 +218,7 @@ export async function buildPersonalizacionPorReceta(
     for (const v of vincs as any[]) {
       if (v.receta?.id !== rid || !v.adicional?.activo || vistos.has(v.adicional.id)) continue;
       vistos.add(v.adicional.id);
-      adicionales.push({ id: v.adicional.id, nombre: v.adicional.nombre, precio: Math.max(0, Number(v.precioAdicional ?? v.adicional.precio ?? 0)) });
+      adicionales.push({ id: v.adicional.id, nombre: v.adicional.nombre, precio: Math.max(0, Number(v.precioAdicional ?? v.adicional.precio ?? 0)), entero: !!v.adicional.cobroEnteroEnFraccion });
     }
     if (quitables.length || cambiables.length || adicionales.length) out[String(rid)] = { quitables, cambiables, adicionales };
   }

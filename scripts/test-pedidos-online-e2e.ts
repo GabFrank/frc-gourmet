@@ -964,6 +964,30 @@ async function main() {
       const pdvAdic = 10000 * 0.5;
       ok(Number(vi.precioAdicionales) === pdvAdic && Number(vi.precioVentaUnitario) === 70000, 'F6b: mismo desglose que la misma pizza cargada en el PdV', [vi.precioVentaUnitario, vi.precioAdicionales]);
 
+      // #244: adicional marcado «cobrar entero en media pizza» → completo en la mitad.
+      await R('Adicional').update({ id: borde.id }, { cobroEnteroEnFraccion: true });
+      // Sin pasar por /pub (el e2e está cerca del tope de pedidos por minuto de la tienda).
+      const { buildPersonalizacionPorReceta } = require('../electron/utils/tienda-personalizacion-sabor.utils');
+      const opc244 = (await buildPersonalizacionPorReceta(dataSource, [recIdCal]))[String(recIdCal)];
+      ok(opc244?.adicionales?.[0]?.entero === true, '#244: el menú publica la marca entero del adicional', opc244?.adicionales);
+      const p244 = await pedir([{ saborId: CAL, adicionalIds: [borde.id] }]);
+      ok(p244.result?.total === 80000, '#244: mitad y mitad con borde entero en una mitad = 70000 + 10000', p244.result?.total ?? p244.result?.error);
+      const lista244: any = await invokeHandlerWithContext('get-pedidos-online-admin', undefined, {});
+      const ped244: any = (lista244 || []).find((p: any) => p.numero === p244.result?.numero);
+      const s244 = ped244?.items?.[0]?.personalizacion?.sabores?.find((x: any) => x.saborId === CAL);
+      ok(s244?.personalizacion?.adicionales?.[0]?.entero === true, '#244: el snapshot guarda la marca entero', s244?.personalizacion?.adicionales);
+      await R('PedidoOnline').update({ id: ped244.id }, { estado: 'ACEPTADO' });
+      let mat244: any = null;
+      try { mat244 = await materializarPedidoOnlineEnVenta(dataSource, ped244.id); } catch (e: any) { mat244 = { error: e?.message }; }
+      const vi244: any = mat244?.ventaId ? await R('VentaItem').findOne({ where: { venta: { id: mat244.ventaId } } }) : null;
+      ok(Number(vi244?.precioVentaUnitario) === 70000 && Number(vi244?.precioAdicionales) === 10000,
+        '#244: venta = pedido (base 70000 + borde entero 10000)', [vi244?.precioVentaUnitario, vi244?.precioAdicionales, mat244?.error]);
+      const est244: any = mat244?.ventaId ? await getEstadoCobroVentaInternal(dataSource, mat244.ventaId) : null;
+      ok(Math.abs(Number(est244?.deudaBruta) - 80000) < 0.5, '#244: la caja cobra 80000', est244?.deudaBruta);
+      // Pedido viejo (snapshot sin la marca) se pasa a venta proporcional, como se cobró.
+      ok(Number(vi.precioAdicionales) === 5000, '#244: el pedido anterior (sin marca) sigue proporcional', vi.precioAdicionales);
+      await R('Adicional').update({ id: borde.id }, { cobroEnteroEnFraccion: false });
+
       // Stock (objeción de la auditoría): el descargo es el mismo `procesarStockVenta` del PdV.
       // Mitad CALABRESA sin cebolla y aceituna → morrón; mitad BACON sin tocar (su cebolla sí baja).
       const { registerVentasHandlers, stopRetryComandaWorker } = require('../electron/handlers/ventas.handler');

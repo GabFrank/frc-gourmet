@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { guarani } from './guarani.pipe';
-import { CartItem, MenuAdicional, MenuProducto, MenuSnapshot } from './models';
+import { CartItem, MenuAdicional, MenuProducto, MenuSnapshot, precioAdicionalEnSabor } from './models';
 
 export interface RevalidacionCarrito {
   cambiados: { nombre: string; antes: number; ahora: number }[];
@@ -62,7 +62,7 @@ export function precioSaboresLinea(menu: MenuSnapshot, p: MenuProducto, it: Cart
     for (const a of ps.adicionales) {
       const vig = opc.adicionales.find((x) => x.id === a.id);
       if (!vig) return null;
-      total += vig.precio / ids.length;
+      total += precioAdicionalEnSabor(vig, ids.length);
     }
   }
   return Math.round(total);

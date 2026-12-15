@@ -46,7 +46,15 @@ export interface PersonalizarProductoDialogResult {
   observacionIds: number[];
   observacionLibre: string | null;
   precioAdicionalTotal: number;
+  /**
+   * #244: parte de `precioAdicionalTotal` que viene de adicionales marcados
+   * «cobrar entero en media pizza». En un sabor de pizza multisabor esa parte no
+   * se pondera por proporción (ver `precioAdicionalesEnSabor`).
+   */
+  precioAdicionalEntero?: number;
 }
+
+export { precioAdicionalesEnSabor } from '../../utils/adicional-fraccion.util';
 
 interface AdicionalPorCategoria {
   categoria: string;
@@ -103,6 +111,8 @@ export class PersonalizarProductoDialogComponent implements OnInit {
 
   // Totales pre-computados
   totalAdicionales = 0;
+  /** #244: parte de totalAdicionales marcada «cobrar entero en media pizza». */
+  totalAdicionalesEnteros = 0;
   precioFinal = 0;
 
   // Texto de ingredientes fijos (base + normales) pre-computado
@@ -353,8 +363,11 @@ export class PersonalizarProductoDialogComponent implements OnInit {
 
   recalcular(): void {
     this.totalAdicionales = 0;
+    this.totalAdicionalesEnteros = 0;
     this.selectedAdicionales.forEach(vinc => {
-      this.totalAdicionales += Number(vinc.precioAdicional) || 0;
+      const precio = Number(vinc.precioAdicional) || 0;
+      this.totalAdicionales += precio;
+      if ((vinc.adicional as any)?.cobroEnteroEnFraccion) this.totalAdicionalesEnteros += precio;
     });
     this.precioFinal = (this.precioBase + this.totalAdicionales) * this.cantidad;
   }
@@ -385,6 +398,7 @@ export class PersonalizarProductoDialogComponent implements OnInit {
       observacionIds: Array.from(this.selectedObservacionIds),
       observacionLibre: this.observacionLibreControl.value?.trim().toUpperCase() || null,
       precioAdicionalTotal: this.totalAdicionales,
+      precioAdicionalEntero: this.totalAdicionalesEnteros,
     };
 
     this.dialogRef.close(result);

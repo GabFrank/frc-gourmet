@@ -371,6 +371,7 @@ import { AguinaldoSeparado1795300000000 } from './migrations/1795300000000-Aguin
 import { TotemAutoatencion1795400000000 } from './migrations/1795400000000-TotemAutoatencion';
 import { TotemFase21795500000000 } from './migrations/1795500000000-TotemFase2';
 import { PagoJornalPdv1795800000000 } from './migrations/1795800000000-PagoJornalPdv';
+import { AdicionalCobroEnteroFraccion1795900000000 } from './migrations/1795900000000-AdicionalCobroEnteroFraccion';
 import { VotacionesV21795600000000 } from './migrations/1795600000000-VotacionesV2';
 import { CuentaCliente } from './entities/pedidos-online/cuenta-cliente.entity';
 import { CuentaClienteVinculo } from './entities/pedidos-online/cuenta-cliente-vinculo.entity';
@@ -897,6 +898,7 @@ function getMigrations(driverType: 'sqlite' | 'postgres'): Function[] {
     TotemFase21795500000000,
     // Pago de jornal en el PdV (jornaleros y entregadores)
     PagoJornalPdv1795800000000,
+    AdicionalCobroEnteroFraccion1795900000000,
     VotacionesV21795600000000,
   ];
 }
