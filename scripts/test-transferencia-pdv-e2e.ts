@@ -394,7 +394,9 @@ async function main() {
   console.log('\n[10c] cerrarComanda limpia el FK de la mesa');
   {
     const mesa = await nuevaMesa(); const comanda = await nuevaComanda(mesa.id);
-    await abrirVentaComanda(comanda.id, mesa.id);
+    const v = await abrirVentaComanda(comanda.id, mesa.id);
+    // Con la cuenta ABIERTA no se libera (venta 13291): se cobra antes, como en el PdV.
+    await ds.query(`UPDATE ventas SET estado = 'CONCLUIDA' WHERE id = ${v.id}`);
     await invokeHandler('cerrarComanda', comanda.id);
     // TypeORM NO emite UPDATE para propiedades puestas en `undefined`. El handler
     // viejo limpiaba `pdv_mesa` asi, y el FK quedaba con la mesa vieja: al

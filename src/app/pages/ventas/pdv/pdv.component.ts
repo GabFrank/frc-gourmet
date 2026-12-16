@@ -74,6 +74,7 @@ import { ProductoTipo } from 'src/app/database/entities/productos/producto-tipo.
 import { AbrirComandaDialogComponent, AbrirComandaDialogData, AbrirComandaDialogResult } from 'src/app/shared/components/abrir-comanda-dialog/abrir-comanda-dialog.component';
 import { Comanda, ComandaEstado } from 'src/app/database/entities/ventas/comanda.entity';
 import { UtilitariosDialogComponent } from './utilitarios-dialog/utilitarios-dialog.component';
+import { debeCerrarComanda } from './pdv-comanda.util';
 
 interface MonedaWithTotal {
   moneda: Moneda;
@@ -1642,8 +1643,15 @@ export class PdvComponent implements OnInit, OnDestroy {
       this.selectedComanda.pdv_mesa = null;
       this.selectedComanda.sector = null;
       this.selectedComanda = null;
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error cerrando comanda:', error);
+      if (String(error?.message || error).includes('COMANDA_TIENE_VENTA_ABIERTA')) {
+        this.snackBar.open(
+          `La comanda ${this.selectedComanda?.numero ?? ''} tiene otra cuenta abierta: no se liberó. Cobrala o cancelala desde la comanda.`,
+          'CERRAR',
+          { duration: 8000 },
+        );
+      }
     }
   }
 
@@ -2928,8 +2936,8 @@ export class PdvComponent implements OnInit, OnDestroy {
         return;
       }
       if (result?.success) {
-        // Cerrar comanda si estaba vinculada
-        if (this.selectedComanda) {
+        // Cerrar comanda si estaba vinculada (solo si es la de esta venta)
+        if (debeCerrarComanda(this.selectedComanda, venta.id)) {
           await this.cerrarComandaActual();
         }
         // Liberar mesa y limpiar estado completamente
@@ -3012,8 +3020,8 @@ export class PdvComponent implements OnInit, OnDestroy {
             ...(pago.decision ? { __decisionPagoOnline: pago.decision } : {}),
           } as any));
 
-          // Cerrar comanda si estaba vinculada
-          if (this.selectedComanda) {
+          // Cerrar comanda si estaba vinculada (solo si es la de esta venta)
+          if (debeCerrarComanda(this.selectedComanda, venta.id)) {
             await this.cerrarComandaActual();
           }
 
@@ -3192,8 +3200,8 @@ export class PdvComponent implements OnInit, OnDestroy {
         error: (e) => console.error('Error procesando stock (no-blocking):', e),
       });
 
-      // Cerrar comanda si estaba vinculada
-      if (this.selectedComanda) {
+      // Cerrar comanda si estaba vinculada (solo si es la de esta venta)
+      if (debeCerrarComanda(this.selectedComanda, venta.id)) {
         await this.cerrarComandaActual();
       }
       if (this.selectedMesa) {
@@ -3345,6 +3353,10 @@ export class PdvComponent implements OnInit, OnDestroy {
         // Cargar delivery en PdV para editar items
         this.deliveryActual = result.delivery;
         this.selectedMesa = null;
+        // La comanda que estaba elegida no puede quedar seleccionada por debajo:
+        // cobrar o cancelar el delivery la liberaba con su venta ABIERTA (13291).
+        this.selectedComanda = null;
+        this.clienteNameForm.get('nombre')?.setValue('');
         this.ventaRapidaActual = result.venta;
         this.modoVentaRapida = false;
 
