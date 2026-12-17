@@ -65,6 +65,7 @@ import { registerRrhhFuncionariosHandlers } from '../handlers/rrhh-funcionarios.
 import { registerDisciplinaHandlers } from '../handlers/disciplina.handler';
 import { registerDisciplinaVotacionHandlers } from '../handlers/disciplina-votacion.handler';
 import { iniciarDisciplinaScheduler } from '../services/disciplina-scheduler';
+import { iniciarAprobacionAutomatica } from '../services/liquidacion-auto-aprobacion';
 import { registerDisciplinaPremiosHandlers } from '../handlers/disciplina-premios.handler';
 import { registerDisciplinaCatalogosHandlers } from '../handlers/disciplina-catalogos.handler';
 import { registerDisciplinaPuntosHandlers } from '../handlers/disciplina-puntos.handler';
@@ -176,6 +177,8 @@ export function registerAllAppHandlers(opts: RegisterAllOptions): void {
   registerDisciplinaVotacionHandlers(dataSource, getCurrentUser); // RRHH: DR votación anónima (agregados cifrados)
   // Votaciones v2: apertura/cierre automáticos (solo con RRHH_SCHEDULER_ACTIVO=1 o DR_SCHEDULER_ACTIVO=true).
   iniciarDisciplinaScheduler(dataSource).catch((e) => console.warn('[DR scheduler] no arrancó:', e?.message));
+  // Aprobación automática del día 1: revisa cada 15 min; actúa solo con el interruptor prendido (apagado por defecto).
+  iniciarAprobacionAutomatica(dataSource);
   registerDisciplinaPremiosHandlers(dataSource, getCurrentUser); // RRHH: DR premios → Bono [DR]
   registerDisciplinaCatalogosHandlers(dataSource, getCurrentUser); // RRHH: DR catálogos configurables
   registerDisciplinaPuntosHandlers(dataSource, getCurrentUser); // RRHH: DR errores/puntos y puntaje por criterios

@@ -1039,6 +1039,9 @@ interface ElectronAPI {
   eliminarItemLiquidacion: (itemId: number) => Promise<any>;
   aprobarLiquidacionSueldo: (id: number) => Promise<any>;
   volverBorradorLiquidacionSueldo: (id: number) => Promise<any>;
+  marcarRevisadoLiquidacion: (id: number) => Promise<any>;
+  quitarRevisadoLiquidacion: (id: number) => Promise<any>;
+  ejecutarAprobacionAutomaticaLiquidaciones: (payload: any) => Promise<any>;
   pagarLiquidacionSueldo: (id: number, payload: any) => Promise<any>;
   anularLiquidacionSueldo: (id: number, motivo: string) => Promise<any>;
 
@@ -4220,6 +4223,15 @@ export class RepositoryIpcService extends RepositoryService {
   }
   volverBorradorLiquidacionSueldo(id: number): Observable<any> {
     return from(this.api.volverBorradorLiquidacionSueldo(id));
+  }
+  marcarRevisadoLiquidacion(id: number): Observable<any> {
+    return from(this.api.marcarRevisadoLiquidacion(id));
+  }
+  quitarRevisadoLiquidacion(id: number): Observable<any> {
+    return from(this.api.quitarRevisadoLiquidacion(id));
+  }
+  ejecutarAprobacionAutomaticaLiquidaciones(payload: any): Observable<any> {
+    return from(this.api.ejecutarAprobacionAutomaticaLiquidaciones(payload));
   }
   pagarLiquidacionSueldo(id: number, payload: any): Observable<any> {
     return from(this.api.pagarLiquidacionSueldo(id, payload));

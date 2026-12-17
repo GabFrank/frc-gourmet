@@ -46,6 +46,7 @@ import {
   aplicarCobroConsolidadoCpc,
   revertirCobroConsolidadoCpc,
 } from './cuentas-por-cobrar.handler';
+import { assertLiquidacionPagable, liquidacionSinRevisar } from '../utils/liquidacion-revisado.utils';
 
 /** Fila normalizada de obligacion pendiente que consume el componente. */
 export interface ObligacionPendiente {
@@ -456,10 +457,11 @@ const liquidacionAdapter: ConceptoAdapter = {
         saldoPendiente: neto,
         // Un neto en 0 es legitimo (todo el sueldo se fue en descuentos) pero no
         // hay nada que entregar: se aprueba y se paga sin pasar por caja.
-        bloqueado: sinMoneda || neto <= 0,
+        bloqueado: sinMoneda || neto <= 0 || liquidacionSinRevisar(l),
         bloqueoMotivo: sinMoneda
           ? 'La liquidación no tiene moneda de pago'
-          : (neto <= 0 ? 'El neto es 0: no hay nada que entregar' : undefined),
+          : (neto <= 0 ? 'El neto es 0: no hay nada que entregar'
+            : (liquidacionSinRevisar(l) ? 'La aprobó el sistema: falta la marca «Revisado»' : undefined)),
         extra: { periodo: l.periodo },
       } as ObligacionPendiente;
     });
@@ -472,6 +474,7 @@ const liquidacionAdapter: ConceptoAdapter = {
     if (l.estado !== LiquidacionSueldoEstado.APROBADA) {
       throw new Error(`La liquidación #${origenId} está en estado ${l.estado}, solo APROBADA se puede pagar`);
     }
+    assertLiquidacionPagable(l);
     if (!l.monedaPago?.id) throw new Error(`La liquidación #${origenId} no tiene moneda de pago`);
     const nombre = [l.funcionario?.persona?.nombre, l.funcionario?.persona?.apellido]
       .filter(Boolean).join(' ').trim() || null;

@@ -37,6 +37,7 @@ const SEED_CONFIG: SeedItem[] = [
   { clave: 'PENALIZACION_MONTO_TARDANZA', valor: '0', tipo: ConfiguracionRrhhTipo.NUMBER, descripcion: 'Monto fijo (PYG) de la penalizacion automatica por tardanza. Si es 0, se genera la penalizacion sin descuento monetario' },
   { clave: 'PENALIZACION_MONTO_POR_MINUTO_TARDANZA', valor: '0', tipo: ConfiguracionRrhhTipo.NUMBER, descripcion: 'Monto (PYG) por minuto de tardanza, sumado al fijo. Si es 0, no se aplica' },
   { clave: 'DIA_CIERRE_MES', valor: '30', tipo: ConfiguracionRrhhTipo.NUMBER, descripcion: 'Dia del mes en que se cierra el periodo de liquidacion' },
+  { clave: 'rrhh.liquidacion.auto.aprobar.enabled', valor: 'false', tipo: ConfiguracionRrhhTipo.BOOLEAN, descripcion: 'Aprobación automática del día 1: genera las liquidaciones del mes anterior y las aprueba (libera el crédito); las aprobadas por el sistema necesitan la marca «Revisado» para pagarse. Prender solo con el desktop que tiene el botón «Revisado»' },
   // Disciplina y Reconocimiento (DR)
   { clave: 'DR_VOTACION_MIN_VOTANTES', valor: '4', tipo: ConfiguracionRrhhTipo.NUMBER, descripcion: 'Minimo de votantes para mostrar resultados de una encuesta anonima y premiar por votacion (si no se alcanza, el premio queda desierto)' },
   { clave: 'DR_TOPE_DESCUENTO_MENSUAL', valor: '0', tipo: ConfiguracionRrhhTipo.NUMBER, descripcion: 'Tope mensual (PYG) de multas DR por funcionario; lo que excede pasa a los meses siguientes. 0 = sin tope' },
