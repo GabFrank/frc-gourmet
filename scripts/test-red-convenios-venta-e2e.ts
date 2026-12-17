@@ -185,16 +185,18 @@ async function main() {
   await B.getRepository(RedLimite).clear();
   await B.transaction((m) => encolar(m, parEnB.id, 'PING', {}));
   await entregar();
-  // Venta, caja y moneda de prueba no existen en esta base: se apagan las FK solo para este caso (SQLite).
+  // Venta, caja y moneda de prueba no existen en esta base: se apagan las FK solo para este caso
+  // (SQLite con el PRAGMA; Postgres dentro de la transacción, con session_replication_role).
   if (B.options.type === 'sqlite' || (B.options.type as string) === 'better-sqlite3') await B.query('PRAGMA foreign_keys = OFF');
+  const sinFk = async (m: any) => { if (B.options.type === 'postgres') await m.query('SET LOCAL session_replication_role = replica'); };
   const antes = await B.getRepository(RedVenta).count({ where: { rol: 'VENDEDORA' } as any });
   const ped: any = { id: 9901, numero: 'W-9901', clienteId: cliVin.id, total: 70000 };
-  const rPed = await err(() => B.transaction((m) => cargarDeudaPedidoACuenta(m, { pedido: ped, ventaId: 9901, cajaId: 1, monedaId: 1 })));
+  const rPed = await err(() => B.transaction(async (m) => { await sinFk(m); return cargarDeudaPedidoACuenta(m, { pedido: ped, ventaId: 9901, cajaId: 1, monedaId: 1 }); }));
   const vPed = await B.getRepository(RedVenta).findOne({ where: { rol: 'VENDEDORA', ventaId: 9901 } as any });
   ok(rPed === '' && !!vPed && vPed.monto === 70000 && vPed.estado === 'VIGENTE', 'la deuda del pedido crea la venta de la red en la misma transacción', { rPed, vPed });
   ok((await B.getRepository(RedVenta).count({ where: { rol: 'VENDEDORA' } as any })) === antes + 1, 'una sola venta de la red');
   await B.getRepository(RedEnvio).insert({ uuid: crypto.randomUUID(), empresaParId: parEnB.id, tipo: 'PING', payload: '{}', estado: 'ERROR' as any, intentos: 20, proximoIntento: 0 });
-  const rPed2 = await err(() => B.transaction((m) => cargarDeudaPedidoACuenta(m, { pedido: { ...ped, id: 9902, numero: 'W-9902' }, ventaId: 9902, cajaId: 1, monedaId: 1 })));
+  const rPed2 = await err(() => B.transaction(async (m) => { await sinFk(m); return cargarDeudaPedidoACuenta(m, { pedido: { ...ped, id: 9902, numero: 'W-9902' }, ventaId: 9902, cajaId: 1, monedaId: 1 }); }));
   ok(/Sin conexión/.test(rPed2) && !(await B.getRepository(RedVenta).findOne({ where: { ventaId: 9902 } as any })), 'sin conexión: el pedido a cuenta se rechaza y no queda deuda', rPed2);
   await B.getRepository(RedEnvio).delete({ estado: 'ERROR' as any });
 
