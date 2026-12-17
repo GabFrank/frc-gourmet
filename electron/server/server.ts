@@ -34,6 +34,7 @@ import { registerKdsSseRoutes } from './kds-sse-routes';
 import { registerMusicaSseRoutes } from './musica-sse-routes';
 import { registerMesaSseRoutes } from './mesa-sse-routes';
 import { registerPublicRoutes } from './public-routes';
+import { registerRedRoutes } from './red-routes';
 import { registerQrUploadRoutes } from './qr-upload-routes';
 import { registerAuthPlugin } from './auth-middleware';
 import { claveRateLimit } from './rate-limit-key';
@@ -190,6 +191,10 @@ async function buildInstance(
   // Separado de `/api/rpc` (staff). Se registra ANTES del static/SPA fallback
   // para que sus rutas explícitas matcheen primero.
   registerPublicRoutes(fastify, opts.dataSource);
+
+  // Red de convenios entre empresas (#381): receptor `POST /graphql` con clave técnica por empresa par.
+  // Con la red apagada responde 404 y no hace nada.
+  registerRedRoutes(fastify, opts.dataSource);
 
   // Imágenes de producto públicas para la carta online (`app://producto-images/X`
   // → `/pub/producto-image/X`). Sólo fotos de menú (no sensible). @fastify/static

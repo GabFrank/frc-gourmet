@@ -38,10 +38,12 @@ import {
 } from '../../src/app/database/entities/financiero/pago-consolidado-enums';
 
 import { aplicarEstadoPagoCuota, revertirEstadoPagoCuota } from './cuentas-por-pagar.handler';
+import { asegurarNoEsDeudaDeRed } from '../services/red/red-deuda-guard';
 import {
   aplicarEstadoPagoLiquidacion,
   revertirEstadoPagoLiquidacion,
 } from './liquidacion-sueldo.handler';
+import * as redDescuentos from '../services/red/red-venta-descuentos';
 import {
   aplicarCobroConsolidadoCpc,
   revertirCobroConsolidadoCpc,
@@ -495,6 +497,8 @@ const liquidacionAdapter: ConceptoAdapter = {
     if (!l) throw new Error(`Liquidación ${origenId} no encontrada`);
     // El neteo (vales, cuotas CPP/CPC, aguinaldo, comisiones, vacaciones).
     await aplicarEstadoPagoLiquidacion(queryRunner, l, ctx.userId, ctx.currentUser, ctx.dataSource);
+    // Red de convenios G4 v2: avisa lo que no se avisó al aprobar; no repite lo avisado.
+    await redDescuentos.avisarAprobacion(queryRunner.manager, l.id);
     l.estado = LiquidacionSueldoEstado.PAGADA;
     l.fechaPago = new Date();
     // `movimientoId` y `cuentaBancariaId` quedan en null a proposito: este pago
@@ -578,7 +582,9 @@ const cobroClienteAdapter: ConceptoAdapter = {
       .where('cuota.estado IN (:...estados)', {
         estados: [CuentaPorCobrarCuotaEstado.PENDIENTE, CuentaPorCobrarCuotaEstado.PARCIAL],
       })
-      .andWhere('cpc.estado = :cpcEstado', { cpcEstado: CuentaPorCobrarEstado.ACTIVO });
+      .andWhere('cpc.estado = :cpcEstado', { cpcEstado: CuentaPorCobrarEstado.ACTIVO })
+      // Las CxC de la red de convenios se cobran desde la red, no desde acá.
+      .andWhere('NOT EXISTS (SELECT 1 FROM red_deudas rd WHERE rd.cuenta_por_cobrar_id = cpc.id AND rd.manual_desde IS NULL)');
 
     if (filtros?.beneficiarioId) qb.andWhere('cli.id = :cid', { cid: filtros.beneficiarioId });
     if (filtros?.monedaId) qb.andWhere('mon.id = :mid', { mid: filtros.monedaId });
@@ -628,6 +634,7 @@ const cobroClienteAdapter: ConceptoAdapter = {
     // (beneficiario unico), asi que es un sumidero: no hay ciclo posible.
     const cuota: any = await findConLock(queryRunner, CuentaPorCobrarCuota, origenId, ['cuentaPorCobrar']);
     if (!cuota) throw new Error(`Cuota de cobro ${origenId} no encontrada`);
+    await asegurarNoEsDeudaDeRed(queryRunner.manager, { cpcCuotaId: origenId });
     if (cuota.estado === CuentaPorCobrarCuotaEstado.COBRADO) {
       throw new Error(`La cuota #${cuota.numero} ya está cobrada`);
     }

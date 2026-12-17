@@ -31,6 +31,7 @@ import { PagoEstado } from '../../src/app/database/entities/compras/estado.enum'
 import { PagoDetalle, TipoDetalle } from '../../src/app/database/entities/compras/pago-detalle.entity';
 import { FormasPago } from '../../src/app/database/entities/compras/forma-pago.entity';
 import { ajustarSaldoCliente } from './saldo-atomico.utils';
+import { crearVentaRedEnCobro, gateCreditoRed } from '../services/red/red-venta.service';
 
 export const FORMA_PAGO_CREDITO = 'CREDITO';
 
@@ -259,6 +260,8 @@ export async function cargarDeudaPedidoACuenta(
   if (est.disponible !== null && monto > est.disponible + 1e-9) {
     throw new CreditoTiendaError('credito_insuficiente', `disponible ${est.disponible}, pedido ${monto}`);
   }
+  // G4 v2: funcionario de otra empresa de la red: sin conexión no hay convenio (y respeta LIMITE_ASIGNADO).
+  await gateCreditoRed(m, clienteId, monto, Number(cliente.saldoActual) || 0);
 
   const usuario = params.usuarioId ? ({ id: params.usuarioId } as any) : undefined;
   const fp = await formaPagoCredito(m);
@@ -310,6 +313,8 @@ export async function cargarDeudaPedidoACuenta(
     createdBy: usuario,
   } as any));
   await ajustarSaldoCliente(m, clienteId, monto);
+  // G4 v2: en la misma transacción, la venta viaja a la empleadora (VENTA_CONVENIO en la bandeja).
+  await crearVentaRedEnCobro(m, { id: ventaId, fecha: ahora }, { id: clienteId }, cpc);
   return { pagoId: pago.id, cpcId: cpc.id };
 }
 

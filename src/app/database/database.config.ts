@@ -368,6 +368,19 @@ import { TiendaPagoDinelco1794900000000 } from './migrations/1794900000000-Tiend
 import { TiendaTarjetaGuardada1795000000000 } from './migrations/1795000000000-TiendaTarjetaGuardada';
 import { TicketDisenos1795200000000 } from './migrations/1795200000000-TicketDisenos';
 import { AguinaldoSeparado1795300000000 } from './migrations/1795300000000-AguinaldoSeparado';
+import { RedConveniosBase1795400000000 } from './migrations/1795400000000-RedConveniosBase';
+import { RedEmpresaPar, RedClaveEntrante, RedEnvio, RedRecibido } from './entities/red/red-convenios.entity';
+import { RedDeuda, RedDeudaEvento } from './entities/red/red-deuda.entity';
+import { RedConveniosDeuda1795600000000 } from './migrations/1795600000000-RedConveniosDeuda';
+import { RedDeudaMovimiento } from './entities/red/red-deuda-movimiento.entity';
+import { RedCompensacion, RedCompensacionItem, RedCompensacionEvento } from './entities/red/red-compensacion.entity';
+import { RedConveniosCompensacion1795750000000 } from './migrations/1795750000000-RedConveniosCompensacion';
+import { RedConveniosMovimientos1795700000000 } from './migrations/1795700000000-RedConveniosMovimientos';
+import { RedVinculo } from './entities/red/red-vinculo.entity';
+import { RedConveniosVinculo1795800000000 } from './migrations/1795800000000-RedConveniosVinculo';
+import { RedVenta, RedVentaDescuento, RedCierre, RedCierreAjuste, RedLimite } from './entities/red/red-venta.entity';
+import { RedConveniosVenta1796000000000 } from './migrations/1796000000000-RedConveniosVenta';
+import { RedConveniosDescuentoAvisado1796100000000 } from './migrations/1796100000000-RedConveniosDescuentoAvisado';
 import { TotemAutoatencion1795400000000 } from './migrations/1795400000000-TotemAutoatencion';
 import { TotemFase21795500000000 } from './migrations/1795500000000-TotemFase2';
 import { PagoJornalPdv1795800000000 } from './migrations/1795800000000-PagoJornalPdv';
@@ -650,6 +663,23 @@ function getEntitiesList(): any[] {
       OnboardingTaskOverride,
       // Sistema (config global)
       Empresa,
+      // Red de convenios entre empresas (#381)
+      RedEmpresaPar,
+      RedClaveEntrante,
+      RedEnvio,
+      RedRecibido,
+      RedDeuda,
+      RedDeudaEvento,
+      RedDeudaMovimiento,
+      RedCompensacion,
+      RedCompensacionItem,
+      RedCompensacionEvento,
+      RedVinculo,
+      RedVenta,
+      RedVentaDescuento,
+      RedCierre,
+      RedCierreAjuste,
+      RedLimite,
       MenuConfig,
       TicketDiseno,
       TicketDisenoHistorial,
@@ -895,6 +925,7 @@ function getMigrations(driverType: 'sqlite' | 'postgres'): Function[] {
     // Diseñador de tickets térmicos (diseños por tipo e impresora + historial)
     TicketDisenos1795200000000,
     AguinaldoSeparado1795300000000,
+    RedConveniosBase1795400000000,
     TotemAutoatencion1795400000000,
     TotemFase21795500000000,
     // Pago de jornal en el PdV (jornaleros y entregadores)
@@ -902,6 +933,12 @@ function getMigrations(driverType: 'sqlite' | 'postgres'): Function[] {
     AdicionalCobroEnteroFraccion1795900000000,
     LiquidacionAprobacionAutomatica1795950000000,
     VotacionesV21795600000000,
+    RedConveniosDeuda1795600000000,
+    RedConveniosMovimientos1795700000000,
+    RedConveniosCompensacion1795750000000,
+    RedConveniosVinculo1795800000000,
+    RedConveniosVenta1796000000000,
+    RedConveniosDescuentoAvisado1796100000000,
   ];
 }
 

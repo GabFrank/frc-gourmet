@@ -4,6 +4,7 @@ import { convertirMontoValeALiquidacion } from '../utils/moneda.utils';
 import { Between, DataSource, Not } from 'typeorm';
 import { LiquidacionSueldo } from '../../src/app/database/entities/rrhh/liquidacion-sueldo.entity';
 import { LiquidacionItem } from '../../src/app/database/entities/rrhh/liquidacion-item.entity';
+import * as redDescuentos from '../services/red/red-venta-descuentos';
 import { LiquidacionConcepto } from '../../src/app/database/entities/rrhh/liquidacion-concepto.entity';
 import { LiquidacionComision } from '../../src/app/database/entities/rrhh/liquidacion-comision.entity';
 import { LiquidacionComisionEstado } from '../../src/app/database/entities/rrhh/regla-comision-enums';
@@ -62,6 +63,8 @@ const SEED_CONCEPTOS: Array<{ codigo: string; descripcion: string; esHaber: bool
   { codigo: 'COMISION', descripcion: 'Comision por ventas', esHaber: true, esCalculadoAuto: true },
   { codigo: 'PRESTAMO_CUOTA', descripcion: 'Cuota de prestamo', esHaber: false, esCalculadoAuto: true },
   { codigo: 'CREDITO_CONSUMO', descripcion: 'Consumo a credito (cliente)', esHaber: false, esCalculadoAuto: true },
+  { codigo: 'CONVENIO_RED', descripcion: 'Compras en empresa de la red de convenios', esHaber: false, esCalculadoAuto: true },
+  { codigo: 'CONVENIO_RED_REINTEGRO', descripcion: 'Reintegro de compras en la red de convenios', esHaber: true, esCalculadoAuto: true },
 ];
 
 export async function seedLiquidacionConceptos(dataSource: DataSource) {
@@ -568,7 +571,8 @@ async function advertenciasLimiteCredito(dataSource: DataSource, funcionarioId: 
 
 /**
  * Genera (o rearma) el borrador de liquidación de un funcionario. Lo usa el IPC `generar-liquidacion-borrador`
- * (con el permiso del usuario) y la aprobación automática del día 1 (`verificarPermiso: false`, sin usuario).
+ * (con el permiso del usuario), la aprobación automática del día 1 y el worker de la red
+ * (`verificarPermiso: false`, sin usuario).
  */
 export async function generarBorradorLiquidacion(
   dataSource: DataSource,
@@ -965,6 +969,26 @@ export async function generarBorradorLiquidacion(
       if (sinLugar) advertencias.push(`${sinLugar} consumo(s) a crédito no entraron porque el neto llegó a 0: quedan para la próxima liquidación.`);
     }
 
+    // 12) Red de convenios G4 v2 (#381): reintegros (HABER) y una línea CONVENIO_RED por empresa par con las ventas
+    //     VIGENTES hasta el período, de la más vieja a la más nueva, sin pasar el neto disponible. Después se reparte
+    //     por venta (DESCUENTO_APLICADO) con sincronizar.
+    {
+      for (const r of await redDescuentos.reintegros(queryRunner.manager, funcionarioId, liq.id)) {
+        await crearItem('CONVENIO_RED_REINTEGRO', r.descripcion, r.monto, LiquidacionItemTipo.HABER, r.parId, 'RED_PAR');
+      }
+      const parcialesRed = await itemRepo.find({ where: { liquidacion: { id: liq.id } as any } });
+      const disponibleRed = (await recalcularTotales(parcialesRed)).neto;
+      for (const l of await redDescuentos.planificar(queryRunner.manager, funcionarioId, periodo, disponibleRed, liq.id)) {
+        await crearItem('CONVENIO_RED', l.descripcion, l.monto, LiquidacionItemTipo.DESCUENTO, l.parId, 'RED_PAR');
+      }
+      const todosRed = await itemRepo.find({ where: { liquidacion: { id: liq.id } as any, referenciaTipo: 'RED_PAR' }, relations: ['concepto'] });
+      const itemsRed = todosRed
+        .filter((it: any) => it.concepto?.codigo === 'CONVENIO_RED' && it.tipo === LiquidacionItemTipo.DESCUENTO)
+        .map((it: any) => ({ parId: Number(it.referenciaId), monto: Number(it.monto) }));
+      const conReintegro = todosRed.some((it: any) => it.concepto?.codigo === 'CONVENIO_RED_REINTEGRO' && it.tipo === LiquidacionItemTipo.HABER);
+      await redDescuentos.sincronizar(queryRunner.manager, liq.id, funcionarioId, periodo, itemsRed, conReintegro);
+    }
+
     // Freno contra el doble descuento: una liquidación PAGADA de este
     // funcionario con consumos a crédito cargados a mano (sin enlace a la
     // cuota y sin cerrar) puede haber cobrado ya
@@ -1024,27 +1048,41 @@ export async function generarBorradorLiquidacion(
 /**
  * Aprueba un BORRADOR (a mano o por la corrida automática del día 1). Con la aprobación vuelve el
  * crédito del funcionario (decisión 16/12/2026). `automatica`: la marca para que el pago pida «Revisado».
+ * Red de convenios: la vendedora se entera del descuento recién ahora (DESCUENTO_APLICADO), como Comercial.
  */
 export async function aprobarLiquidacion(dataSource: DataSource, id: number, userId: number | null, automatica: boolean): Promise<any> {
-  const repo = dataSource.getRepository(LiquidacionSueldo);
-  const liq = await repo.findOne({ where: { id } });
-  if (!liq) throw new Error(`Liquidacion ${id} no encontrada`);
-  if (liq.estado !== LiquidacionSueldoEstado.BORRADOR) throw new Error('Solo BORRADOR puede ser aprobado');
-  const liqFull: any = await repo.findOne({ where: { id }, relations: ['funcionario'] });
-  const drPend = await dataSource.getRepository(DrLiquidacionPendiente).count({
-    where: { funcionario: { id: liqFull?.funcionario?.id }, mes: liq.periodo, estado: 'PENDIENTE' } as any,
-  });
-  if (drPend) throw new Error('LIQUIDACIÓN DESACTUALIZADA POR CAMBIOS DE DISCIPLINA: REGENERÁ EL BORRADOR ANTES DE APROBAR');
-  const userEntity = userId
-    ? await dataSource.getRepository(Usuario).findOne({ where: { id: userId } })
-    : null;
-  liq.estado = LiquidacionSueldoEstado.APROBADA;
-  liq.aprobadoPor = userEntity || undefined;
-  liq.fechaAprobacion = new Date();
-  liq.aprobadaAutomatica = automatica;
-  liq.revisado = false;
-  await setEntityUserTracking(dataSource, liq, userId ?? undefined, true);
-  return await repo.save(liq);
+  const queryRunner = dataSource.createQueryRunner();
+  await queryRunner.connect();
+  await queryRunner.startTransaction();
+  try {
+    const repo = queryRunner.manager.getRepository(LiquidacionSueldo);
+    const liq = await repo.findOne({ where: { id } });
+    if (!liq) throw new Error(`Liquidacion ${id} no encontrada`);
+    if (liq.estado !== LiquidacionSueldoEstado.BORRADOR) throw new Error('Solo BORRADOR puede ser aprobado');
+    const liqFull: any = await repo.findOne({ where: { id }, relations: ['funcionario'] });
+    const drPend = await queryRunner.manager.getRepository(DrLiquidacionPendiente).count({
+      where: { funcionario: { id: liqFull?.funcionario?.id }, mes: liq.periodo, estado: 'PENDIENTE' } as any,
+    });
+    if (drPend) throw new Error('LIQUIDACIÓN DESACTUALIZADA POR CAMBIOS DE DISCIPLINA: REGENERÁ EL BORRADOR ANTES DE APROBAR');
+    const userEntity = userId
+      ? await queryRunner.manager.getRepository(Usuario).findOne({ where: { id: userId } })
+      : null;
+    liq.estado = LiquidacionSueldoEstado.APROBADA;
+    liq.aprobadoPor = userEntity || undefined;
+    liq.fechaAprobacion = new Date();
+    liq.aprobadaAutomatica = automatica;
+    liq.revisado = false;
+    await setEntityUserTracking(dataSource, liq, userId ?? undefined, true);
+    const guardada = await repo.save(liq);
+    await redDescuentos.avisarAprobacion(queryRunner.manager, liq.id);
+    await queryRunner.commitTransaction();
+    return guardada;
+  } catch (e) {
+    await queryRunner.rollbackTransaction();
+    throw e;
+  } finally {
+    await queryRunner.release();
+  }
 }
 
 export function registerLiquidacionSueldoHandlers(
@@ -1263,6 +1301,17 @@ export function registerLiquidacionSueldoHandlers(
           .where('id = :id AND liquidacion_id = :lid', { id: item.referenciaId, lid: liq.id })
           .execute();
       }
+      if (item.referenciaTipo === 'RED_PAR') {
+        // Red de convenios G4 v2: sin el renglón, se revierten los descuentos por venta de esta liquidación y se
+        // vuelven a repartir los renglones CONVENIO_RED que quedan; sin renglón de reintegro, se sueltan los reintegros.
+        const otrosRed = (await itemRepo.find({ where: { liquidacion: { id: liq.id } as any, referenciaTipo: 'RED_PAR' }, relations: ['concepto'] }))
+          .filter((it: any) => it.id !== item.id);
+        const restantes = otrosRed
+          .filter((it: any) => it.concepto?.codigo === 'CONVENIO_RED' && it.tipo === LiquidacionItemTipo.DESCUENTO)
+          .map((it: any) => ({ parId: Number(it.referenciaId), monto: Number(it.monto) }));
+        const conReintegro = otrosRed.some((it: any) => it.concepto?.codigo === 'CONVENIO_RED_REINTEGRO' && it.tipo === LiquidacionItemTipo.HABER);
+        await redDescuentos.sincronizar(queryRunner.manager, liq.id, Number((await liqRepo.findOne({ where: { id: liq.id }, relations: ['funcionario'] }) as any)?.funcionario?.id), String((liq as any).periodo), restantes, conReintegro);
+      }
       if (item.referenciaTipo === 'AGUINALDO') {
         // Sacar el aguinaldo del sueldo lo libera para pagarlo aparte.
         await liberarAguinaldoReservado(queryRunner, liq.id);
@@ -1447,21 +1496,35 @@ export function registerLiquidacionSueldoHandlers(
 
   ipcMain.handle('volver-borrador-liquidacion-sueldo', async (_e, id: number) => {
     await ensurePermission(dataSource, getCurrentUser, 'RRHH_LIQUIDACION_APROBAR');
-    const repo = dataSource.getRepository(LiquidacionSueldo);
-    const liq = await repo.findOne({ where: { id } });
-    if (!liq) throw new Error(`Liquidacion ${id} no encontrada`);
-    if (liq.estado !== LiquidacionSueldoEstado.APROBADA) throw new Error('Solo APROBADA puede volver a BORRADOR');
-    liq.estado = LiquidacionSueldoEstado.BORRADOR;
-    liq.aprobadoPor = undefined;
-    liq.fechaAprobacion = undefined;
-    liq.aprobadaAutomatica = false;
-    liq.revisado = false;
-    liq.revisadoPor = null as any;
-    liq.fechaRevisado = null as any;
-    await setEntityUserTracking(dataSource, liq, getCurrentUser()?.id, true);
-    const guardada: any = await repo.save(liq);
+    const queryRunner = dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+    let guardada: any;
+    try {
+      const repo = queryRunner.manager.getRepository(LiquidacionSueldo);
+      const liq = await repo.findOne({ where: { id } });
+      if (!liq) throw new Error(`Liquidacion ${id} no encontrada`);
+      if (liq.estado !== LiquidacionSueldoEstado.APROBADA) throw new Error('Solo APROBADA puede volver a BORRADOR');
+      liq.estado = LiquidacionSueldoEstado.BORRADOR;
+      liq.aprobadoPor = undefined;
+      liq.fechaAprobacion = undefined;
+      liq.aprobadaAutomatica = false;
+      liq.revisado = false;
+      liq.revisadoPor = null as any;
+      liq.fechaRevisado = null as any;
+      await setEntityUserTracking(dataSource, liq, getCurrentUser()?.id, true);
+      guardada = await repo.save(liq);
+      // Red de convenios G4 v2: DESCUENTO_REVERTIDO de lo avisado; el borrador conserva el descuento sin avisar.
+      await redDescuentos.retirarAviso(queryRunner.manager, liq.id);
+      await queryRunner.commitTransaction();
+    } catch (e) {
+      await queryRunner.rollbackTransaction();
+      throw e;
+    } finally {
+      await queryRunner.release();
+    }
     // El crédito liberado al aprobar vuelve a ocuparse: se avisa si queda por encima del límite.
-    const liqF: any = await repo.findOne({ where: { id }, relations: ['funcionario'] });
+    const liqF: any = await dataSource.getRepository(LiquidacionSueldo).findOne({ where: { id }, relations: ['funcionario'] });
     const advertencias = await advertenciasLimiteCredito(dataSource, liqF?.funcionario?.id);
     if (advertencias.length) guardada.advertencias = advertencias;
     return guardada;
@@ -1533,6 +1596,8 @@ export function registerLiquidacionSueldoHandlers(
       }
 
       await aplicarEstadoPagoLiquidacion(queryRunner, liq, userId, userEntity, dataSource);
+      // Red de convenios G4 v2: avisa lo que no se avisó al aprobar (aprobadas antes del cambio); no repite lo avisado.
+      await redDescuentos.avisarAprobacion(queryRunner.manager, liq.id);
 
       liq.estado = LiquidacionSueldoEstado.PAGADA;
       liq.fechaPago = new Date();
@@ -1625,6 +1690,7 @@ export function registerLiquidacionSueldoHandlers(
 
       // Aguinaldo reservado en esta liquidación sin pagar: se libera.
       await liberarAguinaldoReservado(queryRunner, liq.id);
+      await redDescuentos.revertir(queryRunner.manager, liq.id, 'LIQUIDACION_ANULADA');
 
       // Consumos (CPC) reservados por esta liquidación y todavía abiertos: se liberan. Antes
       // quedaban con liquidacion_id de una ANULADA y ningún borrador nuevo los volvía a tomar.
