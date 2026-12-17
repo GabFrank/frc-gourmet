@@ -4095,7 +4095,19 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
         const existe = await manager.findOneBy(Comanda, { id: comandaId });
         if (!existe) throw new Error(`Comanda ID ${comandaId} not found`);
         const mesaId = (existe as any).pdv_mesa?.id ?? null;
-        
+
+        // Una comanda con su cuenta ABIERTA no se libera: la venta quedaba sin
+        // lugar desde donde cobrarla y trababa el cierre de caja (venta 13291,
+        // 15/12/2026). Quien la libera tiene que cobrarla o cancelarla antes.
+        // Solo acá: la transferencia usa `cerrarComandaEnTx` después de mover la venta.
+        const abiertas = await manager.count(Venta, {
+          where: { comanda: { id: comandaId }, estado: VentaEstado.ABIERTA } as any,
+        });
+        if (abiertas > 0) {
+          console.warn(`[cerrarComanda] rechazado: comanda ${comandaId} tiene ${abiertas} venta(s) ABIERTA(s) (usuario ${userId ?? '-'})`);
+          throw new Error('COMANDA_TIENE_VENTA_ABIERTA: la comanda tiene una cuenta abierta. Cobrala o cancelala antes de liberarla.');
+        }
+
         await cerrarComandaEnTx(manager, comandaId, userId);
         
         // ─── SSE: emitir evento de cambio ─────────────────────────────────────
