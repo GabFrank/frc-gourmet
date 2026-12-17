@@ -159,8 +159,15 @@ Código: `red-venta.service.ts` (ventas), `red-cierre.service.ts` (cierre del pe
   Cambios cruzados como `VentaRedService.recibirCambio` (descarte por versión, reclamo no visto sigue abierto,
   ANULADA final). Una venta ya descontada que se anula o baja deja un ajuste para el reintegro `CONVENIO_RED_REINTEGRO`.
 - **Liquidación:** concepto `CONVENIO_RED` (una línea por empresa, «COMPRAS EN <empresa> - aaaa-mm», de la venta más
-  vieja a la más nueva, sin pasar el neto); al guardar el borrador, `DESCUENTO_APLICADO` por venta; al rearmar o
-  anular, `DESCUENTO_REVERTIDO`. `NO_DESCONTAR` manda `DESCUENTO_APLICADO` con `descontadoAlFuncionario=false`.
+  vieja a la más nueva, sin pasar el neto). El borrador guarda el descuento por venta **sin avisar**
+  (`red_venta_descuentos.avisado = false`); `DESCUENTO_APLICADO` sale al **aprobar** la liquidación (como Comercial
+  #790), y al pagarla si todavía no se avisó (no repite lo avisado). Si la aprobada **vuelve a BORRADOR**, sale
+  `DESCUENTO_REVERTIDO` (motivo `VUELTA_A_BORRADOR`) y el descuento queda como copia sin avisar con `descuentoUuid`
+  nuevo: al volver a aprobar, el `DESCUENTO_APLICADO` lleva ese uuid y la vendedora no lo descarta por idempotencia.
+  Rearmar o anular revierte: solo lo avisado manda `DESCUENTO_REVERTIDO`; lo no avisado se desactiva en silencio.
+  `NO_DESCONTAR` (sin liquidación) manda `DESCUENTO_APLICADO` en el momento, con `descontadoAlFuncionario=false`.
+  Los tipos y el payload no cambian; solo el momento. Lo que ya existía antes de la columna `avisado` se tomó como
+  avisado (migración `RedConveniosDescuentoAvisado`).
 - **Vendedora al recibir DESCUENTO_APLICADO:** cobra las cuotas de la CPC de esa venta sin mover caja (cobro
   consolidado) y guarda la referencia para deshacerlo con `DESCUENTO_REVERTIDO`.
 - **Cierre:** el worker, desde las 00:01 del día 1 (Asunción) y cada hora, cierra el mes anterior por par. No sale si
@@ -168,8 +175,9 @@ Código: `red-venta.service.ts` (ventas), `red-cierre.service.ts` (cierre del pe
   `CIERRE_CONFIRMADO` y total > 0 propone la deuda CONVENIO con `deudaUuid(cierre, versión)`; total < 0 viaja como
   `saldoAnterior` o se cancela con una deuda PRESTAMO («SALDO A FAVOR CIERRE CONVENIO aaaa-mm»).
 - **Borradores automáticos:** con `rrhh.liquidacion.auto.enabled` (apagado por defecto) y todos los cierres EMPLEADORA
-  del período CONFIRMADOS, el worker arma los borradores con `generarBorradorLiquidacion`.
+  del período CONFIRMADOS, el worker arma los borradores con `generarBorradorLiquidacion`. Con
+  `rrhh.liquidacion.auto.aprobar.enabled` no corre (lo cubre la aprobación automática general).
 - **IPC:** `red-venta-listar|detalle|reclamar|retirar-reclamo|no-descontar|vincular|anular|corregir|rechazar-reclamo|
   sincronizar|asignar-limite`, `red-cierre-listar|detalle|cerrar|cancelar-saldo`, `red-venta-anexo-liquidacion`.
 - **Pruebas:** `test:red-contrato-hash` (vectores de `VentaRedHashTest`), `test:red-convenios-venta`,
-  `test:red-convenios-cierre` (SQLite y, con `RED_PG_B`, Postgres).
+  `test:red-convenios-cierre` (SQLite y, con `RED_PG_B`, Postgres), `test:red-convenios-aviso-aprobar` (momento del aviso).

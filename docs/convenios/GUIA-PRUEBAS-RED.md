@@ -68,6 +68,10 @@ Usá una base nueva por corrida para no arrastrar datos.
 - `npm run test:red-convenios-cierre` (`RED_PG_B=<base>`): cierre frenado por envíos sin entregar, reemisión con
   versión nueva, una sola deuda CONVENIO, descuadre por EN_RECLAMO, saldo negativo arrastrado y cancelado, reparto con
   tope entre empresas, DESCUENTO_APLICADO / REVERTIDO sin mover caja.
+- `npm run test:red-convenios-aviso-aprobar` (handlers reales de liquidación): el borrador no avisa; aprobar encola
+  DESCUENTO_APLICADO; volver a borrador encola DESCUENTO_REVERTIDO y deja copia sin avisar; re-aprobar avisa con uuid
+  nuevo; pagar (directo o consolidado) no repite; anular revierte solo lo avisado; NO_DESCONTAR avisa en el momento;
+  el automático se frena con la aprobación automática.
 - `npm run test:red-contrato-hash`: los 4 vectores de Comercial (`VentaRedHashTest`).
 - Antes del merge, además: `npm run build`, `check`, `test:all` y `test:locks-pg` sin fallas nuevas sobre develop.
 
@@ -207,10 +211,12 @@ Capturas: venta, CPC, caja, pestaña «Compras a crédito» y el aviso de la caj
 
 1. Funcionario de prueba con compras recibidas del par (una VIGENTE, una EN_RECLAMO, una NO_DESCONTAR).
 2. Generar el borrador del mes: una línea «COMPRAS EN <par> - aaaa-mm» solo con la VIGENTE, sin pasar el neto; anexo.
-3. Verificar en el par: DESCUENTO_APLICADO recibido y crédito repuesto sin mover caja.
-4. Anular la liquidación: DESCUENTO_REVERTIDO y crédito vuelto a ocupar.
+3. Verificar en el par: todavía **no** llegó nada (el borrador no avisa).
+4. Aprobar la liquidación: en el par, DESCUENTO_APLICADO recibido y crédito repuesto sin mover caja.
+5. Volver a borrador: en el par, DESCUENTO_REVERTIDO y crédito vuelto a ocupar. Aprobar de nuevo: aviso nuevo.
+6. Anular la liquidación: DESCUENTO_REVERTIDO y crédito vuelto a ocupar.
 
-Capturas: borrador con la línea, anexo, reversión.
+Capturas: borrador con la línea, anexo, aprobación, vuelta a borrador, reversión.
 
 ### Comparación con el PDF (primer mes)
 

@@ -190,9 +190,12 @@ dos sentidos → saldos iniciales → recién después, operación diaria.
   **corregir** el monto, **anular** o **rechazar un reclamo** con evidencia.
 - **Liquidación**: el borrador trae una línea por empresa («COMPRAS EN <empresa> - aaaa-mm», concepto `CONVENIO_RED`)
   con las compras vigentes, de la más vieja a la más nueva, sin pasar el neto. El detalle por compra es el anexo del
-  recibo. Al guardar el borrador se le avisa a la otra empresa (`DESCUENTO_APLICADO`) y ella le repone el crédito al
-  funcionario, sin mover caja. Si se rearma o anula, se revierte. Una compra ya descontada que después se anula o baja
-  de monto vuelve como reintegro (`CONVENIO_RED_REINTEGRO`) en la liquidación siguiente.
+  recibo. El borrador todavía no avisa a nadie: al **aprobar** la liquidación se le avisa a la otra empresa
+  (`DESCUENTO_APLICADO`) y ella le repone el crédito al funcionario, sin mover caja (si se paga una aprobada que no se
+  había avisado, el aviso sale al pagar). Si la aprobada vuelve a borrador, la otra empresa recibe la reversión
+  (`DESCUENTO_REVERTIDO`) y al aprobar de nuevo recibe un aviso nuevo. Si se anula, se revierte lo avisado. Una compra
+  ya descontada que después se anula o baja de monto vuelve como reintegro (`CONVENIO_RED_REINTEGRO`) en la
+  liquidación siguiente.
 - **Cierre del día 1** (pestaña «Cierres»): a las 00:01 la empresa que vendió cierra el mes anterior con cada empresa.
   No sale mientras queden compras de ese par sin entregar. La otra lo compara y lo confirma (o avisa el descuadre) y
   queda **una sola deuda CONVENIO** por empresa y mes. Un cierre confirmado no se reabre: lo que cambie después entra
@@ -200,14 +203,15 @@ dos sentidos → saldos iniciales → recién después, operación diaria.
   mano con «Cancelar saldo» (deuda PRESTAMO que la otra confirma).
 - **Borradores automáticos**: con `rrhh.liquidacion.auto.enabled` encendido (apagado por defecto), cuando todos los
   cierres del mes están confirmados el sistema arma solo los borradores de liquidación. Aprobar y pagar sigue siendo
-  manual.
+  manual. Si está encendida la aprobación automática (`rrhh.liquidacion.auto.aprobar.enabled`), este automático no
+  corre: lo cubre aquella.
 
 ## 10. Primer mes en paralelo
 
 Los primeros 1 o 2 meses:
 - se sigue pidiendo y usando **el PDF de siempre** para descontar,
 - la red arma el cierre igual, y se **compara** el reporte del período contra el PDF, línea por línea,
-- **no** se descuenta dos veces: mientras tanto no se guardan borradores con `CONVENIO_RED` (o se marca «no descontar»).
+- **no** se descuenta dos veces: mientras tanto no se aprueban liquidaciones con `CONVENIO_RED` (o se marca «no descontar»).
 - Recién con dos cierres iguales (o diferencias explicadas) se pasa a descontar por la red y se deja el PDF.
 
 ## 11. Monitoreo de la bandeja
