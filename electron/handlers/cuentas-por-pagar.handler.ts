@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron';
+import { asegurarNoEsDeudaDeRed } from '../services/red/red-deuda-guard';
 import { DataSource } from 'typeorm';
 import { CompraCategoria } from '../../src/app/database/entities/compras/compra-categoria.entity';
 import { CompraCuota } from '../../src/app/database/entities/compras/compra-cuota.entity';
@@ -86,7 +87,10 @@ export async function aplicarEstadoPagoCuota(
   monto: number,
   currentUser: Usuario | null,
   dataSource: DataSource,
+  desdeRedConvenios = false,
 ): Promise<{ cuota: CuentaPorPagarCuota; cpp: CuentaPorPagar | null }> {
+  // #381 G2a: una CxP de deuda entre empresas se paga desde la red (G2b), no por las pantallas comunes.
+  if (!desdeRedConvenios) await asegurarNoEsDeudaDeRed(queryRunner.manager, { cppCuotaId: cuotaId });
   const cuotaRepo = queryRunner.manager.getRepository(CuentaPorPagarCuota);
   const cppRepo = queryRunner.manager.getRepository(CuentaPorPagar);
   const cuota = await cuotaRepo.findOne({
@@ -187,6 +191,8 @@ export async function aplicarPagoCpoCuota(
   },
   currentUser: Usuario | null,
   dataSource: DataSource,
+  /** Interno (G2b): pago de una CxP DEUDA de la red. Va aparte del payload para que no entre por params. */
+  opts: { desdeRedConvenios?: true } = {},
 ): Promise<{ cuota: CuentaPorPagarCuota; cpp: CuentaPorPagar | null; tipoMov: TipoMovimiento }> {
   const monto = Number(payload.monto);
   const fuente = payload.fuente;
@@ -195,7 +201,7 @@ export async function aplicarPagoCpoCuota(
   // Estado de dominio (cuota + CPP). Extraído para poder reutilizarlo desde el
   // pago del cajón del PdV (que asienta un EgresoCaja en vez de un movimiento
   // de Caja Mayor).
-  const { cuota, cpp } = await aplicarEstadoPagoCuota(queryRunner, payload.cuotaId, monto, currentUser, dataSource);
+  const { cuota, cpp } = await aplicarEstadoPagoCuota(queryRunner, payload.cuotaId, monto, currentUser, dataSource, opts.desdeRedConvenios === true);
 
   const esPrestamoFuncionario = cpp?.tipo === CuentaPorPagarTipo.PRESTAMO_FUNCIONARIO;
   const obsPrefix = esPrestamoFuncionario ? 'COBRO' : 'PAGO';
@@ -787,6 +793,7 @@ export function registerCuentasPorPagarHandlers(
       const repo = dataSource.getRepository(CuentaPorPagar);
       const existing = await repo.findOne({ where: { id } });
       if (!existing) throw new Error(`CuentaPorPagar ${id} no encontrada`);
+      await asegurarNoEsDeudaDeRed(dataSource.manager, { cuentaPorPagarId: id });
 
       if (data.descripcion) existing.descripcion = data.descripcion.toUpperCase();
       if (data.observacion !== undefined) existing.observacion = data.observacion?.toUpperCase() || undefined;
@@ -814,6 +821,7 @@ export function registerCuentasPorPagarHandlers(
       const repo = dataSource.getRepository(CuentaPorPagar);
       const existing = await repo.findOne({ where: { id } });
       if (!existing) throw new Error(`CuentaPorPagar ${id} no encontrada`);
+      await asegurarNoEsDeudaDeRed(dataSource.manager, { cuentaPorPagarId: id });
       existing.estado = CuentaPorPagarEstado.CANCELADO;
       await setEntityUserTracking(dataSource, existing, getCurrentUser()?.id, true);
       await repo.save(existing);
@@ -1123,6 +1131,7 @@ export function registerCuentasPorPagarHandlers(
     await queryRunner.startTransaction();
     try {
       const cuotaId: number = payload.cuotaId;
+      await asegurarNoEsDeudaDeRed(queryRunner.manager, { cppCuotaId: cuotaId });
       const motivo: string = (payload.motivo || '').toUpperCase();
       const cuotaRepo = queryRunner.manager.getRepository(CuentaPorPagarCuota);
       const cppRepo = queryRunner.manager.getRepository(CuentaPorPagar);

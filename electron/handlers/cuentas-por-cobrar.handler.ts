@@ -1,5 +1,7 @@
 import { resolveRequestDeviceId } from '../utils/current-device.utils';
 import { ipcMain } from 'electron';
+import { asegurarNoEsDeudaDeRed } from '../services/red/red-deuda-guard';
+import { RedDeuda } from '../../src/app/database/entities/red/red-deuda.entity';
 import { DataSource, EntityManager, In, IsNull } from 'typeorm';
 import { CuentaPorCobrar } from '../../src/app/database/entities/financiero/cuenta-por-cobrar.entity';
 import { cancelarCuotasAbiertasDeCpc, reactivarCuotasCanceladasDeCpc } from '../utils/cpc-cuotas.utils';
@@ -37,6 +39,7 @@ import { assertCajaAbiertaSiVino } from '../utils/caja-abierta.utils';
 import { ajustarSaldoCliente, ajustarSaldoCuentaBancaria } from '../utils/saldo-atomico.utils';
 import { sincronizarPedidosPorCierreDeVenta } from '../utils/pedido-online-sync.utils';
 import { clienteBloqueado, reservadoWeb, saldoQueOcupaCredito, ventaTieneCpcActiva } from '../utils/credito-tienda.utils';
+import { anularVentaRedDeVenta, crearVentaRedEnCobro, gateCreditoRed } from '../services/red/red-venta.service';
 
 function calcularEstadoCuota(monto: number, montoCobrado: number): CuentaPorCobrarCuotaEstado {
   if (montoCobrado >= monto) return CuentaPorCobrarCuotaEstado.COBRADO;
@@ -56,6 +59,8 @@ const round2 = (v: number) => +Number(v).toFixed(2);
 async function cancelarCpcEnTx(manager: EntityManager, cpc: CuentaPorCobrar, motivo: string, cu: Usuario | null | undefined): Promise<void> {
   const id = cpc.id;
   const montoOriginal = Number(cpc.montoTotal);
+  // G4 v2: si la CPC era una venta de la red, se anula y se avisa a la empleadora (VENTA_ANULADA).
+  await anularVentaRedDeVenta(manager, { cpcId: id }, motivo || 'venta a crédito cancelada');
   cpc.estado = CuentaPorCobrarEstado.CANCELADO;
   cpc.fechaCancelacion = new Date();
   cpc.motivoCancelacion = motivo;
@@ -517,6 +522,7 @@ export function registerCuentasPorCobrarHandlers(
       const repo = dataSource.getRepository(CuentaPorCobrar);
       const existing = await repo.findOne({ where: { id } });
       if (!existing) throw new Error(`CuentaPorCobrar ${id} no encontrada`);
+      await asegurarNoEsDeudaDeRed(dataSource.manager, { cuentaPorCobrarId: Number(id) });
       if (existing.estado !== CuentaPorCobrarEstado.ACTIVO) throw new Error('Solo se puede editar cuentas en estado ACTIVO');
       if (Number(existing.montoCobrado) > 0) throw new Error('No se puede editar una cuenta con cobros registrados');
 
@@ -538,6 +544,7 @@ export function registerCuentasPorCobrarHandlers(
     await queryRunner.startTransaction();
     try {
       const id = payload.id || payload;
+      await asegurarNoEsDeudaDeRed(queryRunner.manager, { cuentaPorCobrarId: Number(id) });
       const motivo: string = (payload.motivo || 'CANCELACION').toUpperCase();
       const cu = getCurrentUser();
 
@@ -608,6 +615,14 @@ export function registerCuentasPorCobrarHandlers(
           if (!c) saltadas.push({ id, clienteId: null, monto: 0, razon: 'NO_EXISTE' });
           else if (c.estado !== CuentaPorCobrarEstado.ACTIVO) saltadas.push({ id, clienteId: c.cliente?.id, monto: Number(c.montoTotal), razon: 'NO_ACTIVA' });
           else porId.set(c.id, c);
+        }
+      }
+      // #381 G2a: las CPC de deudas entre empresas de la red no se cancelan en lote: van a saltadas.
+      for (const c of [...porId.values()]) {
+        const deRed = await m.getRepository(RedDeuda).findOne({ where: { cuentaPorCobrarId: c.id } });
+        if (deRed && !deRed.manualDesde) {
+          porId.delete(c.id);
+          saltadas.push({ id: c.id, clienteId: c.cliente?.id, monto: Number(c.montoTotal), razon: 'DEUDA_RED_CONVENIOS' });
         }
       }
       // En Postgres se bloquean las filas y se releen estado y cobrado: si alguien
@@ -791,6 +806,7 @@ export function registerCuentasPorCobrarHandlers(
     await queryRunner.startTransaction();
     try {
       const cuotaId: number = payload.cuotaId;
+      await asegurarNoEsDeudaDeRed(queryRunner.manager, { cpcCuotaId: cuotaId });
       const montoCobrar: number = Number(payload.montoCobrar);
       const esBanco: boolean = payload.fuente === 'CUENTA_BANCARIA';
       const cajaMayorId: number = payload.cajaMayorId;
@@ -1325,6 +1341,9 @@ export function registerCuentasPorCobrarHandlers(
       const montoTotal = Number(data.montoTotal);
       if (!montoTotal || montoTotal <= 0) throw new Error('El monto debe ser mayor a cero');
 
+      // G4 v2 (#381): cliente vinculado por la red → exige conexión con la empleadora y respeta su LIMITE_ASIGNADO.
+      await gateCreditoRed(queryRunner.manager, cliente.id, montoTotal, Number(cliente.saldoActual) || 0);
+
       // Límite de crédito (decisión 2026-11-09): se respeta siempre. Sin límite cargado no hay
       // crédito, y pasarse no se puede aprobar «igual» (antes avisaba y se forzaba).
       const limite = Number(cliente.limite_credito) || 0;
@@ -1439,6 +1458,8 @@ export function registerCuentasPorCobrarHandlers(
       });
       await setEntityUserTracking(dataSource, cpcEntity, cu?.id, false);
       const cpcSaved = await queryRunner.manager.save(CuentaPorCobrar, cpcEntity);
+      // G4 v2: copia VENDEDORA + VENTA_CONVENIO en la misma transacción del cobro (no hace nada si no es de la red).
+      await crearVentaRedEnCobro(queryRunner.manager, venta, cliente, cpcSaved);
 
       for (let i = 0; i < cantidadCuotas; i++) {
         const venc = new Date(fechaInicio);
