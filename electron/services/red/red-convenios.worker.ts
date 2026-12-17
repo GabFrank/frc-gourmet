@@ -132,9 +132,11 @@ export async function cierresDelPeriodo(ds: DataSource, ahora = new Date(), forz
  * todavía no tenga liquidación de ese período (en cualquier estado); idempotente. Si falta un cierre, se reintenta la hora siguiente.
  * Período: el mes anterior en Asunción, que es a la vez el período de la red y el `periodo` (mes de pago) de la
  * liquidación, igual que `LiquidacionAutoScheduler` de Comercial (`YearMonth.now(Asuncion).minusMonths(1)`).
+ * Con `rrhh.liquidacion.auto.aprobar.enabled` no corre: lo cubre la aprobación automática general.
  */
 export async function borradoresAutomaticos(ds: DataSource, periodo: string): Promise<number> {
   if (!(await getConfigBoolean(ds, 'rrhh.liquidacion.auto.enabled', false).catch(() => false))) return 0;
+  if (await getConfigBoolean(ds, 'rrhh.liquidacion.auto.aprobar.enabled', false).catch(() => false)) return 0;
   const pares = await ds.getRepository(RedEmpresaPar).find({ where: { activo: true } });
   const cierres = await ds.getRepository(RedCierre).find({ where: { rol: 'EMPLEADORA', periodo } });
   const faltan = pares.filter((p) => !cierres.some((c) => c.empresaParId === p.id && c.estado === 'CONFIRMADO'));

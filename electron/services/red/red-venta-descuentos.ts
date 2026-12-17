@@ -8,8 +8,10 @@ import { encolar, RedErrorPermanente } from './red-convenios.service';
 
 /**
  * Red de convenios, G4 v2 (#381): descuentos de la red en la liquidación (réplica de `VentaRedDescuentos` de Comercial).
- * - Empleadora: `planificar` arma una línea CONVENIO_RED por empresa par; `sincronizar` reparte lo guardado por venta y
- *   encola DESCUENTO_APLICADO; `revertir` encola DESCUENTO_REVERTIDO.
+ * - Empleadora: `planificar` arma una línea CONVENIO_RED por empresa par; `sincronizar` reparte lo guardado por venta
+ *   (sin avisar); `avisarAprobacion` encola DESCUENTO_APLICADO al APROBAR la liquidación (o al pagarla, si no se avisó);
+ *   `retirarAviso` encola DESCUENTO_REVERTIDO si vuelve a BORRADOR; `revertir` encola DESCUENTO_REVERTIDO de lo avisado.
+ *   Como `VentaRedDescuentos` de Comercial (#790): la vendedora se entera recién cuando la liquidación se aprueba.
  * - Vendedora: DESCUENTO_APLICADO repone el crédito del cliente cobrando las cuotas de la CPC de la venta SIN mover caja;
  *   DESCUENTO_REVERTIDO lo deshace.
  */
@@ -78,19 +80,63 @@ export async function reintegros(m: EntityManager, funcionarioId: number, liqId:
   return out;
 }
 
+/** Payload de DESCUENTO_APLICADO (mismo que Comercial). */
+const payloadAplicado = (d: RedVentaDescuento) => ({
+  descuentoUuid: d.descuentoUuid, ventaUuid: d.ventaUuid, periodo: d.periodo, montoDescontado: String(d.montoDescontado),
+  remanente: String(d.remanente), descontadoAlFuncionario: d.descontadoAlFuncionario, liquidacionRef: d.liquidacionRef,
+});
+
+/**
+ * Registra un descuento por venta. Si es de una liquidación queda sin avisar (`avisado = false`): DESCUENTO_APLICADO
+ * sale al aprobarla (`avisarAprobacion`). Sin liquidación (NO_DESCONTAR) se avisa en el momento.
+ */
 async function aplicar(m: EntityManager, v: RedVenta, periodo: string, monto: number, remanente: number, alFuncionario: boolean,
                        liqId: number | null, liqRef: string | null): Promise<RedVentaDescuento> {
   const r = m.getRepository(RedVentaDescuento);
+  const avisar = liqId == null;
   const d = await r.save(r.create({
     descuentoUuid: randomUUID(), rol: 'EMPLEADORA', ventaUuid: v.uuid, empresaParId: v.empresaParId, periodo: periodo ?? '',
     montoDescontado: monto, remanente, descontadoAlFuncionario: alFuncionario, liquidacionId: liqId, liquidacionRef: liqRef, vigente: true,
+    avisado: avisar,
   }));
   await m.getRepository(RedVenta).update({ id: v.id }, { montoDescontado: v.montoDescontado + (alFuncionario ? monto : 0) });
-  await encolar(m, v.empresaParId, DESCUENTO_APLICADO, {
-    descuentoUuid: d.descuentoUuid, ventaUuid: v.uuid, periodo, montoDescontado: String(monto), remanente: String(remanente),
-    descontadoAlFuncionario: alFuncionario, liquidacionRef: liqRef,
-  });
+  if (avisar) await encolar(m, v.empresaParId, DESCUENTO_APLICADO, payloadAplicado(d));
   return d;
+}
+
+/**
+ * La liquidación se aprobó (o se paga sin haberse avisado): encola DESCUENTO_APLICADO de sus descuentos vigentes que
+ * todavía no se avisaron y los marca avisados. Idempotente: llamarla otra vez no repite nada. Devuelve cuántos avisó.
+ */
+export async function avisarAprobacion(m: EntityManager, liqId: number): Promise<number> {
+  const r = m.getRepository(RedVentaDescuento);
+  const l = await r.find({ where: { rol: 'EMPLEADORA', liquidacionId: liqId, vigente: true, avisado: false }, order: { id: 'ASC' } });
+  for (const d of l) {
+    await encolar(m, d.empresaParId, DESCUENTO_APLICADO, payloadAplicado(d));
+    await r.update({ id: d.id }, { avisado: true });
+  }
+  return l.length;
+}
+
+/**
+ * La liquidación aprobada vuelve a BORRADOR: a la vendedora le llega DESCUENTO_REVERTIDO de lo avisado, y cada
+ * descuento queda reemplazado por una copia idéntica sin avisar (uuid nuevo). El funcionario sigue con el descuento
+ * en su borrador, así que `RedVenta.montoDescontado` no cambia. Si se vuelve a aprobar, el aviso sale con el uuid
+ * nuevo (la vendedora no lo descarta por idempotencia). Los reintegros siguen tomados por la liquidación.
+ */
+export async function retirarAviso(m: EntityManager, liqId: number, motivo = 'VUELTA_A_BORRADOR'): Promise<number> {
+  const r = m.getRepository(RedVentaDescuento);
+  const l = await r.find({ where: { rol: 'EMPLEADORA', liquidacionId: liqId, vigente: true, avisado: true }, order: { id: 'ASC' } });
+  for (const d of l) {
+    await r.update({ id: d.id }, { vigente: false, motivoReversion: motivo });
+    await encolar(m, d.empresaParId, DESCUENTO_REVERTIDO, { descuentoUuid: d.descuentoUuid, ventaUuid: d.ventaUuid, motivo });
+    await r.save(r.create({
+      descuentoUuid: randomUUID(), rol: 'EMPLEADORA', ventaUuid: d.ventaUuid, empresaParId: d.empresaParId, periodo: d.periodo,
+      montoDescontado: d.montoDescontado, remanente: d.remanente, descontadoAlFuncionario: d.descontadoAlFuncionario,
+      liquidacionId: d.liquidacionId, liquidacionRef: d.liquidacionRef, vigente: true, avisado: false,
+    }));
+  }
+  return l.length;
 }
 
 /** La liquidación suelta los reintegros que había tomado (quedan pendientes para la próxima). */
@@ -108,7 +154,10 @@ async function tomarReintegros(m: EntityManager, liqId: number, funcionarioId: n
   for (const a of aj) if (a.monto < 0) await m.getRepository(RedCierreAjuste).update({ id: a.id }, { cierreUuid: refReintegro(liqId) });
 }
 
-/** Revierte los descuentos vigentes de una liquidación (anulada o rearmada), suelta sus reintegros y avisa a cada vendedora. */
+/**
+ * Revierte los descuentos vigentes de una liquidación (anulada o rearmada) y suelta sus reintegros. Solo a lo que ya
+ * se había avisado (`avisado`) le sigue DESCUENTO_REVERTIDO; lo no avisado se desactiva en silencio.
+ */
 export async function revertir(m: EntityManager, liqId: number, motivo: 'BORRADOR_REARMADO' | 'LIQUIDACION_ANULADA' | string): Promise<number> {
   await liberarReintegros(m, liqId);
   const r = m.getRepository(RedVentaDescuento);
@@ -117,14 +166,14 @@ export async function revertir(m: EntityManager, liqId: number, motivo: 'BORRADO
     await r.update({ id: d.id }, { vigente: false, motivoReversion: motivo });
     const v = await m.getRepository(RedVenta).findOne({ where: { uuid: d.ventaUuid, rol: 'EMPLEADORA', empresaParId: d.empresaParId } });
     if (v && d.descontadoAlFuncionario) await m.getRepository(RedVenta).update({ id: v.id }, { montoDescontado: Math.max(0, v.montoDescontado - d.montoDescontado) });
-    await encolar(m, d.empresaParId, DESCUENTO_REVERTIDO, { descuentoUuid: d.descuentoUuid, ventaUuid: d.ventaUuid, motivo });
+    if (d.avisado) await encolar(m, d.empresaParId, DESCUENTO_REVERTIDO, { descuentoUuid: d.descuentoUuid, ventaUuid: d.ventaUuid, motivo });
   }
   return l.length;
 }
 
 /**
  * Deja los descuentos de la red de esta liquidación iguales a sus ítems CONVENIO_RED (`items`: parId y monto de cada
- * línea): revierte los anteriores y reparte cada ítem por venta (prioridad por fecha). Con `conReintegro` (la
+ * línea): revierte los anteriores y reparte cada ítem por venta (prioridad por fecha), sin avisar todavía a la vendedora. Con `conReintegro` (la
  * liquidación guardó un renglón CONVENIO_RED_REINTEGRO) toma los reintegros pendientes del funcionario: quedan con
  * `cierreUuid = LIQ:<liqId>` y no vuelven a salir en otra liquidación hasta que esta se rearme o se anule.
  */

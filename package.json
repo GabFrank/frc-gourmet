@@ -192,7 +192,8 @@
     "test:costo-anular-compra": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-costo-anular-compra.ts",
     "test:caja-mayor-update": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-caja-mayor-update.ts",
     "test:cpp-cuota-centavos": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-cpp-cuota-centavos.ts",
-    "test:red-convenios-cierre": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-red-convenios-cierre-e2e.ts"
+    "test:red-convenios-cierre": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-red-convenios-cierre-e2e.ts",
+    "test:red-convenios-aviso-aprobar": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-red-convenios-aviso-aprobar-e2e.ts"
   },
   "private": true,
   "dependencies": {

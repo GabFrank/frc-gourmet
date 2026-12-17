@@ -42,7 +42,7 @@ import { asegurarNoEsDeudaDeRed, MENSAJE_DEUDA_RED } from '../electron/services/
 import { CuentaPorPagarCuota } from '../src/app/database/entities/financiero/cuenta-por-pagar-cuota.entity';
 import { CuentaPorCobrarCuota } from '../src/app/database/entities/financiero/cuenta-por-cobrar-cuota.entity';
 import { cancelarSaldo, cerrarPeriodo, deudaUuid } from '../electron/services/red/red-cierre.service';
-import { planificar, sincronizar, revertir, reintegros } from '../electron/services/red/red-venta-descuentos';
+import { planificar, sincronizar, revertir, reintegros, avisarAprobacion } from '../electron/services/red/red-venta-descuentos';
 import { anularVentaRed, corregirVentaRed } from '../electron/services/red/red-venta.service';
 import { borradoresAutomaticos } from '../electron/services/red/red-convenios.worker';
 import { ConfiguracionRrhh } from '../src/app/database/entities/rrhh/configuracion-rrhh.entity';
@@ -222,12 +222,16 @@ async function main() {
     && desc.find((d) => d.ventaUuid === w3)?.remanente === 30000, 'reparto por venta: w1 entera, w3 parcial con remanente', desc);
   await B.ds.query(`DELETE FROM red_envios WHERE empresa_par_id = ${par2.id}`);
   await entregar();
+  ok((await A.ds.getRepository(RedVentaDescuento).count({ where: { rol: 'VENDEDORA' } })) === 0, 'el borrador todavía no avisa a la vendedora');
+  await tx(B, (m) => avisarAprobacion(m, 501)); // la liquidación se aprueba
+  await entregar();
   const dV = await A.ds.getRepository(RedVentaDescuento).find({ where: { rol: 'VENDEDORA', vigente: true } });
-  ok(dV.length === 2, 'la vendedora registra los DESCUENTO_APLICADO', { dV, e: await errores(B) });
+  ok(dV.length === 2, 'al aprobar, la vendedora registra los DESCUENTO_APLICADO', { dV, e: await errores(B) });
   let cu = await A.ds.getRepository(CuentaPorCobrarCuota).findOneOrFail({ where: { id: cuotaA.id } });
   ok(Number(cu.montoCobrado) === 30000 && Number((await A.ds.query('SELECT (SELECT COUNT(*) FROM cajas_mayor_movimientos) + (SELECT COUNT(*) FROM movimientos_bancarios) AS n'))[0].n) === cajaAntes,
     'DESCUENTO_APLICADO cobra la cuota de la CPC (crédito repuesto) sin mover caja', cu);
   await tx(B, (m) => sincronizar(m, 501, 99, '2027-01', lineas.filter((l) => l.parId === B.par.id)));
+  await tx(B, (m) => avisarAprobacion(m, 501));
   await entregar();
   ok((await A.ds.getRepository(RedVentaDescuento).count({ where: { rol: 'VENDEDORA', vigente: true } })) === 2
     && (await A.ds.getRepository(RedVentaDescuento).count({ where: { rol: 'VENDEDORA', vigente: false } })) === 2, 'rearmar: revierte los anteriores y aplica nuevos');
@@ -276,6 +280,7 @@ async function main() {
   const y1 = await venta('2027-05', '2027-05-03T10:00:00-03:00', 30000, 'VIGENTE', 88);
   const lin88 = await planificar(B.ds.manager, 88, '2027-05', 1000000);
   await tx(B, (m) => sincronizar(m, 701, 88, '2027-05', lin88));
+  await tx(B, (m) => avisarAprobacion(m, 701));
   await entregar();
   ok((await B.ds.getRepository(RedVenta).findOneOrFail({ where: { uuid: y1, rol: 'EMPLEADORA' } })).montoDescontado === 30000, 'descontada 30.000 en la liquidación 701');
   await tx(A, (m) => anularVentaRed(m, y1, 'devolución'));

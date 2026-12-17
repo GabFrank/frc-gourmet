@@ -88,11 +88,12 @@ async function main() {
   const otraVez = await esquema();
   ok(TABLAS.every((t) => JSON.stringify(otraVez[t]) === JSON.stringify(con[t])), 'up de nuevo deja las mismas tablas');
 
-  // G4 v2 (RedConveniosVenta) es la última; luego G3 (RedConveniosVinculo) y G2c (RedConveniosCompensacion). G2a y G2b quedan cubiertas por el up completo.
+  // Aviso al aprobar (RedConveniosDescuentoAvisado) es la última; luego G4 v2 (RedConveniosVenta), G3 (RedConveniosVinculo) y
+  // G2c (RedConveniosCompensacion). G2a y G2b quedan cubiertas por el up completo.
   const DEUDA = ['red_compensaciones', 'red_compensacion_items', 'red_compensacion_eventos'];
-  ok(/RedConveniosVenta/.test(migs[migs.length - 1]) && /RedConveniosVinculo/.test(migs[migs.length - 2])
-    && /RedConveniosCompensacion/.test(migs[migs.length - 3]),
-    'RedConveniosVenta (G4 v2) es la última, luego RedConveniosVinculo (G3) y RedConveniosCompensacion (G2c)', migs.slice(-3));
+  ok(/RedConveniosDescuentoAvisado/.test(migs[migs.length - 1]) && /RedConveniosVenta/.test(migs[migs.length - 2])
+    && /RedConveniosVinculo/.test(migs[migs.length - 3]) && /RedConveniosCompensacion/.test(migs[migs.length - 4]),
+    'RedConveniosDescuentoAvisado es la última, luego RedConveniosVenta (G4 v2), RedConveniosVinculo (G3) y RedConveniosCompensacion (G2c)', migs.slice(-4));
   const conD = await esquema();
   const difsD: string[] = [];
   for (const meta of ds.entityMetadatas.filter((m) => DEUDA.includes(m.tableName))) {
@@ -111,6 +112,21 @@ async function main() {
   }
   ok(VENTA.every((t) => !!conD[t]) && difsL.length === 0, 'G4: up crea red_ventas, red_venta_descuentos, red_cierres, red_cierre_ajustes y red_limites como sus entidades', difsL);
   ok(['red_lotes', 'red_lote_items', 'red_lote_eventos'].every((t) => !conD[t]), 'G4: no quedan las tablas del lote');
+  // Aviso al aprobar: la columna `avisado` nace en false para lo nuevo y la migración marca avisado todo lo que ya existía.
+  ok((conD['red_venta_descuentos'] || []).includes('avisado'), 'avisado: up agrega red_venta_descuentos.avisado');
+  await ds.undoLastMigration({ transaction: 'each' });
+  ok(!((await esquema())['red_venta_descuentos'] || []).includes('avisado'), 'avisado: down quita la columna');
+  const insDesc = (uuid: string, rol: string, vigente: boolean) => ds.query(`INSERT INTO "red_venta_descuentos" ("descuento_uuid", "rol", "venta_uuid", "empresa_par_id", "periodo", "monto_descontado", "vigente", "liquidacion_id") VALUES ('${uuid}', '${rol}', 'v-1', 1, '2026-11', 1000, ${vigente ? (pgDb ? 'true' : 1) : (pgDb ? 'false' : 0)}, 5)`);
+  await insDesc('d-1', 'EMPLEADORA', true); await insDesc('d-2', 'EMPLEADORA', false); await insDesc('d-3', 'VENDEDORA', true);
+  await ds.runMigrations({ transaction: 'each' });
+  const avis = await ds.query(`SELECT "avisado" AS a FROM "red_venta_descuentos"`);
+  ok(avis.length === 3 && avis.every((r: any) => r.a === true || r.a === 1), 'avisado: marca avisadas todas las filas existentes', avis);
+  await ds.query(`INSERT INTO "red_venta_descuentos" ("descuento_uuid", "rol", "venta_uuid", "empresa_par_id", "periodo", "monto_descontado") VALUES ('d-4', 'EMPLEADORA', 'v-1', 1, '2026-11', 1000)`);
+  const nuevo = (await ds.query(`SELECT "avisado" AS a FROM "red_venta_descuentos" WHERE "descuento_uuid" = 'd-4'`))[0];
+  ok(nuevo && (nuevo.a === false || nuevo.a === 0), 'avisado: una fila nueva nace sin avisar', nuevo);
+  ok(canon(await esquema()) === canon(conD), 'avisado: up de nuevo deja el mismo esquema');
+  await ds.query(`DELETE FROM "red_venta_descuentos"`);
+  await ds.undoLastMigration({ transaction: 'each' });
   await ds.query(`INSERT INTO "red_cierres" ("uuid", "rol", "empresa_par_id", "ruc_vendedora", "ruc_empleadora", "periodo", "total", "ventas", "ajustes", "estado") VALUES ('c-1', 'VENDEDORA', 1, '80000001-1', '80000002-2', '2026-11', 1000, '[]', '[]', 'CONFIRMADO')`);
   let bloqueo = false;
   try { await ds.undoLastMigration({ transaction: 'each' }); } catch { bloqueo = true; }

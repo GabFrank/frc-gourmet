@@ -43,6 +43,7 @@ import {
   aplicarEstadoPagoLiquidacion,
   revertirEstadoPagoLiquidacion,
 } from './liquidacion-sueldo.handler';
+import * as redDescuentos from '../services/red/red-venta-descuentos';
 import {
   aplicarCobroConsolidadoCpc,
   revertirCobroConsolidadoCpc,
@@ -493,6 +494,8 @@ const liquidacionAdapter: ConceptoAdapter = {
     if (!l) throw new Error(`Liquidación ${origenId} no encontrada`);
     // El neteo (vales, cuotas CPP/CPC, aguinaldo, comisiones, vacaciones).
     await aplicarEstadoPagoLiquidacion(queryRunner, l, ctx.userId, ctx.currentUser, ctx.dataSource);
+    // Red de convenios G4 v2: avisa lo que no se avisó al aprobar; no repite lo avisado.
+    await redDescuentos.avisarAprobacion(queryRunner.manager, l.id);
     l.estado = LiquidacionSueldoEstado.PAGADA;
     l.fechaPago = new Date();
     // `movimientoId` y `cuentaBancariaId` quedan en null a proposito: este pago

@@ -184,6 +184,13 @@ export class RedVentaDescuento {
   @Column({ name: 'motivo_reversion', type: 'varchar', length: 30, nullable: true })
   motivoReversion!: string | null;
 
+  /**
+   * Empleadora: ya salió DESCUENTO_APLICADO a la vendedora. Los de una liquidación se avisan al aprobarla
+   * (`avisarAprobacion`); hasta entonces quedan en false y revertirlos no manda nada.
+   */
+  @Column({ type: 'boolean', default: false })
+  avisado!: boolean;
+
   /** Vendedora: cobro sin caja con que se repuso el crédito (para deshacerlo). */
   @Column({ name: 'cobro_ref', type: 'varchar', length: 200, nullable: true })
   cobroRef!: string | null;

@@ -378,6 +378,7 @@ import { RedVinculo } from './entities/red/red-vinculo.entity';
 import { RedConveniosVinculo1795800000000 } from './migrations/1795800000000-RedConveniosVinculo';
 import { RedVenta, RedVentaDescuento, RedCierre, RedCierreAjuste, RedLimite } from './entities/red/red-venta.entity';
 import { RedConveniosVenta1796000000000 } from './migrations/1796000000000-RedConveniosVenta';
+import { RedConveniosDescuentoAvisado1796100000000 } from './migrations/1796100000000-RedConveniosDescuentoAvisado';
 import { TotemAutoatencion1795400000000 } from './migrations/1795400000000-TotemAutoatencion';
 import { TotemFase21795500000000 } from './migrations/1795500000000-TotemFase2';
 import { CuentaCliente } from './entities/pedidos-online/cuenta-cliente.entity';
@@ -924,6 +925,7 @@ function getMigrations(driverType: 'sqlite' | 'postgres'): Function[] {
     RedConveniosCompensacion1795750000000,
     RedConveniosVinculo1795800000000,
     RedConveniosVenta1796000000000,
+    RedConveniosDescuentoAvisado1796100000000,
   ];
 }
 

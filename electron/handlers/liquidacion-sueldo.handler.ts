@@ -1385,37 +1385,65 @@ export function registerLiquidacionSueldoHandlers(
 
   ipcMain.handle('aprobar-liquidacion-sueldo', async (_e, id: number) => {
     await ensurePermission(dataSource, getCurrentUser, 'RRHH_LIQUIDACION_APROBAR');
-    const repo = dataSource.getRepository(LiquidacionSueldo);
-    const liq = await repo.findOne({ where: { id } });
-    if (!liq) throw new Error(`Liquidacion ${id} no encontrada`);
-    if (liq.estado !== LiquidacionSueldoEstado.BORRADOR) throw new Error('Solo BORRADOR puede ser aprobado');
-    const liqFull: any = await repo.findOne({ where: { id }, relations: ['funcionario'] });
-    const drPend = await dataSource.getRepository(DrLiquidacionPendiente).count({
-      where: { funcionario: { id: liqFull?.funcionario?.id }, mes: liq.periodo, estado: 'PENDIENTE' } as any,
-    });
-    if (drPend) throw new Error('LIQUIDACIÓN DESACTUALIZADA POR CAMBIOS DE DISCIPLINA: REGENERÁ EL BORRADOR ANTES DE APROBAR');
-    const userId = getCurrentUser()?.id;
-    const userEntity = userId
-      ? await dataSource.getRepository(Usuario).findOne({ where: { id: userId } })
-      : null;
-    liq.estado = LiquidacionSueldoEstado.APROBADA;
-    liq.aprobadoPor = userEntity || undefined;
-    liq.fechaAprobacion = new Date();
-    await setEntityUserTracking(dataSource, liq, userId, true);
-    return await repo.save(liq);
+    const queryRunner = dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+    try {
+      const repo = queryRunner.manager.getRepository(LiquidacionSueldo);
+      const liq = await repo.findOne({ where: { id } });
+      if (!liq) throw new Error(`Liquidacion ${id} no encontrada`);
+      if (liq.estado !== LiquidacionSueldoEstado.BORRADOR) throw new Error('Solo BORRADOR puede ser aprobado');
+      const liqFull: any = await repo.findOne({ where: { id }, relations: ['funcionario'] });
+      const drPend = await queryRunner.manager.getRepository(DrLiquidacionPendiente).count({
+        where: { funcionario: { id: liqFull?.funcionario?.id }, mes: liq.periodo, estado: 'PENDIENTE' } as any,
+      });
+      if (drPend) throw new Error('LIQUIDACIÓN DESACTUALIZADA POR CAMBIOS DE DISCIPLINA: REGENERÁ EL BORRADOR ANTES DE APROBAR');
+      const userId = getCurrentUser()?.id;
+      const userEntity = userId
+        ? await queryRunner.manager.getRepository(Usuario).findOne({ where: { id: userId } })
+        : null;
+      liq.estado = LiquidacionSueldoEstado.APROBADA;
+      liq.aprobadoPor = userEntity || undefined;
+      liq.fechaAprobacion = new Date();
+      await setEntityUserTracking(dataSource, liq, userId, true);
+      const guardada = await repo.save(liq);
+      // Red de convenios G4 v2: la vendedora se entera del descuento recién ahora (DESCUENTO_APLICADO), como Comercial.
+      await redDescuentos.avisarAprobacion(queryRunner.manager, liq.id);
+      await queryRunner.commitTransaction();
+      return guardada;
+    } catch (e) {
+      await queryRunner.rollbackTransaction();
+      throw e;
+    } finally {
+      await queryRunner.release();
+    }
   });
 
   ipcMain.handle('volver-borrador-liquidacion-sueldo', async (_e, id: number) => {
     await ensurePermission(dataSource, getCurrentUser, 'RRHH_LIQUIDACION_APROBAR');
-    const repo = dataSource.getRepository(LiquidacionSueldo);
-    const liq = await repo.findOne({ where: { id } });
-    if (!liq) throw new Error(`Liquidacion ${id} no encontrada`);
-    if (liq.estado !== LiquidacionSueldoEstado.APROBADA) throw new Error('Solo APROBADA puede volver a BORRADOR');
-    liq.estado = LiquidacionSueldoEstado.BORRADOR;
-    liq.aprobadoPor = undefined;
-    liq.fechaAprobacion = undefined;
-    await setEntityUserTracking(dataSource, liq, getCurrentUser()?.id, true);
-    return await repo.save(liq);
+    const queryRunner = dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+    try {
+      const repo = queryRunner.manager.getRepository(LiquidacionSueldo);
+      const liq = await repo.findOne({ where: { id } });
+      if (!liq) throw new Error(`Liquidacion ${id} no encontrada`);
+      if (liq.estado !== LiquidacionSueldoEstado.APROBADA) throw new Error('Solo APROBADA puede volver a BORRADOR');
+      liq.estado = LiquidacionSueldoEstado.BORRADOR;
+      liq.aprobadoPor = undefined;
+      liq.fechaAprobacion = undefined;
+      await setEntityUserTracking(dataSource, liq, getCurrentUser()?.id, true);
+      const guardada = await repo.save(liq);
+      // Red de convenios G4 v2: DESCUENTO_REVERTIDO de lo avisado; el borrador conserva el descuento sin avisar.
+      await redDescuentos.retirarAviso(queryRunner.manager, liq.id);
+      await queryRunner.commitTransaction();
+      return guardada;
+    } catch (e) {
+      await queryRunner.rollbackTransaction();
+      throw e;
+    } finally {
+      await queryRunner.release();
+    }
   });
 
   ipcMain.handle('pagar-liquidacion-sueldo', async (_e, id: number, payload: any) => {
@@ -1483,6 +1511,8 @@ export function registerLiquidacionSueldoHandlers(
       }
 
       await aplicarEstadoPagoLiquidacion(queryRunner, liq, userId, userEntity, dataSource);
+      // Red de convenios G4 v2: avisa lo que no se avisó al aprobar (aprobadas antes del cambio); no repite lo avisado.
+      await redDescuentos.avisarAprobacion(queryRunner.manager, liq.id);
 
       liq.estado = LiquidacionSueldoEstado.PAGADA;
       liq.fechaPago = new Date();
