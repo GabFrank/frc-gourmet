@@ -10,7 +10,7 @@ import { Convenio } from '../../src/app/database/entities/personas/convenio.enti
 import { setEntityUserTracking } from '../utils/entity.utils'; // Import the utility function
 import { hashPassword, verifyPassword } from '../utils/password.utils';
 import { ensurePermission, getEffectiveUser } from '../utils/auth.utils';
-import { creditoDisponibleCliente, reservadoWebPorClientes } from '../utils/credito-tienda.utils';
+import { comprometidoEnLiquidacion, creditoDisponibleCliente, reservadoWebPorClientes } from '../utils/credito-tienda.utils';
 
 export function registerPersonasHandlers(dataSource: DataSource, getCurrentUser: () => Usuario | null) {
 
@@ -771,8 +771,11 @@ export function registerPersonasHandlers(dataSource: DataSource, getCurrentUser:
       const [clientes, total] = await qb.getManyAndCount();
       const conCredito = clientes.filter((c) => c.credito && Number(c.limite_credito) > 0).map((c) => c.id);
       const reservados = await reservadoWebPorClientes(dataSource.manager, conCredito);
+      // Lo que ya descuenta una liquidación aprobada no ocupa crédito (misma regla que el cobro).
+      const liberados = new Map<number, number>();
+      for (const id of conCredito) liberados.set(id, await comprometidoEnLiquidacion(dataSource.manager, id));
       const items = clientes.map((c) => Object.assign(c, {
-        creditoDisponible: creditoDisponibleCliente(c, reservados.get(c.id) || 0),
+        creditoDisponible: creditoDisponibleCliente(c, (reservados.get(c.id) || 0) - (liberados.get(c.id) || 0)),
       }));
       return { items, total };
     } catch (error) {

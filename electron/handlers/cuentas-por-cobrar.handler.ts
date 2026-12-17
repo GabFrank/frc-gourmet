@@ -1328,7 +1328,7 @@ export function registerCuentasPorCobrarHandlers(
       // Límite de crédito (decisión 2026-11-09): se respeta siempre. Sin límite cargado no hay
       // crédito, y pasarse no se puede aprobar «igual» (antes avisaba y se forzaba).
       const limite = Number(cliente.limite_credito) || 0;
-      // Decisión 10/12/2026: lo que ya descuenta un borrador de liquidación no ocupa crédito.
+      // Decisión 16/12/2026: lo que ya descuenta una liquidación aprobada no ocupa crédito.
       const saldoAct = await saldoQueOcupaCredito(queryRunner.manager, cliente);
       if (limite <= 0) {
         throw new Error('El cliente no tiene límite de crédito: cargale un límite en su ficha para vender a crédito.');

@@ -92,7 +92,7 @@ export class CobrarCreditoDialogComponent implements OnInit {
     this.form.valueChanges.subscribe(() => this.recomputeCuotas());
   }
 
-  /** Lo que ya descuenta un borrador de liquidación no ocupa crédito (decisión 10/12/2026). */
+  /** Lo que ya descuenta una liquidación aprobada no ocupa crédito (decisión 16/12/2026). */
   liberadoLiquidacion = 0;
 
   private async cargarLiberadoLiquidacion(): Promise<void> {

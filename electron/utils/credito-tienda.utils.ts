@@ -119,8 +119,8 @@ export function creditoDisponibleCliente(
 }
 
 /**
- * Crédito que ya libera una liquidación de sueldo en BORRADOR o APROBADA (decisión de Gabriel,
- * 10/12/2026: el crédito se libera al generar el borrador, no al pagarlo). Suma, por cuota de CPC
+ * Crédito que ya libera una liquidación de sueldo APROBADA (decisión de Gabriel, 16/12/2026, igual
+ * que Comercial #790: el crédito vuelve al aprobar; el borrador no libera porque se rearma). Suma, por cuota de CPC
  * ACTIVA y todavía PENDIENTE/PARCIAL de este cliente, lo que descuentan sus ítems CPC_CUOTA,
  * acotado a lo que la cuota aún debe (un cobro por otra vía no libera dos veces) y contando cada
  * cuota una sola vez aunque esté en más de una liquidación. `saldoActual` no se toca: baja al pagar.
@@ -136,7 +136,7 @@ export async function comprometidoEnLiquidacion(m: EntityManager, clienteId: num
     .innerJoin('cuentas_por_cobrar_cuotas', 'c', 'c.id = li.referencia_id')
     .innerJoin('cuentas_por_cobrar', 'cpc', 'cpc.id = c.cuenta_por_cobrar_id')
     .where('li.referencia_tipo = :rt', { rt: 'CPC_CUOTA' })
-    .andWhere('l.estado IN (:...le)', { le: ['BORRADOR', 'APROBADA'] })
+    .andWhere('l.estado = :le', { le: 'APROBADA' })
     .andWhere('cpc.cliente_id = :cid', { cid: clienteId })
     .andWhere('cpc.estado = :ce', { ce: CuentaPorCobrarEstado.ACTIVO })
     .andWhere('c.estado IN (:...qe)', { qe: [CuentaPorCobrarCuotaEstado.PENDIENTE, CuentaPorCobrarCuotaEstado.PARCIAL] })
@@ -152,7 +152,7 @@ export async function comprometidoEnLiquidacion(m: EntityManager, clienteId: num
   return Math.round(total * 100) / 100;
 }
 
-/** Deuda que ocupa crédito: el saldo menos lo que ya libera un borrador de liquidación. */
+/** Deuda que ocupa crédito: el saldo menos lo que ya libera una liquidación aprobada. */
 export async function saldoQueOcupaCredito(m: EntityManager, cliente: { id: number; saldoActual?: any }): Promise<number> {
   const saldo = Number(cliente.saldoActual) || 0;
   if (saldo <= 0) return saldo;

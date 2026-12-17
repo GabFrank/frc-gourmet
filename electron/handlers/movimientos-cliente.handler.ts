@@ -64,7 +64,7 @@ export function registerMovimientosClienteHandlers(
         .andWhere('cuota.fecha_vencimiento < :hoy', { hoy })
         .getCount();
 
-      // Decisión 10/12/2026: lo que ya descuenta un borrador de liquidación no ocupa crédito.
+      // Decisión 16/12/2026: lo que ya descuenta una liquidación aprobada no ocupa crédito.
       const liberadoLiquidacion = cliente ? await comprometidoEnLiquidacion(dataSource.manager, cliente.id) : 0;
       const saldoOcupaCredito = Math.max(0, Math.round((saldoActual - liberadoLiquidacion) * 100) / 100);
       return { saldoActual, cuotasVencidas, liberadoLiquidacion, saldoOcupaCredito };

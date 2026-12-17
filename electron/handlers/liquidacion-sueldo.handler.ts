@@ -47,6 +47,7 @@ import { ensurePermission } from '../utils/auth.utils';
 import { bloquearSiPagoConsolidado } from './pago-consolidado-guard';
 import { PagoOrigenTipo } from '../../src/app/database/entities/financiero/pago-consolidado-enums';
 import { ajustarSaldoCliente, ajustarSaldoCuentaBancaria } from '../utils/saldo-atomico.utils';
+import { saldoQueOcupaCredito } from '../utils/credito-tienda.utils';
 
 const SEED_CONCEPTOS: Array<{ codigo: string; descripcion: string; esHaber: boolean; esCalculadoAuto: boolean }> = [
   { codigo: 'SALARIO_BASE', descripcion: 'Salario base', esHaber: true, esCalculadoAuto: true },
@@ -538,6 +539,30 @@ export async function revertirEstadoPagoLiquidacion(
       }
     }
   }
+}
+
+/**
+ * Clientes del funcionario que quedan por encima de su límite de crédito (después de anular o volver a
+ * borrador una liquidación aprobada, que había liberado crédito). Solo avisa; nunca frena.
+ */
+async function advertenciasLimiteCredito(dataSource: DataSource, funcionarioId: number | undefined): Promise<string[]> {
+  const advertencias: string[] = [];
+  try {
+    if (!funcionarioId) return advertencias;
+    const f = await dataSource.getRepository(Funcionario).findOne({ where: { id: funcionarioId }, relations: ['persona'] });
+    for (const cid of await clienteIdsDePersona(dataSource.manager, f?.persona?.id)) {
+      const cli = await dataSource.getRepository(Cliente).findOne({ where: { id: cid } });
+      const limite = Number(cli?.limite_credito) || 0;
+      if (!cli || limite <= 0) continue;
+      const ocupa = await saldoQueOcupaCredito(dataSource.manager, cli as any);
+      if (ocupa > limite + 0.005) {
+        advertencias.push(`El cliente #${cli.id} queda por encima de su límite de crédito (debe ${ocupa.toFixed(0)}, límite ${limite.toFixed(0)}).`);
+      }
+    }
+  } catch (e) {
+    console.warn('[liquidacion] no se pudo revisar el límite de crédito:', e);
+  }
+  return advertencias;
 }
 
 export function registerLiquidacionSueldoHandlers(
@@ -1373,7 +1398,12 @@ export function registerLiquidacionSueldoHandlers(
     liq.aprobadoPor = undefined;
     liq.fechaAprobacion = undefined;
     await setEntityUserTracking(dataSource, liq, getCurrentUser()?.id, true);
-    return await repo.save(liq);
+    const guardada: any = await repo.save(liq);
+    // El crédito liberado al aprobar vuelve a ocuparse: se avisa si queda por encima del límite.
+    const liqF: any = await repo.findOne({ where: { id }, relations: ['funcionario'] });
+    const advertencias = await advertenciasLimiteCredito(dataSource, liqF?.funcionario?.id);
+    if (advertencias.length) guardada.advertencias = advertencias;
+    return guardada;
   });
 
   ipcMain.handle('pagar-liquidacion-sueldo', async (_e, id: number, payload: any) => {
@@ -1550,23 +1580,10 @@ export function registerLiquidacionSueldoHandlers(
       await liqRepo.save(liq);
 
       await queryRunner.commitTransaction();
-      // Decisión 10/12/2026: el borrador liberaba crédito; al anular vuelve a ocuparse y el
+      // Decisión 16/12/2026: la aprobada liberaba crédito; al anular vuelve a ocuparse y el
       // funcionario puede quedar por encima de su límite si consumió entretanto. Se avisa.
-      try {
-        const f = await dataSource.getRepository(Funcionario).findOne({ where: { id: (liq as any).funcionario?.id }, relations: ['persona'] });
-        const advertencias: string[] = [];
-        for (const cid of await clienteIdsDePersona(dataSource.manager, f?.persona?.id)) {
-          const cli = await dataSource.getRepository(Cliente).findOne({ where: { id: cid } });
-          const limite = Number(cli?.limite_credito) || 0;
-          const saldo = Number(cli?.saldoActual) || 0;
-          if (cli && limite > 0 && saldo > limite + 0.005) {
-            advertencias.push(`El cliente #${cli.id} queda por encima de su límite de crédito (debe ${saldo.toFixed(0)}, límite ${limite.toFixed(0)}).`);
-          }
-        }
-        if (advertencias.length) (liq as any).advertencias = advertencias;
-      } catch (e) {
-        console.warn('[anular-liquidacion-sueldo] no se pudo revisar el límite de crédito:', e);
-      }
+      const advertencias = await advertenciasLimiteCredito(dataSource, (liq as any).funcionario?.id);
+      if (advertencias.length) (liq as any).advertencias = advertencias;
       return liq;
     } catch (e) {
       await queryRunner.rollbackTransaction();
