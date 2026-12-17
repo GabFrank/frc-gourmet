@@ -3,7 +3,7 @@
  * AUTO-GENERADO por scripts/generate-mobile-api-map.js — NO editar a mano.
  * Mapa método de window.api → canal IPC (extraído de preload.ts).
  * Regenerar tras tocar preload.ts: `node scripts/generate-mobile-api-map.js`.
- * Total: 922 métodos.
+ * Total: 925 métodos.
  */
 export const API_CHANNEL_MAP: Record<string, string> = {
   "abrirCajaDesdeConteo": "abrir-caja-desde-conteo",
@@ -324,6 +324,7 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "editGastoCaja": "edit-gasto-caja",
   "egresarFuncionario": "egresar-funcionario",
   "egresoCajaInicial": "egreso-caja-inicial",
+  "ejecutarAprobacionAutomaticaLiquidaciones": "ejecutar-aprobacion-automatica-liquidaciones",
   "eliminarFormaPagoOnline": "eliminar-forma-pago-online",
   "eliminarItemLiquidacion": "eliminar-item-liquidacion",
   "eliminarItemLiquidacionComision": "eliminar-item-liquidacion-comision",
@@ -724,6 +725,7 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "marcarNotificacionLeida": "marcar-notificacion-leida",
   "marcarPagoDevueltoPedidoOnline": "marcar-pago-devuelto-pedido-online",
   "marcarPeriodoGozado": "marcar-periodo-gozado",
+  "marcarRevisadoLiquidacion": "marcar-revisado-liquidacion",
   "marcarTodasNotificacionesLeidas": "marcar-todas-notificaciones-leidas",
   "marcarValeDescontado": "marcar-vale-descontado",
   "markOnboardingTask": "mark-onboarding-task",
@@ -754,6 +756,7 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "qrUploadCreateSession": "qr-upload-create-session",
   "qrUploadEnableRemote": "qr-upload-enable-remote",
   "qrUploadPoll": "qr-upload-poll",
+  "quitarRevisadoLiquidacion": "quitar-revisado-liquidacion",
   "reactivarCpcLote": "reactivar-cpc-lote",
   "reactivarCuentaPorCobrar": "reactivar-cuenta-por-cobrar",
   "readFileBase64": "read-file-base64",

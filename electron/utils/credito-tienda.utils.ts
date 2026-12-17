@@ -118,6 +118,48 @@ export function creditoDisponibleCliente(
   return Math.max(0, Math.round((limite - saldo - (Number(reservado) || 0)) * 100) / 100);
 }
 
+/**
+ * Crédito que ya libera una liquidación de sueldo APROBADA (decisión de Gabriel, 16/12/2026, igual
+ * que Comercial #790: el crédito vuelve al aprobar; el borrador no libera porque se rearma). Suma, por cuota de CPC
+ * ACTIVA y todavía PENDIENTE/PARCIAL de este cliente, lo que descuentan sus ítems CPC_CUOTA,
+ * acotado a lo que la cuota aún debe (un cobro por otra vía no libera dos veces) y contando cada
+ * cuota una sola vez aunque esté en más de una liquidación. `saldoActual` no se toca: baja al pagar.
+ */
+export async function comprometidoEnLiquidacion(m: EntityManager, clienteId: number): Promise<number> {
+  const filas: Array<{ monto: any; cobrado: any; reservado: any }> = await m.createQueryBuilder()
+    .select('c.id', 'id')
+    .addSelect('c.monto', 'monto')
+    .addSelect('c.monto_cobrado', 'cobrado')
+    .addSelect('SUM(li.monto)', 'reservado')
+    .from('liquidacion_items', 'li')
+    .innerJoin('liquidaciones_sueldo', 'l', 'l.id = li.liquidacion_id')
+    .innerJoin('cuentas_por_cobrar_cuotas', 'c', 'c.id = li.referencia_id')
+    .innerJoin('cuentas_por_cobrar', 'cpc', 'cpc.id = c.cuenta_por_cobrar_id')
+    .where('li.referencia_tipo = :rt', { rt: 'CPC_CUOTA' })
+    .andWhere('l.estado = :le', { le: 'APROBADA' })
+    .andWhere('cpc.cliente_id = :cid', { cid: clienteId })
+    .andWhere('cpc.estado = :ce', { ce: CuentaPorCobrarEstado.ACTIVO })
+    .andWhere('c.estado IN (:...qe)', { qe: [CuentaPorCobrarCuotaEstado.PENDIENTE, CuentaPorCobrarCuotaEstado.PARCIAL] })
+    .groupBy('c.id')
+    .addGroupBy('c.monto')
+    .addGroupBy('c.monto_cobrado')
+    .getRawMany();
+  let total = 0;
+  for (const f of filas) {
+    const pendiente = Math.max(0, (Number(f.monto) || 0) - (Number(f.cobrado) || 0));
+    total += Math.min(Math.max(0, Number(f.reservado) || 0), pendiente);
+  }
+  return Math.round(total * 100) / 100;
+}
+
+/** Deuda que ocupa crédito: el saldo menos lo que ya libera una liquidación aprobada. */
+export async function saldoQueOcupaCredito(m: EntityManager, cliente: { id: number; saldoActual?: any }): Promise<number> {
+  const saldo = Number(cliente.saldoActual) || 0;
+  if (saldo <= 0) return saldo;
+  const comprometido = await comprometidoEnLiquidacion(m, cliente.id);
+  return Math.max(0, Math.round((saldo - comprometido) * 100) / 100);
+}
+
 export interface EstadoCredito {
   habilitado: boolean;
   /** null = sin tope (límite 0). */
@@ -134,7 +176,7 @@ export async function estadoCreditoCliente(m: EntityManager, cliente: Cliente | 
   const limite = Number(cliente.limite_credito) || 0;
   // Límite 0 = sin crédito (decisión 2026-11-09: el tope se respeta en la web y en el PdV).
   if (limite <= 0) return { habilitado: false, disponible: 0, limite: 0, motivo: 'sin_limite' };
-  const saldo = Number(cliente.saldoActual) || 0;
+  const saldo = await saldoQueOcupaCredito(m, cliente);
   const reservado = await reservadoWeb(m, cliente.id, excluirPedidoId);
   return { habilitado: true, disponible: Math.max(0, Math.round((limite - saldo - reservado) * 100) / 100), limite };
 }

@@ -2431,6 +2431,15 @@ export class RepositoryHttpService extends RepositoryService {
   volverBorradorLiquidacionSueldo(id: number): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.volverBorradorLiquidacionSueldo() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
+  marcarRevisadoLiquidacion(id: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.marcarRevisadoLiquidacion() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  quitarRevisadoLiquidacion(id: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.quitarRevisadoLiquidacion() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  ejecutarAprobacionAutomaticaLiquidaciones(payload: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.ejecutarAprobacionAutomaticaLiquidaciones() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
   pagarLiquidacionSueldo(id: number, payload: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.pagarLiquidacionSueldo() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }

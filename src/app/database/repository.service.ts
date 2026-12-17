@@ -1056,6 +1056,9 @@ export abstract class RepositoryService {
   abstract eliminarItemLiquidacion(itemId: number): Observable<any>;
   abstract aprobarLiquidacionSueldo(id: number): Observable<any>;
   abstract volverBorradorLiquidacionSueldo(id: number): Observable<any>;
+  abstract marcarRevisadoLiquidacion(id: number): Observable<any>;
+  abstract quitarRevisadoLiquidacion(id: number): Observable<any>;
+  abstract ejecutarAprobacionAutomaticaLiquidaciones(payload: any): Observable<any>;
   abstract pagarLiquidacionSueldo(id: number, payload: any): Observable<any>;
   abstract anularLiquidacionSueldo(id: number, motivo: string): Observable<any>;
   abstract getBonos(filtros?: any): Observable<any[]>;

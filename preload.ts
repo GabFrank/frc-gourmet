@@ -4015,6 +4015,15 @@ contextBridge.exposeInMainWorld('api', {
   volverBorradorLiquidacionSueldo: async (id: number): Promise<any> => {
     return await ipcRenderer.invoke('volver-borrador-liquidacion-sueldo', id);
   },
+  marcarRevisadoLiquidacion: async (id: number): Promise<any> => {
+    return await ipcRenderer.invoke('marcar-revisado-liquidacion', id);
+  },
+  quitarRevisadoLiquidacion: async (id: number): Promise<any> => {
+    return await ipcRenderer.invoke('quitar-revisado-liquidacion', id);
+  },
+  ejecutarAprobacionAutomaticaLiquidaciones: async (payload: any): Promise<any> => {
+    return await ipcRenderer.invoke('ejecutar-aprobacion-automatica-liquidaciones', payload);
+  },
   pagarLiquidacionSueldo: async (id: number, payload: any): Promise<any> => {
     return await ipcRenderer.invoke('pagar-liquidacion-sueldo', id, payload);
   },

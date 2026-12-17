@@ -99,6 +99,20 @@ export class LiquidacionSueldo extends BaseModel {
   @Column({ name: 'comprobante_url', nullable: true })
   comprobanteUrl?: string;
 
+  /** La aprobó la corrida automática del día 1: para pagarla hace falta la marca «Revisado». */
+  @Column({ name: 'aprobada_automatica', type: 'boolean', default: false })
+  aprobadaAutomatica!: boolean;
+
+  @Column({ type: 'boolean', default: false })
+  revisado!: boolean;
+
+  @ManyToOne(() => Usuario, { nullable: true })
+  @JoinColumn({ name: 'revisado_por_id' })
+  revisadoPor?: Usuario;
+
+  @Column({ name: 'fecha_revisado', nullable: true })
+  fechaRevisado?: Date;
+
   @OneToMany('LiquidacionItem', 'liquidacion')
   items?: any[];
 }
