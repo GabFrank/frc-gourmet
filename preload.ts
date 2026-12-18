@@ -3262,7 +3262,7 @@ contextBridge.exposeInMainWorld('api', {
   },
   // Solicitudes del funcionario y ficha completa (PLAN-solicitudes-funcionario)
   solBandeja: async (filtros?: any): Promise<any> => {
-    return await ipcRenderer.invoke('sol-bandeja', filtros || {});
+    return await ipcRenderer.invoke('sol-bandeja', filtros);
   },
   solConsultar: async (id: number, texto: string): Promise<any> => {
     return await ipcRenderer.invoke('sol-consultar', id, texto);
