@@ -110,8 +110,10 @@ async function main() {
 
   console.log('\n[1] validaciones al crear');
   await rechaza(call('sol-crear', vale(100000)), 'APAGADO', 'interruptor apagado → APAGADO');
-  await save(ConfiguracionRrhh, { clave: 'SOLICITUDES_ACTIVAS', valor: 'true', tipo: 'BOOLEAN', activo: true });
-  await save(ConfiguracionRrhh, { clave: 'VALE_SOLICITUD_PORCENTAJE_MAX', valor: '50', tipo: 'NUMBER', activo: true });
+  const cfgs: any[] = await ds.getRepository(ConfiguracionRrhh).find({ where: [{ clave: 'SOLICITUDES_ACTIVAS' }, { clave: 'VALE_SOLICITUD_PORCENTAJE_MAX' }] as any });
+  ok(cfgs.length === 2 && cfgs.find((c) => c.clave === 'SOLICITUDES_ACTIVAS')?.valor === 'false' && cfgs.find((c) => c.clave === 'VALE_SOLICITUD_PORCENTAJE_MAX')?.valor === '50',
+    'la migración carga las claves: apagado y 50%');
+  await ds.getRepository(ConfiguracionRrhh).update({ clave: 'SOLICITUDES_ACTIVAS' } as any, { valor: 'true' } as any);
   await como(inc.u, () => rechaza(call('sol-crear', vale(100000)), 'FICHA_INCOMPLETA', 'ficha incompleta → FICHA_INCOMPLETA'));
   await como(jor.u, () => rechaza(call('sol-crear', vale(100000)), 'SOLO_MENSUALEROS', 'jornalero → SOLO_MENSUALEROS'));
   await rechaza(call('sol-crear', vale(0)), 'VALIDACION', 'monto 0 → VALIDACION');

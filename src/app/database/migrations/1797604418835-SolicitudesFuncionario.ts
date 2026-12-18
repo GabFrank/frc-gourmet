@@ -66,6 +66,20 @@ export class SolicitudesFuncionario1797604418835 implements MigrationInterface {
     // SQLite: `notificaciones_rrhh.tipo` tiene un CHECK con la lista vieja de tipos; se reconstruye la tabla
     // (mismas columnas y filas) con los tipos nuevos de solicitudes. En Postgres la columna es varchar: no hace falta.
     if (!isPg && (await q.hasTable('notificaciones_rrhh'))) await this.ampliarTiposNotificacionSqlite(q);
+
+    // Claves de configuración (las mismas del seed de configuracion-rrhh.handler): así aparecen en RRHH › Configuración
+    // sin apretar «Cargar valores por defecto», que no anda desde un cliente HTTP. Llega apagado.
+    if (await q.hasTable('configuraciones_rrhh')) {
+      for (const [clave, valor, tipo, desc] of [
+        ['SOLICITUDES_ACTIVAS', 'false', 'BOOLEAN', 'Permitir que los funcionarios pidan vales desde la app. Apagado solo bloquea pedir: lo abierto se sigue resolviendo'],
+        ['VALE_SOLICITUD_PORCENTAJE_MAX', '50', 'NUMBER', 'Tope del vale pedido por la app: % del salario base por mes, menos lo ya pedido en el mes'],
+      ]) {
+        const ya = await q.query(`SELECT 1 FROM "configuraciones_rrhh" WHERE "clave" = ${isPg ? '$1' : '?'}`, [clave]);
+        if (!ya.length) {
+          await q.query(`INSERT INTO "configuraciones_rrhh" ("clave", "valor", "tipo", "descripcion", "activo") VALUES (${isPg ? '$1, $2, $3, $4, true' : '?, ?, ?, ?, 1'})`, [clave, valor, tipo, desc]);
+        }
+      }
+    }
   }
 
   private static readonly TIPOS_NUEVOS = ['SOLICITUD_NUEVA', 'SOLICITUD_CONSULTA', 'SOLICITUD_RESUELTA', 'FICHA_CORRECCION'];
@@ -107,5 +121,6 @@ export class SolicitudesFuncionario1797604418835 implements MigrationInterface {
     await q.query(`DROP INDEX IF EXISTS "UQ_funcionario_ficha_funcionario"`);
     await q.query(`DROP TABLE IF EXISTS "funcionario_ficha"`);
     // SQLite: el CHECK ampliado de notificaciones_rrhh.tipo se deja (los tipos de más son inocuos).
+    // Las claves SOLICITUDES_ACTIVAS y VALE_SOLICITUD_PORCENTAJE_MAX también quedan (sin tablas no hacen nada).
   }
 }
