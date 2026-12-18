@@ -142,6 +142,9 @@ async function main() {
   ok(v.documento === '4444555' && v.identidadSinVerificar === true, 'CI limpia y marcada sin verificar');
   ok(v.emergenciaNombre === 'JUAN GOMEZ' && Math.abs(v.lat + 25.2822) < 1e-6, 'datos guardados (mayúsculas y coordenadas)');
   await rechaza(call('mi-ficha-guardar', { documento: '9999999' }), 'SOLO_RRHH', 'CI ya cargada → SOLO_RRHH');
+  await rechaza(call('mi-ficha-pedir-correccion', '  '), 'VALIDACION', 'pedir corrección sin texto → VALIDACION');
+  const corr: any = await call('mi-ficha-pedir-correccion', 'Mi apellido es GÓMEZ con tilde');
+  ok(corr?.ok === true, 'pedir corrección responde ok', corr);
 
   console.log('\n[D] mi-ficha-foto');
   await rechaza(call('mi-ficha-foto', 'data:text/plain;base64,aG9sYQ=='), 'FOTO_INVALIDA', 'no-imagen → FOTO_INVALIDA');

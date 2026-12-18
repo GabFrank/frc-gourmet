@@ -14,6 +14,7 @@ import { FuncionarioFicha } from '../../src/app/database/entities/rrhh/funcionar
 import { FuncionarioDocumento } from '../../src/app/database/entities/rrhh/funcionario-documento.entity';
 import { FuncionarioDocumentoTipo } from '../../src/app/database/entities/rrhh/funcionario-documento-tipo.enum';
 import { checkPermission, ensurePermission } from '../utils/auth.utils';
+import { TipoNotificacionRrhh } from '../../src/app/database/entities/rrhh/notificacion-rrhh-enums';
 import { funcionarioDeSesion } from '../utils/funcionario-sesion.utils';
 import { saveProfileImage } from '../utils/image-handler.utils';
 import { saveFuncionarioDocumento } from '../utils/document-handler.utils';
@@ -220,6 +221,19 @@ export function registerFuncionarioFichaHandlers(dataSource: DataSource, getCurr
       createdBy: { id: user.id },
     } as any));
     return { ok: true };
+  });
+
+  /** El funcionario pide a RRHH que corrija su nombre o CI (aviso a quienes gestionan solicitudes). */
+  ipcMain.handle('mi-ficha-pedir-correccion', async (_e, texto: string) => {
+    const { user, func } = await sesion();
+    const t = String(texto ?? '').trim();
+    if (!t) fail('VALIDACION', 'CONTÁ QUÉ HAY QUE CORREGIR');
+    const { avisar, usuariosConPermiso } = await import('./solicitudes-rrhh.handler');
+    const p: any = (await recargar(func.id) as any).persona ?? {};
+    const destinos = (await usuariosConPermiso(dataSource, 'RRHH_SOLICITUD_GESTIONAR')).filter((u) => u !== user.id);
+    await avisar(dataSource, destinos, TipoNotificacionRrhh.FICHA_CORRECCION, `Corrección de ficha: ${[p.nombre, p.apellido].filter(Boolean).join(' ')}`,
+      t.slice(0, 1000), `/rrhh/funcionarios/${func.id}`, `FICHA_CORR|${func.id}|${Date.now()}`, func.id);
+    return { ok: true, avisados: destinos.length };
   });
 
   /** RRHH: ficha de un funcionario. Salud solo con RRHH_FICHA_SALUD_VER. */
