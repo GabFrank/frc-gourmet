@@ -58,6 +58,8 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
 export class FuncionarioDetalleComponent implements OnInit {
   @Input() data: any;
   funcionarioId: number | null = null;
+  /** Ficha completa (PLAN-solicitudes-funcionario): emergencia, salud (con permiso) y ubicación. */
+  ficha: any = null;
   funcionario: any = null;
   loading = false;
 
@@ -123,6 +125,7 @@ export class FuncionarioDetalleComponent implements OnInit {
     this.loading = true;
     try {
       this.funcionario = await firstValueFrom(this.repositoryService.getFuncionario(this.funcionarioId));
+      void this.cargarFicha();
       this.loadResumenFinanciero();
       this.loadHistoricos();
       this.loadDocumentos();
@@ -394,6 +397,25 @@ export class FuncionarioDetalleComponent implements OnInit {
     } catch (e) {
       console.error(e);
       this.snackBar.open('Error al descargar documento', 'Cerrar', { duration: 3500 });
+    }
+  }
+
+  async cargarFicha(): Promise<void> {
+    if (!this.funcionarioId) return;
+    try {
+      this.ficha = await firstValueFrom(this.repositoryService.fichaGet(this.funcionarioId));
+    } catch {
+      this.ficha = null;
+    }
+  }
+
+  async verificarFicha(): Promise<void> {
+    if (!this.funcionarioId) return;
+    try {
+      await firstValueFrom(this.repositoryService.fichaVerificar(this.funcionarioId));
+      await this.cargarFicha();
+    } catch (e: any) {
+      this.snackBar.open(String(e?.message || 'No se pudo verificar la ficha'), 'Cerrar', { duration: 4000 });
     }
   }
 }

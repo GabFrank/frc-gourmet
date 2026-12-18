@@ -91,6 +91,15 @@ async function main() {
   // Aviso al aprobar (RedConveniosDescuentoAvisado) es la última; luego G4 v2 (RedConveniosVenta), G3 (RedConveniosVinculo) y
   // G2c (RedConveniosCompensacion). G2a y G2b quedan cubiertas por el up completo.
   const DEUDA = ['red_compensaciones', 'red_compensacion_items', 'red_compensacion_eventos'];
+  // Las migraciones de otros módulos posteriores a la red se deshacen primero: los undo de abajo tienen que caer en las de la red.
+  const finRed = migs.findIndex((n) => /RedConveniosDescuentoAvisado/.test(n));
+  for (let i = migs.length - 1; i > finRed; i--) await ds.undoLastMigration({ transaction: 'each' });
+  const posterioresRed = migs.length - 1 - finRed;
+  migs.splice(finRed + 1);
+  const subirHastaRed = async () => {
+    await ds.runMigrations({ transaction: 'each' });
+    for (let i = 0; i < posterioresRed; i++) await ds.undoLastMigration({ transaction: 'each' });
+  };
   ok(/RedConveniosDescuentoAvisado/.test(migs[migs.length - 1]) && /RedConveniosVenta/.test(migs[migs.length - 2])
     && /RedConveniosVinculo/.test(migs[migs.length - 3]) && /RedConveniosCompensacion/.test(migs[migs.length - 4]),
     'RedConveniosDescuentoAvisado es la última, luego RedConveniosVenta (G4 v2), RedConveniosVinculo (G3) y RedConveniosCompensacion (G2c)', migs.slice(-4));
@@ -118,7 +127,7 @@ async function main() {
   ok(!((await esquema())['red_venta_descuentos'] || []).includes('avisado'), 'avisado: down quita la columna');
   const insDesc = (uuid: string, rol: string, vigente: boolean) => ds.query(`INSERT INTO "red_venta_descuentos" ("descuento_uuid", "rol", "venta_uuid", "empresa_par_id", "periodo", "monto_descontado", "vigente", "liquidacion_id") VALUES ('${uuid}', '${rol}', 'v-1', 1, '2026-11', 1000, ${vigente ? (pgDb ? 'true' : 1) : (pgDb ? 'false' : 0)}, 5)`);
   await insDesc('d-1', 'EMPLEADORA', true); await insDesc('d-2', 'EMPLEADORA', false); await insDesc('d-3', 'VENDEDORA', true);
-  await ds.runMigrations({ transaction: 'each' });
+  await subirHastaRed();
   const avis = await ds.query(`SELECT "avisado" AS a FROM "red_venta_descuentos"`);
   ok(avis.length === 3 && avis.every((r: any) => r.a === true || r.a === 1), 'avisado: marca avisadas todas las filas existentes', avis);
   await ds.query(`INSERT INTO "red_venta_descuentos" ("descuento_uuid", "rol", "venta_uuid", "empresa_par_id", "periodo", "monto_descontado") VALUES ('d-4', 'EMPLEADORA', 'v-1', 1, '2026-11', 1000)`);
@@ -162,7 +171,7 @@ async function main() {
   const esperado = { ...antesD };
   DEUDA.forEach((t) => delete esperado[t]);
   ok(canon(sinD) === canon(esperado), 'G2c: down borra solo sus tres tablas');
-  await ds.runMigrations({ transaction: 'each' });
+  await subirHastaRed();
   ok(canon(await esquema()) === canon(conD), 'G2c: up de nuevo deja el mismo esquema');
 
   await ds.destroy();

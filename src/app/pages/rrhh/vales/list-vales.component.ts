@@ -104,6 +104,9 @@ const ESTADOS = ['SOLICITADO', 'CONFIRMADO', 'DESCONTADO', 'ANULADO'];
               <th mat-header-cell *matHeaderCellDef>Estado</th>
               <td mat-cell *matCellDef="let v">
                 <span class="estado-tag" [ngClass]="'tag-' + v.estado">{{ v.estado }}</span>
+                <div class="autorizado" *ngIf="v.estado === 'SOLICITADO' && v.autorizadoPor?.nickname">
+                  Autorizado por {{ v.autorizadoPor.nickname }}, pendiente de pago
+                </div>
               </td>
             </ng-container>
             <ng-container matColumnDef="actions">
@@ -138,6 +141,7 @@ const ESTADOS = ['SOLICITADO', 'CONFIRMADO', 'DESCONTADO', 'ANULADO'];
     .empty { padding: 16px; text-align: center; opacity: 0.7; }
     .acc-col { width: 60px; }
     .adelanto { color: #1976d2; font-weight: 500; }
+    .autorizado { font-size: 11px; opacity: .75; margin-top: 2px; }
     .estado-tag {
       padding: 2px 10px;
       border-radius: 12px;

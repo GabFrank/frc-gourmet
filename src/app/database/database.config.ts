@@ -44,6 +44,9 @@ import { Funcionario } from './entities/rrhh/funcionario.entity';
 import { HistoricoCargo } from './entities/rrhh/historico-cargo.entity';
 import { HistoricoSalario } from './entities/rrhh/historico-salario.entity';
 import { FuncionarioDocumento } from './entities/rrhh/funcionario-documento.entity';
+import { FuncionarioFicha } from './entities/rrhh/funcionario-ficha.entity';
+import { SolicitudRrhh } from './entities/rrhh/solicitudes/solicitud-rrhh.entity';
+import { SolicitudMensaje } from './entities/rrhh/solicitudes/solicitud-mensaje.entity';
 import { Turno } from './entities/rrhh/turno.entity';
 import { FuncionarioTurno } from './entities/rrhh/funcionario-turno.entity';
 import { Asistencia } from './entities/rrhh/asistencia.entity';
@@ -381,6 +384,7 @@ import { RedConveniosVinculo1795800000000 } from './migrations/1795800000000-Red
 import { RedVenta, RedVentaDescuento, RedCierre, RedCierreAjuste, RedLimite } from './entities/red/red-venta.entity';
 import { RedConveniosVenta1796000000000 } from './migrations/1796000000000-RedConveniosVenta';
 import { RedConveniosDescuentoAvisado1796100000000 } from './migrations/1796100000000-RedConveniosDescuentoAvisado';
+import { SolicitudesFuncionario1797604418835 } from './migrations/1797604418835-SolicitudesFuncionario';
 import { TotemAutoatencion1795400000000 } from './migrations/1795400000000-TotemAutoatencion';
 import { TotemFase21795500000000 } from './migrations/1795500000000-TotemFase2';
 import { PagoJornalPdv1795800000000 } from './migrations/1795800000000-PagoJornalPdv';
@@ -544,6 +548,9 @@ function getEntitiesList(): any[] {
       HistoricoCargo,
       HistoricoSalario,
       FuncionarioDocumento,
+      FuncionarioFicha,
+      SolicitudRrhh,
+      SolicitudMensaje,
       Turno,
       FuncionarioTurno,
       Asistencia,
@@ -939,6 +946,7 @@ function getMigrations(driverType: 'sqlite' | 'postgres'): Function[] {
     RedConveniosVinculo1795800000000,
     RedConveniosVenta1796000000000,
     RedConveniosDescuentoAvisado1796100000000,
+    SolicitudesFuncionario1797604418835,
   ];
 }
 
