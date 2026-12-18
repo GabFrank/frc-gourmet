@@ -160,3 +160,12 @@ Fuera de alcance, cada uno con su plan propio más adelante:
 
 ## Estimado
 6 a 8 días de trabajo: fase A en 3 días y fase B en 4 a 5 días. Un solo PR, que se mergea con el OK del propietario.
+
+## Observaciones de la auditoría (18/12, aprobada) — se aplican al implementar
+- **Separación de funciones:** nadie aprueba, rechaza ni consulta su propia solicitud (`sol-aprobar` compara el funcionario de la solicitud con el de la sesión → `PROPIA_NO`). Lleva prueba.
+- **Nombre y CI cargados por el funcionario:** CI solo dígitos (5 a 9) y única entre Personas activas; si choca con otra Persona → `CI_DUPLICADA`, RRHH resuelve. Quedan «sin verificar» hasta que RRHH marque la ficha verificada (no bloquea el vale; sí se ve en la bandeja).
+- **Ficha obligatoria y adelanto:** es decisión explícita del propietario. Mitigación: el interruptor se prende recién cuando RRHH haya avisado al equipo; administración sigue pudiendo cargar vales a mano como hoy (la app no reemplaza el canal actual). Texto de consentimiento en Mi perfil: para qué se usa cada dato (contacto de emergencia, ubicación para emergencias y logística, salud solo para emergencias) y quién lo ve.
+- **Columnas:** `vales.autorizado_por_id` ya existe (verificado en producción); la migración solo suma `gastos_caja.vale_id`. Nombre real de la migración con epoch-ms al implementar. `down` en SQLite: se reconstruye `gastos_caja` con el patrón de tabla temporal de las migraciones existentes; se prueba `up/down/up` en SQLite con filas de gastos y se compara el conteo y la suma antes y después.
+- **Apagar el interruptor:** solo bloquea crear; las PENDIENTE/CONSULTA abiertas se siguen pudiendo resolver o cancelar. Revertir el PR con vales ya pagados por PdV: los `GastoCaja` quedan como gastos normales (el arqueo no cambia); el vínculo con el vale se conserva en la exportación y el vale ya está CONFIRMADO, así que se descuenta igual en la liquidación.
+- **Fotos:** perfil en `profile-images` y cédula en `funcionario-documentos`, servidas por `/api/files` con el token de sesión; la cédula solo la ven el propio funcionario y quien tenga permiso de funcionarios.
+- **Tamaño del PR:** commits separados por fase (A ficha, B motor, C PdV) dentro del mismo PR para revisar por partes.
