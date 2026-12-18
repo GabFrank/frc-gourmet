@@ -22,6 +22,8 @@ import { SolicitudRrhh } from '../../src/app/database/entities/rrhh/solicitudes/
 import { SolicitudMensaje } from '../../src/app/database/entities/rrhh/solicitudes/solicitud-mensaje.entity';
 import { SolicitudEstado, SolicitudTipo, SOLICITUD_ESTADOS_ABIERTOS } from '../../src/app/database/entities/rrhh/solicitudes/solicitud-rrhh.enums';
 import { ensurePermission } from '../utils/auth.utils';
+import { NotificacionRrhh } from '../../src/app/database/entities/rrhh/notificacion-rrhh.entity';
+import { PrioridadNotificacion, TipoNotificacionRrhh } from '../../src/app/database/entities/rrhh/notificacion-rrhh-enums';
 import { funcionarioDeSesion, buscarFuncionarioDeUsuario } from '../utils/funcionario-sesion.utils';
 import { convertirMontoValeALiquidacion } from '../utils/moneda.utils';
 import { faltantesDeFuncionario } from './funcionario-ficha.handler';
@@ -120,11 +122,50 @@ async function moverEstado(m: EntityManager, id: number, desde: SolicitudEstado[
   if (!r.affected) fail('ESTADO_CAMBIO', 'LA SOLICITUD CAMBIÓ MIENTRAS LA MIRABAS: ACTUALIZÁ');
 }
 
+/** Usuarios activos con un permiso (por sus roles activos). */
+export async function usuariosConPermiso(db: Db, codigo: string): Promise<number[]> {
+  const isPg = ((db as any).connection ?? db).options?.type === 'postgres';
+  const si = isPg ? 'true' : '1';
+  const rows: any[] = await db.query(
+    `SELECT DISTINCT u.id AS id FROM usuarios u
+       JOIN usuario_roles ur ON ur.usuario_id = u.id
+       JOIN roles r ON r.id = ur.role_id AND r.activo = ${si}
+       JOIN role_permissions rp ON rp.role_id = r.id
+       JOIN permissions p ON p.id = rp.permission_id
+      WHERE p.codigo = ${isPg ? '$1' : '?'} AND u.activo = ${si}`,
+    [codigo],
+  );
+  return rows.map((r) => Number(r.id));
+}
+
+/** Aviso en la app (campanita). Nunca frena la operación: si falla, se registra y sigue. */
+export async function avisar(db: Db, usuarioIds: number[], tipo: TipoNotificacionRrhh, titulo: string, mensaje: string, accionUrl: string, claveBase: string, funcionarioId?: number) {
+  const repo = db.getRepository(NotificacionRrhh);
+  for (const uid of [...new Set(usuarioIds)]) {
+    const claveDedupe = `${claveBase}|U${uid}`;
+    try {
+      if (await repo.count({ where: { claveDedupe } as any })) continue;
+      await repo.insert({
+        tipo, prioridad: PrioridadNotificacion.MEDIA, titulo: titulo.slice(0, 300), mensaje, accionUrl, claveDedupe,
+        funcionario: funcionarioId ? { id: funcionarioId } : null, usuarioDestino: { id: uid }, fechaGenerada: new Date(),
+      } as any);
+    } catch (e) {
+      console.warn('[solicitudes] no se pudo crear el aviso:', (e as any)?.message);
+    }
+  }
+}
+
 export function registerSolicitudesRrhhHandlers(ds: DataSource, getCurrentUser: () => Usuario | null) {
   const cargar = async (db: Db, id: number) => {
     const s = await db.getRepository(SolicitudRrhh).findOne({ where: { id } as any, relations: ['funcionario', 'funcionario.persona', 'resueltoPor'] });
     if (!s) fail('NO_ENCONTRADO', 'SOLICITUD NO ENCONTRADA');
     return s;
+  };
+  /** Aviso al funcionario de la solicitud (a su usuario). */
+  const avisarFuncionario = async (s: SolicitudRrhh, tipo: TipoNotificacionRrhh, titulo: string, mensaje: string, clave: string) => {
+    const f = await ds.getRepository(Funcionario).findOne({ where: { id: s.funcionario.id } as any, relations: ['usuario'] });
+    const uid = (f as any)?.usuario?.id;
+    if (uid) await avisar(ds, [uid], tipo, titulo, mensaje, '/rrhh/mis-solicitudes', clave, s.funcionario.id);
   };
   const vista = async (s: SolicitudRrhh) => {
     const msgs = await ds.getRepository(SolicitudMensaje).find({ where: { solicitud: { id: s.id } } as any, relations: ['autor'], order: { id: 'ASC' } as any });
@@ -174,7 +215,10 @@ export function registerSolicitudesRrhhHandlers(ds: DataSource, getCurrentUser: 
     await validarVale(ds, func, d);
     const repo = ds.getRepository(SolicitudRrhh);
     const s = await repo.save(repo.create({ tipo: SolicitudTipo.VALE, funcionario: { id: func.id } as any, estado: SolicitudEstado.PENDIENTE, datos: JSON.stringify(d), createdBy: { id: user.id } } as any));
-    return vista(await cargar(ds, (s as any).id));
+    const v = await vista(await cargar(ds, (s as any).id));
+    await avisar(ds, (await usuariosConPermiso(ds, P_SOL.GESTIONAR)).filter((u) => u !== user.id), TipoNotificacionRrhh.SOLICITUD_NUEVA,
+      `Solicitud de vale de ${v.funcionario}`, `Pide ${d.monto}${d.nota ? `: ${d.nota}` : ''}`, '/rrhh/solicitudes', `SOL_NUEVA|${v.id}`, func.id);
+    return v;
   });
 
   ipcMain.handle('sol-cancelar', async (_e, id: number) => {
@@ -217,6 +261,7 @@ export function registerSolicitudesRrhhHandlers(ds: DataSource, getCurrentUser: 
       await moverEstado(m, s.id, [SolicitudEstado.PENDIENTE], { estado: SolicitudEstado.CONSULTA });
       await m.getRepository(SolicitudMensaje).insert({ solicitud: { id: s.id }, autor: { id: user.id }, texto: t.slice(0, 1000), createdBy: { id: user.id } } as any);
     });
+    await avisarFuncionario(s, TipoNotificacionRrhh.SOLICITUD_CONSULTA, 'Te consultaron sobre tu solicitud de vale', t, `SOL_CONSULTA|${s.id}|${Date.now()}`);
     return vista(await cargar(ds, s.id));
   });
 
@@ -228,6 +273,7 @@ export function registerSolicitudesRrhhHandlers(ds: DataSource, getCurrentUser: 
     await ds.transaction((m) => moverEstado(m, s.id, [...SOLICITUD_ESTADOS_ABIERTOS], {
       estado: SolicitudEstado.RECHAZADA, respuesta: t.slice(0, 1000), resueltoPor: { id: user.id }, resueltoEn: new Date(),
     }));
+    await avisarFuncionario(s, TipoNotificacionRrhh.SOLICITUD_RESUELTA, 'Tu solicitud de vale fue rechazada', t, `SOL_RESUELTA|${s.id}`);
     return vista(await cargar(ds, s.id));
   });
 
@@ -252,6 +298,8 @@ export function registerSolicitudesRrhhHandlers(ds: DataSource, getCurrentUser: 
       } as any));
       await m.getRepository(SolicitudRrhh).update({ id: s.id } as any, { valeId: (vale as any).id } as any);
     });
+    await avisarFuncionario(s, TipoNotificacionRrhh.SOLICITUD_RESUELTA, 'Tu vale fue autorizado',
+      'Ya está autorizado: retiralo en caja.', `SOL_RESUELTA|${s.id}`);
     return vista(await cargar(ds, s.id));
   });
 }

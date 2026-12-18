@@ -121,6 +121,10 @@ async function main() {
   let s: any = await call('sol-crear', vale(500000));
   ok(s.estado === 'PENDIENTE' && s.datos.monto === 500000, 'solicitud creada PENDIENTE');
   await rechaza(call('sol-crear', vale(100000)), 'YA_HAY_UNA', 'segunda abierta → YA_HAY_UNA');
+  const { NotificacionRrhh } = E('rrhh/notificacion-rrhh.entity');
+  const notifs = async (u: any, tipo: string) => ds.getRepository(NotificacionRrhh).count({ where: { usuarioDestino: { id: u.id }, tipo } as any });
+  ok((await notifs(camila.u, 'SOLICITUD_NUEVA')) === 1 && (await notifs(david.u, 'SOLICITUD_NUEVA')) === 1 && (await notifs(ana.u, 'SOLICITUD_NUEVA')) === 0,
+    'aviso SOLICITUD_NUEVA a los que gestionan (no al que pide)');
   disp = await call('sol-vale-disponible');
   ok(disp.pendiente === 500000 && disp.disponible === 600000, 'la solicitud abierta descuenta del disponible', disp);
 
@@ -145,6 +149,7 @@ async function main() {
   ok(Number(vales[0]?.monto) === 500000 && !!(vales[0] as any)?.autorizadoPor && (vales[0] as any).esAdelanto === true, 'vale SOLICITADO autorizado, adelanto, sin mover caja');
   s = (await call('sol-mis-solicitudes'))[0];
   ok(s.estado === 'APROBADA' && s.valeId === vales[0]?.id, 'solicitud APROBADA y enlazada al vale');
+  ok((await notifs(ana.u, 'SOLICITUD_CONSULTA')) === 1 && (await notifs(ana.u, 'SOLICITUD_RESUELTA')) === 1, 'al funcionario le llegan la consulta y la resolución');
 
   console.log('\n[3] lo propio, rechazar y cancelar');
   const sd: any = await como(david.u, () => call('sol-crear', vale(100000)));
