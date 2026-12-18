@@ -368,6 +368,10 @@ export function registerPdvEgresosHandlers(
           if (vale.estado === ValeEstado.DESCONTADO) {
             throw new Error('El vale ya fue descontado en una liquidación; no se puede anular.');
           }
+          // Ya incluido en una liquidación (aunque sea borrador): anularlo dejaría el descuento colgado.
+          if ((vale as any).liquidacionId) {
+            throw new Error(`El vale está incluido en la liquidación #${(vale as any).liquidacionId}; quitalo de la liquidación antes de anular el pago.`);
+          }
           // Si el egreso creó el vale → se anula. Si solo pagó un vale ya
           // solicitado → el vale vuelve a SOLICITADO (queda pendiente de pago).
           vale.estado = egreso.valeCreado ? ValeEstado.ANULADO : ValeEstado.SOLICITADO;

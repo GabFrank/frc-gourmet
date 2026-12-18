@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron';
 import { DataSource } from 'typeorm';
-import { ensurePermission } from '../utils/auth.utils';
+import { checkPermission, ensurePermission } from '../utils/auth.utils';
 import { NotificacionRrhh } from '../../src/app/database/entities/rrhh/notificacion-rrhh.entity';
 import { TipoNotificacionRrhh, PrioridadNotificacion } from '../../src/app/database/entities/rrhh/notificacion-rrhh-enums';
 import { Funcionario } from '../../src/app/database/entities/rrhh/funcionario.entity';
@@ -282,6 +282,13 @@ export function registerNotificacionesRrhhHandlers(
         .leftJoinAndSelect('funcionario.persona', 'persona')
         .leftJoinAndSelect('n.usuarioDestino', 'usuarioDestino')
         .orderBy('n.fechaGenerada', 'DESC');
+
+      // Sin RRHH_NOTIFICACIONES_VER solo se ven los avisos propios (los de solicitudes traen datos de empleados).
+      if (!(await checkPermission(dataSource, getCurrentUser, 'RRHH_NOTIFICACIONES_VER')).ok) {
+        const uid = getCurrentUser()?.id;
+        if (!uid) return [];
+        qb.andWhere('usuarioDestino.id = :yo', { yo: uid });
+      }
 
       if (filtros?.soloNoLeidas) {
         qb.andWhere('n.fechaLeida IS NULL');

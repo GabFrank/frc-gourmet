@@ -210,6 +210,13 @@ async function main() {
     await call('anular-egreso-caja', egresos[0].id, 'me equivoqué');
     const v2: any = await ds.getRepository(Vale).findOne({ where: { id: autorizado.id }, relations: ['autorizadoPor'] });
     ok(v2.estado === 'SOLICITADO' && v2.autorizadoPor?.id === camila.u.id, 'anular el egreso → el vale vuelve a autorizado pendiente');
+    await pagar();
+    const eg2: any = (await ds.getRepository(EgresoCaja).find({ where: { valeId: autorizado.id, estado: 'ACTIVO' } as any }))[0];
+    await ds.getRepository(Vale).update(autorizado.id, { liquidacionId: 999 } as any);
+    const e3 = await call('anular-egreso-caja', eg2.id, 'tarde').then(() => null, (x: any) => x);
+    ok(!!e3 && /liquidaci/i.test(String(e3.message)) && (await ds.getRepository(EgresoCaja).findOneBy({ id: eg2.id }) as any).estado === 'ACTIVO',
+      'no se anula el pago de un vale ya incluido en una liquidación (aunque sea borrador)');
+    await ds.getRepository(Vale).update(autorizado.id, { liquidacionId: null } as any);
   });
 
   console.log('\n[5] mis avisos (funcionario sin RRHH_NOTIFICACIONES_VER)');
@@ -221,6 +228,8 @@ async function main() {
   await call('marcar-mi-notificacion-leida', ajena.id);
   ok(!!(await ds.getRepository(NotificacionRrhh).findOneBy({ id: mios[0].id }) as any).fechaLeida
     && !(await ds.getRepository(NotificacionRrhh).findOneBy({ id: ajena.id }) as any).fechaLeida, 'marca leída la suya y no la ajena');
+  const viejo: any[] = await call('get-notificaciones-rrhh', {});
+  ok(viejo.length > 0 && viejo.every((n: any) => n.usuarioDestino?.id === ana.u.id), 'get-notificaciones-rrhh sin RRHH_NOTIFICACIONES_VER: solo los propios');
 
   await ds.destroy();
   console.log(`\n[sol-e2e] RESULTADO: ${passed} passed, ${failed} failed.`);
