@@ -132,12 +132,14 @@ async function main() {
   await como(camila.u, () => rechaza(call('sol-aprobar', s.id), 'ESTADO_CAMBIO', 'no se aprueba en CONSULTA'));
   s = await call('sol-responder-consulta', s.id, 'Para el viernes');
   ok(s.estado === 'PENDIENTE' && s.mensajes.length === 2, 'respuesta → vuelve a PENDIENTE');
-  // Dos aprobadores casi a la vez (mismo usuario fijo durante las dos llamadas: `como` es secuencial).
+  // Dos aprobaciones a la vez. En SQLite hay una sola conexión: dos transacciones simultáneas se pisan
+  // (el ROLLBACK de una deshace la otra), así que ahí se prueba en serie; en Postgres (pool), en paralelo.
   actual = camila.u;
-  const [r1, r2] = await Promise.allSettled([call('sol-aprobar', s.id), call('sol-aprobar', s.id)]);
+  const [r1, r2] = pgDb
+    ? await Promise.allSettled([call('sol-aprobar', s.id), call('sol-aprobar', s.id)])
+    : [await Promise.allSettled([call('sol-aprobar', s.id)]).then((x) => x[0]), await Promise.allSettled([call('sol-aprobar', s.id)]).then((x) => x[0])];
   actual = ana.u;
-  if (r1.status === 'rejected') console.error('r1', (r1 as any).reason?.code, (r1 as any).reason?.message);
-  if (r2.status === 'rejected') console.error('r2', (r2 as any).reason?.code, (r2 as any).reason?.message);
+  ok([r1, r2].filter((r) => r.status === 'rejected' && (r as any).reason?.code === 'ESTADO_CAMBIO').length === 1, 'la segunda aprobación → ESTADO_CAMBIO');
   const vales = await ds.getRepository(Vale).find({ where: { funcionario: { id: ana.f.id }, estado: 'SOLICITADO' } as any, relations: ['autorizadoPor'] });
   ok(vales.length === 1, 'doble aprobación → un solo vale', { r1: r1.status, r2: r2.status, n: vales.length });
   ok(Number(vales[0]?.monto) === 500000 && !!(vales[0] as any)?.autorizadoPor && (vales[0] as any).esAdelanto === true, 'vale SOLICITADO autorizado, adelanto, sin mover caja');
