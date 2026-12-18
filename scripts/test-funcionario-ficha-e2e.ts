@@ -76,6 +76,18 @@ async function main() {
   ok(await qr.hasTable('funcionario_ficha'), 'up (dos veces, idempotente) la vuelve a crear');
   await qr.release();
   ok((await ds.getRepository(Persona).count()) === 1 && (await ds.getRepository(Funcionario).count()) === 1, 'personas y funcionarios intactos');
+  const { NotificacionRrhh } = E('rrhh/notificacion-rrhh.entity');
+  await save(NotificacionRrhh, { tipo: 'CUMPLEANIOS', titulo: 'VIEJA', mensaje: 'x', fechaGenerada: new Date() });
+  const qr2 = ds.createQueryRunner();
+  await mig.up(qr2);
+  await qr2.release();
+  let tipoNuevoOk = true;
+  try { await save(NotificacionRrhh, { tipo: 'SOLICITUD_NUEVA', titulo: 'NUEVA', mensaje: 'x', fechaGenerada: new Date(), claveDedupe: 'SOL|1' }); } catch (e) { tipoNuevoOk = false; console.error(e); }
+  ok(tipoNuevoOk, 'notificaciones_rrhh acepta el tipo SOLICITUD_NUEVA');
+  ok((await ds.getRepository(NotificacionRrhh).count()) === 2, 'la notificación vieja sigue ahí');
+  let dedupe = false;
+  try { await save(NotificacionRrhh, { tipo: 'SOLICITUD_NUEVA', titulo: 'DUP', mensaje: 'x', fechaGenerada: new Date(), claveDedupe: 'SOL|1' }); } catch { dedupe = true; }
+  ok(dedupe, 'el índice único de clave_dedupe se mantuvo');
 
   const permisos = async (u: any, rol: string, codigos: string[]) => {
     const role: any = await save(Role, { descripcion: rol, activo: true });
