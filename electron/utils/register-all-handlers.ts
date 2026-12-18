@@ -76,6 +76,7 @@ import { registerDisciplinaReportesHandlers } from '../handlers/disciplina-repor
 import { registerFuncionesTareasHandlers } from '../handlers/funciones-tareas.handler';
 import { registerFuncionesTareasLecturaHandlers } from '../handlers/funciones-tareas-lectura.handler';
 import { registerFuncionarioFichaHandlers } from '../handlers/funcionario-ficha.handler';
+import { registerSolicitudesRrhhHandlers } from '../handlers/solicitudes-rrhh.handler';
 import { registerFuncionarioDocumentosHandlers } from '../handlers/funcionario-documentos.handler';
 import { registerAsistenciasHandlers } from '../handlers/asistencias.handler';
 import { registerAsistenciaFacialHandlers } from '../handlers/asistencia-facial.handler';
@@ -180,6 +181,7 @@ export function registerAllAppHandlers(opts: RegisterAllOptions): void {
   registerRrhhFuncionariosHandlers(dataSource, getCurrentUser); // RRHH Fase 1: Cargos + Funcionarios + Historicos
   registerFuncionarioDocumentosHandlers(dataSource, getCurrentUser); // RRHH Fase 1: Documentos del funcionario (filesystem)
   registerFuncionarioFichaHandlers(dataSource, getCurrentUser); // Solicitudes del funcionario: ficha completa (PLAN-solicitudes-funcionario)
+  registerSolicitudesRrhhHandlers(dataSource, getCurrentUser); // Solicitudes del funcionario: vale (crear, consultar, aprobar = autorizar)
   registerAsistenciasHandlers(dataSource, getCurrentUser); // RRHH Fase 2: Turnos + Asistencias + Penalizaciones
   registerDisciplinaHandlers(dataSource, getCurrentUser); // RRHH: Disciplina y Reconocimiento (faltas → Penalizacion [DR])
   registerDisciplinaVotacionHandlers(dataSource, getCurrentUser); // RRHH: DR votación anónima (agregados cifrados)
