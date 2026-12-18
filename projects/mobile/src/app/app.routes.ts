@@ -38,6 +38,7 @@ const RRHH_ITEMS: SectionItem[] = [
   // Solicitudes del funcionario (PLAN-solicitudes-funcionario): la ficha completa es requisito.
   { label: 'Mi perfil', icon: 'account_circle', path: '/rrhh/mi-perfil', enabled: true, permiso: 'RRHH_SOLICITUD_PROPIA' },
   { label: 'Mis solicitudes', icon: 'request_page', path: '/rrhh/mis-solicitudes', enabled: true, permiso: 'RRHH_SOLICITUD_PROPIA' },
+  { label: 'Mis avisos', icon: 'notifications', path: '/rrhh/mis-avisos', enabled: true, permiso: 'RRHH_SOLICITUD_PROPIA' },
   { label: 'Solicitudes', icon: 'inbox', path: '/rrhh/solicitudes', enabled: true, permiso: 'RRHH_SOLICITUD_GESTIONAR' },
   { label: 'Verificar tareas', icon: 'rule', path: '/rrhh/verificar-tareas', enabled: true, permiso: 'RRHH_FT_VERIFICAR' },
 ];
@@ -815,6 +816,12 @@ export const routes: Routes = [
         canActivate: [permisoGuard],
         data: { title: 'Mi perfil', permiso: 'RRHH_SOLICITUD_PROPIA' },
         loadComponent: () => import('./pages/rrhh/mi-perfil/mi-perfil.page').then((m) => m.MiPerfilPage),
+      },
+      {
+        path: 'rrhh/mis-avisos',
+        canActivate: [permisoGuard],
+        data: { title: 'Mis avisos', permiso: 'RRHH_SOLICITUD_PROPIA', propias: true },
+        loadComponent: () => import('./pages/rrhh/notificaciones/notificaciones-list.page').then((m) => m.NotificacionesListPage),
       },
       {
         path: 'rrhh/mis-solicitudes',
