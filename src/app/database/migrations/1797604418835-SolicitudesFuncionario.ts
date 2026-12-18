@@ -6,17 +6,9 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  *
  * - `funcionario_ficha` (1:1 con funcionarios): contacto de emergencia, salud y ubicación.
  * - `solicitudes_rrhh` y `solicitud_mensajes` (motor de solicitudes; hoy VALE).
- * - `gastos_caja.vale_id` (pago de un vale autorizado desde el PdV).
- * ADITIVA e idempotente: no toca filas existentes de `personas`, `funcionarios`, `vales` ni `gastos_caja`.
+ * El pago del vale autorizado reusa `pagar-vale-caja` (EgresoCaja tipo VALE): no hace falta columna nueva en el arqueo.
+ * ADITIVA e idempotente: no toca filas existentes de `personas`, `funcionarios` ni `vales`.
  */
-async function hasColumn(q: QueryRunner, table: string, column: string, isPg: boolean): Promise<boolean> {
-  if (isPg) {
-    const rows = await q.query(`SELECT 1 FROM information_schema.columns WHERE table_name = $1 AND column_name = $2`, [table, column]);
-    return rows.length > 0;
-  }
-  const rows = await q.query(`PRAGMA table_info("${table}")`);
-  return Array.isArray(rows) && rows.some((r: any) => r.name === column);
-}
 export class SolicitudesFuncionario1797604418835 implements MigrationInterface {
   name = 'SolicitudesFuncionario1797604418835';
 
@@ -71,10 +63,6 @@ export class SolicitudesFuncionario1797604418835 implements MigrationInterface {
     ].join(',\n  ')}\n)`);
     await q.query(`CREATE INDEX IF NOT EXISTS "IDX_solicitud_mensajes_solicitud" ON "${t}" ("solicitud_id")`);
 
-    if ((await q.hasTable('gastos_caja')) && !(await hasColumn(q, 'gastos_caja', 'vale_id', isPg))) {
-      await q.query(`ALTER TABLE "gastos_caja" ADD COLUMN "vale_id" integer NULL`);
-    }
-
     // SQLite: `notificaciones_rrhh.tipo` tiene un CHECK con la lista vieja de tipos; se reconstruye la tabla
     // (mismas columnas y filas) con los tipos nuevos de solicitudes. En Postgres la columna es varchar: no hace falta.
     if (!isPg && (await q.hasTable('notificaciones_rrhh'))) await this.ampliarTiposNotificacionSqlite(q);
@@ -107,15 +95,10 @@ export class SolicitudesFuncionario1797604418835 implements MigrationInterface {
   }
 
   /**
-   * Borra solo lo que crea esta migración. Antes de un down: exportar solicitudes_rrhh, solicitud_mensajes,
-   * funcionario_ficha y los gastos_caja con vale_id. `gastos_caja.vale_id` se quita con DROP COLUMN
-   * (Postgres y SQLite >= 3.35, sin reconstruir la tabla del arqueo); en SQLite viejo queda y es inocua.
+   * Borra solo lo que crea esta migración. Antes de un down: exportar solicitudes_rrhh,
+   * solicitud_mensajes y funcionario_ficha.
    */
   public async down(q: QueryRunner): Promise<void> {
-    const isPg = q.connection.options.type === 'postgres';
-    if (await hasColumn(q, 'gastos_caja', 'vale_id', isPg)) {
-      try { await q.query(`ALTER TABLE "gastos_caja" DROP COLUMN "vale_id"`); } catch { /* SQLite viejo: se deja */ }
-    }
     await q.query(`DROP INDEX IF EXISTS "IDX_solicitud_mensajes_solicitud"`);
     await q.query(`DROP TABLE IF EXISTS "solicitud_mensajes"`);
     await q.query(`DROP INDEX IF EXISTS "IDX_solicitudes_rrhh_func_estado"`);

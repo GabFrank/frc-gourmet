@@ -196,7 +196,7 @@ export function registerPdvEgresosHandlers(
       const userId = getCurrentUser()?.id;
       const vale = await qr.manager.findOne(Vale, {
         where: { id: Number(data.valeId) },
-        relations: ['funcionario', 'funcionario.persona', 'moneda'],
+        relations: ['funcionario', 'funcionario.persona', 'moneda', 'autorizadoPor'],
       });
       if (!vale) throw new Error(`Vale ${data.valeId} no encontrado.`);
       if (vale.estado !== ValeEstado.SOLICITADO) {
@@ -213,7 +213,9 @@ export function registerPdvEgresosHandlers(
       const upd = await qr.manager.getRepository(Vale)
         .createQueryBuilder()
         .update(Vale)
-        .set({ estado: ValeEstado.CONFIRMADO, formaPago: { id: formaPago.id } as any, autorizadoPor: userEntity || null })
+        // Un vale autorizado desde una solicitud (PLAN-solicitudes-funcionario) conserva a quien lo
+        // autorizó; el cajero que lo paga queda en el egreso. Los vales sin autorización la toman del cajero.
+        .set({ estado: ValeEstado.CONFIRMADO, formaPago: { id: formaPago.id } as any, autorizadoPor: (vale.autorizadoPor as any) || userEntity || null })
         .where('id = :id AND estado = :estado', { id: vale.id, estado: ValeEstado.SOLICITADO })
         .execute();
       if (!upd.affected) throw new Error('El vale ya fue pagado o cambió de estado.');

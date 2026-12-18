@@ -767,8 +767,6 @@ interface ElectronAPI {
   anularGasto: (id: number, motivo: string) => Promise<any>;
   editGasto: (gastoId: number, data: any) => Promise<any>;
   createPagoJornal: (data: any) => Promise<any[]>;
-  getValesAutorizadosPdv: () => Promise<any>;
-  pagarValePdv: (data: any) => Promise<any>;
   solBandeja: (filtros?: any) => Promise<any>;
   solConsultar: (id: number, texto: string) => Promise<any>;
   solRechazar: (id: number, motivo: string) => Promise<any>;
@@ -3495,12 +3493,6 @@ export class RepositoryIpcService extends RepositoryService {
   }
   createPagoJornal(data: any): Observable<any[]> {
     return from(this.api.createPagoJornal(data));
-  }
-  getValesAutorizadosPdv(): Observable<any> {
-    return from(this.api.getValesAutorizadosPdv());
-  }
-  pagarValePdv(data: any): Observable<any> {
-    return from(this.api.pagarValePdv(data));
   }
   solBandeja(filtros?: any): Observable<any> {
     return from(this.api.solBandeja(filtros));

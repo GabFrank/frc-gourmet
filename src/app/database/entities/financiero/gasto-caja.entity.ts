@@ -67,9 +67,6 @@ export class GastoCaja extends BaseModel {
   @Column({ name: 'beneficiario_nombre', type: 'varchar', length: 120, nullable: true })
   beneficiarioNombre?: string | null;
 
-  /** Vale autorizado que se pagó con este gasto (pago de vale desde el PdV, PLAN-solicitudes-funcionario). */
-  @Column({ name: 'vale_id', type: 'integer', nullable: true })
-  valeId?: number | null;
 
   /** Motivo obligatorio cuando el monto del jornal no es el `valorJornal` del funcionario. */
   @Column({ name: 'monto_motivo', type: 'varchar', length: 255, nullable: true })

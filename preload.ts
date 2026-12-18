@@ -3261,12 +3261,6 @@ contextBridge.exposeInMainWorld('api', {
     return await ipcRenderer.invoke('create-pago-jornal', data);
   },
   // Solicitudes del funcionario y ficha completa (PLAN-solicitudes-funcionario)
-  getValesAutorizadosPdv: async (): Promise<any> => {
-    return await ipcRenderer.invoke('get-vales-autorizados-pdv');
-  },
-  pagarValePdv: async (data: any): Promise<any> => {
-    return await ipcRenderer.invoke('pagar-vale-pdv', data);
-  },
   solBandeja: async (filtros?: any): Promise<any> => {
     return await ipcRenderer.invoke('sol-bandeja', filtros || {});
   },

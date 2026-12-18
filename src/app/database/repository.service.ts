@@ -824,8 +824,6 @@ export abstract class RepositoryService {
   // Gastos de la caja de venta (PdV) — distintos de los gastos de Caja Mayor.
   abstract createPagoJornal(data: any): Observable<any[]>;
   // Solicitudes del funcionario y ficha completa
-  abstract getValesAutorizadosPdv(): Observable<any>;
-  abstract pagarValePdv(data: any): Observable<any>;
   abstract solBandeja(filtros?: any): Observable<any>;
   abstract solConsultar(id: number, texto: string): Observable<any>;
   abstract solRechazar(id: number, motivo: string): Observable<any>;

@@ -39,7 +39,7 @@ Fuera de alcance, cada uno con su plan propio más adelante:
   - `respuesta`, `resuelto_por_id`, `resuelto_en`, `vale_id` (nullable), timestamps y created_by
   - Índice por (`funcionario_id`, `estado`) y por (`estado`, `tipo`).
 - **Tabla `solicitud_mensajes`:** `solicitud_id`, `autor_usuario_id`, `texto`, `created_at`. Es el hilo de «contestar».
-- **`gastos_caja`:** suma la columna `vale_id`, nullable, para el pago del vale desde el PdV.
+- ~~**`gastos_caja`:** suma la columna `vale_id`~~ (descartado en la implementación: ver «Pago del vale autorizado»).
 - **Seed idempotente:**
   - En `configuraciones_rrhh`: `VALE_SOLICITUD_PORCENTAJE_MAX` (NUMBER, 50 por defecto) y `SOLICITUDES_ACTIVAS` (BOOLEAN, false). La función llega apagada.
   - Permisos nuevos:
@@ -84,12 +84,7 @@ Fuera de alcance, cada uno con su plan propio más adelante:
 
 **Pago del vale autorizado:**
 - **Caja mayor:** se usa `confirmar-vale` como está hoy (caja mayor o banco).
-- **PdV:** canal nuevo `pagar-vale-pdv` en `gastos-caja.handler.ts` (permiso `VENTAS_PDV`). Va en la misma transacción y con las mismas guardas que `create-gasto-caja` (`assertCajaOperableConAjuste`). Hace esto:
-  - Exige un vale SOLICITADO.
-  - Crea el `GastoCaja` (categoría PERSONAL o ADELANTOS, `vale_id`, descripción `VALE #n <NOMBRE>`).
-  - Pasa el vale a CONFIRMADO con `movimientoId` nulo y la fecha del pago.
-  - Sigue el mismo patrón que el pago de jornal (#398).
-- `anular-gasto-caja`: si el gasto tiene `vale_id` y el vale sigue CONFIRMADO y sin liquidación, el vale vuelve a SOLICITADO en la misma transacción. Si ya está en una liquidación, no se puede anular y se avisa.
+- **PdV (cambio en la implementación, 18/12):** el PdV **ya tenía** el pago de un vale SOLICITADO desde el cajón: `pagar-vale-caja` en `pdv-egresos.handler.ts` (permiso `PDV_PAGAR_VALE`, Utilitarios › «Vale», `EgresoCaja` tipo VALE que entra al cierre, UPDATE condicional contra el doble pago, gate de caja abierta y de dispositivo) y `anular-egreso-caja`, que devuelve el vale a SOLICITADO y bloquea si ya está DESCONTADO. Se reusa ese camino en vez de crear `pagar-vale-pdv` sobre `GastoCaja`: sin columna nueva ni un segundo tipo de pago de vale en el arqueo. Único cambio: `pagar-vale-caja` ya no pisa `autorizadoPor` si el vale venía autorizado (queda quien aprobó; el cajero queda en el egreso).
 - Hay que verificar que la liquidación tome los vales CONFIRMADO sin movimiento de caja mayor, igual que hoy. Lleva prueba.
 
 **Avisos:**
@@ -116,11 +111,11 @@ Fuera de alcance, cada uno con su plan propio más adelante:
 - **RRHH › Solicitudes:** bandeja con filtros, detalle y las mismas acciones que en el celular.
 - **Ficha del funcionario:** pestaña «Emergencia y salud» (salud solo con el permiso) y pestaña «Ubicación» con «Abrir en Google Maps». Botón «Marcar ficha verificada».
 - **Vales:** los SOLICITADO que vienen de una solicitud se marcan con «Autorizado por X, pendiente de pago».
-- **PdV:** en Utilitarios, «Pagar vale autorizado». Lista los vales SOLICITADO autorizados, se elige uno y se paga desde la caja abierta. Usa el mismo diálogo de confirmación que el pago de jornal.
+- **PdV:** se usa el diálogo existente de Utilitarios › «Vale» (pagar un vale pendiente del funcionario). No hace falta pantalla nueva.
 - **Configuración RRHH:** el % máximo y el interruptor `SOLICITUDES_ACTIVAS`.
 
 ### 5. Documentación
-- Sección nueva en la guía de la API (página `gourmet-api-guia`): canales `sol-*`, `mi-ficha-*` y `pagar-vale-pdv`.
+- Sección nueva en la guía de la API (página `gourmet-api-guia`): canales `sol-*`, `mi-ficha-*` y `ficha-*` (el pago usa `pagar-vale-caja`, ya documentado).
 - Skill `frc-gourmet-expert`.
 
 ## Pruebas
@@ -130,8 +125,8 @@ Fuera de alcance, cada uno con su plan propio más adelante:
   - `mi-ficha-guardar` no deja cambiar el nombre o la CI ya cargados.
   - `sol-crear`: interruptor apagado, ficha incompleta, jornalero, inactivo, monto mayor al disponible, cálculo del disponible con un vale en R$ y una solicitud pendiente, y dos pendientes.
   - Aprobar, rechazar y consultar, sin permiso y con doble aprobación concurrente (un solo vale).
-  - `pagar-vale-pdv` crea el gasto, confirma el vale y rechaza un vale no SOLICITADO o la caja cerrada.
-  - `anular-gasto-caja` devuelve el vale a SOLICITADO y no lo deja si ya está liquidado.
+  - `pagar-vale-caja` paga el vale autorizado una sola vez, conserva a quien lo autorizó y rechaza la caja cerrada.
+  - `anular-egreso-caja` devuelve el vale a SOLICITADO, todavía autorizado.
   - Salud oculta sin permiso.
 - **Migración:** `up`/`down`/`up` en la copia de Don Franco (Postgres) y en SQLite, sin tocar `gastos_caja`, `vales` ni `personas` existentes. El seed es idempotente.
 - **De punta a punta en la copia de Don Franco, con capturas al propietario:**
