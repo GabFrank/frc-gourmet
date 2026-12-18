@@ -24,8 +24,9 @@ import { SOL_ESTADO_ETIQUETA, solMensajeError } from './solicitudes-mobile.utils
   template: `
     <div class="crud-page sb">
       <mat-button-toggle-group [(ngModel)]="filtro" (change)="cargar()">
-        <mat-button-toggle value="ABIERTAS">Abiertas</mat-button-toggle>
-        <mat-button-toggle value="">Todas</mat-button-toggle>
+        <mat-button-toggle value="">Abiertas</mat-button-toggle>
+        <mat-button-toggle value="APROBADA">Autorizadas</mat-button-toggle>
+        <mat-button-toggle value="RECHAZADA">Rechazadas</mat-button-toggle>
       </mat-button-toggle-group>
       <mat-progress-bar *ngIf="loading" mode="indeterminate"></mat-progress-bar>
       <p *ngIf="error" class="crud-error">{{ error }}</p>
@@ -73,7 +74,7 @@ export class SolicitudesBandejaPage implements OnInit {
   loading = false;
   guardando = false;
   error = '';
-  filtro = 'ABIERTAS';
+  filtro = '';
   lista: any[] = [];
   textos: Record<number, string | undefined> = {};
   readonly etiqueta = SOL_ESTADO_ETIQUETA;
@@ -84,8 +85,8 @@ export class SolicitudesBandejaPage implements OnInit {
     this.loading = true;
     this.error = '';
     try {
-      const todas: any[] = await ftCall('sol-bandeja', {});
-      this.lista = this.filtro === 'ABIERTAS' ? todas.filter((s) => s.estado === 'PENDIENTE' || s.estado === 'CONSULTA') : todas;
+      // Sin estado, el servidor devuelve las abiertas (pendientes y en consulta).
+      this.lista = await ftCall('sol-bandeja', this.filtro ? { estado: this.filtro } : {});
     } catch (e) {
       this.error = ftMensajeError(e, 'No se pudo cargar la bandeja');
     } finally {
