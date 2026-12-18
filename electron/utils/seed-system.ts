@@ -637,7 +637,8 @@ const ROLES_PLANTILLA: Array<{ descripcion: string; permisos: string[] }> = [
   {
     descripcion: 'COLABORADOR_DR',
     // Funciones y Tareas: el mismo público que vota en DR marca sus propias tareas.
-    permisos: ['RRHH_DR_VOTAR', 'RRHH_DR_MIS_DATOS', 'RRHH_FT_MARCAR_PROPIAS'],
+    // Solicitudes: completa su ficha y pide vales desde la app (PLAN-solicitudes-funcionario).
+    permisos: ['RRHH_DR_VOTAR', 'RRHH_DR_MIS_DATOS', 'RRHH_FT_MARCAR_PROPIAS', 'RRHH_SOLICITUD_PROPIA'],
   },
 ];
 
