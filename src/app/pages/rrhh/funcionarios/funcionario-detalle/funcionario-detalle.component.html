@@ -110,6 +110,28 @@
             </div>
           </mat-tab>
 
+          <mat-tab label="Ficha (app)">
+            <div class="tab-body" *ngIf="ficha; else sinFicha">
+              <div class="datos-grid">
+                <div class="full" *ngIf="ficha.faltantes?.length"><strong>Falta completar:</strong> {{ ficha.faltantes.join(', ') }}</div>
+                <div class="full" *ngIf="ficha.identidadSinVerificar"><strong>⚠ Nombre o CI cargados por el funcionario, sin verificar</strong></div>
+                <div><strong>Emergencia:</strong> {{ ficha.emergenciaNombre || '-' }} {{ ficha.emergenciaParentesco ? '(' + ficha.emergenciaParentesco + ')' : '' }}</div>
+                <div><strong>Tel. emergencia:</strong> {{ ficha.emergenciaTelefono || '-' }}</div>
+                <div *ngIf="ficha.grupoSanguineo !== undefined"><strong>Grupo sanguíneo:</strong> {{ ficha.grupoSanguineo || '-' }}</div>
+                <div *ngIf="ficha.condicionesSalud !== undefined" class="full"><strong>Enfermedades o alergias:</strong> {{ ficha.condicionesSalud || '-' }}</div>
+                <div class="full"><strong>Ubicación:</strong>
+                  <a *ngIf="ficha.lat != null" [href]="'https://www.google.com/maps?q=' + ficha.lat + ',' + ficha.lng" target="_blank" rel="noopener">Abrir en Google Maps</a>
+                  <span *ngIf="ficha.lat == null">-</span>
+                  <span *ngIf="ficha.direccionReferencia"> · {{ ficha.direccionReferencia }}</span>
+                </div>
+                <div class="full"><strong>Verificada:</strong> {{ ficha.verificadaEn ? (ficha.verificadaEn | date:'dd/MM/yyyy HH:mm') : 'No' }}
+                  <button mat-stroked-button *ngIf="!ficha.verificadaEn || ficha.identidadSinVerificar" (click)="verificarFicha()">Marcar ficha verificada</button>
+                </div>
+              </div>
+            </div>
+            <ng-template #sinFicha><div class="tab-body">Sin datos de la ficha (o sin permiso para verla).</div></ng-template>
+          </mat-tab>
+
           <mat-tab label="Historial Cargo">
             <div class="tab-body">
               <div *ngIf="loadingHistorico" class="spinner-container">
