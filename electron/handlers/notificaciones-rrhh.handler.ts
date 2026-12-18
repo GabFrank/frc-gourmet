@@ -299,6 +299,28 @@ export function registerNotificacionesRrhhHandlers(
     }
   });
 
+  // Avisos del usuario logueado (PWA, funcionario sin RRHH_NOTIFICACIONES_VER): solo los dirigidos a él.
+  // PLAN-solicitudes-funcionario: «tu vale fue autorizado», consultas, etc.
+  ipcMain.handle('mis-notificaciones-rrhh', async (_event, limit?: number) => {
+    const user = getCurrentUser();
+    if (!user?.id) throw new Error('SESIÓN REQUERIDA');
+    return await dataSource.getRepository(NotificacionRrhh).createQueryBuilder('n')
+      .where('n.usuario_destino_id = :uid', { uid: user.id })
+      .orderBy('n.fechaGenerada', 'DESC')
+      .take(Math.min(Number(limit) || 50, 200))
+      .getMany();
+  });
+
+  ipcMain.handle('marcar-mi-notificacion-leida', async (_event, id: number) => {
+    const user = getCurrentUser();
+    if (!user?.id) throw new Error('SESIÓN REQUERIDA');
+    await dataSource.getRepository(NotificacionRrhh).createQueryBuilder().update(NotificacionRrhh)
+      .set({ fechaLeida: new Date() } as any)
+      .where('id = :id AND usuario_destino_id = :uid AND fecha_leida IS NULL', { id: Number(id), uid: user.id })
+      .execute();
+    return { success: true };
+  });
+
   ipcMain.handle('marcar-notificacion-leida', async (_event, id: number) => {
     try {
       const repo = dataSource.getRepository(NotificacionRrhh);

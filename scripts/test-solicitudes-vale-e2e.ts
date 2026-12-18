@@ -28,6 +28,7 @@ import { getDataSourceOptions } from '../src/app/database/database.config';
 import { registerFuncionarioFichaHandlers } from '../electron/handlers/funcionario-ficha.handler';
 import { registerSolicitudesRrhhHandlers } from '../electron/handlers/solicitudes-rrhh.handler';
 import { registerPdvEgresosHandlers } from '../electron/handlers/pdv-egresos.handler';
+import { registerNotificacionesRrhhHandlers } from '../electron/handlers/notificaciones-rrhh.handler';
 import { computeResumenCaja } from '../electron/utils/resumen-caja.utils';
 import { clearPermissionCache } from '../electron/utils/auth.utils';
 import { SolicitudesFuncionario1797604418835 } from '../src/app/database/migrations/1797604418835-SolicitudesFuncionario';
@@ -208,6 +209,16 @@ async function main() {
     const v2: any = await ds.getRepository(Vale).findOne({ where: { id: autorizado.id }, relations: ['autorizadoPor'] });
     ok(v2.estado === 'SOLICITADO' && v2.autorizadoPor?.id === camila.u.id, 'anular el egreso → el vale vuelve a autorizado pendiente');
   });
+
+  console.log('\n[5] mis avisos (funcionario sin RRHH_NOTIFICACIONES_VER)');
+  registerNotificacionesRrhhHandlers(ds, () => actual);
+  const mios: any[] = await call('mis-notificaciones-rrhh');
+  ok(mios.length >= 2 && mios.every((n: any) => ['SOLICITUD_CONSULTA', 'SOLICITUD_RESUELTA'].includes(n.tipo)), 'Ana ve solo sus avisos', mios.map((n: any) => n.tipo));
+  await call('marcar-mi-notificacion-leida', mios[0].id);
+  const ajena: any = (await ds.getRepository(NotificacionRrhh).find({ where: { usuarioDestino: { id: camila.u.id } } as any }))[0];
+  await call('marcar-mi-notificacion-leida', ajena.id);
+  ok(!!(await ds.getRepository(NotificacionRrhh).findOneBy({ id: mios[0].id }) as any).fechaLeida
+    && !(await ds.getRepository(NotificacionRrhh).findOneBy({ id: ajena.id }) as any).fechaLeida, 'marca leída la suya y no la ajena');
 
   await ds.destroy();
   console.log(`\n[sol-e2e] RESULTADO: ${passed} passed, ${failed} failed.`);
