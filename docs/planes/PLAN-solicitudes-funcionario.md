@@ -151,7 +151,7 @@ Fuera de alcance, cada uno con su plan propio más adelante:
 - **Datos de salud:** tabla aparte y permiso propio. No van en listados, reportes ni en la API general.
 - **GPS:** necesita HTTPS (`app.frc-gourmet.com` lo es). En la red local sin HTTPS queda el mapa, el link o el texto.
 - **Activación:** llega apagado (`SOLICITUDES_ACTIVAS=false`). Se prende cuando Gabriel lo decida y estén cargados los permisos de los aprobadores.
-- **Adopción:** hacen falta usuarios para los 4 mensualeros que no tienen y que los 9 que nunca entraron cambien la clave. Es tarea de administración, fuera del código.
+- **Adopción:** hacen falta usuarios para los mensualeros que no tienen (hoy 4 funcionarios activos sin usuario) y que los 9 que nunca entraron cambien la clave. Es tarea de administración, fuera del código.
 
 ## Cómo se vuelve atrás
 - Apagar `SOLICITUDES_ACTIVAS`: no se crean más solicitudes. Los vales ya autorizados se siguen pagando o anulando desde Vales, como hoy.
