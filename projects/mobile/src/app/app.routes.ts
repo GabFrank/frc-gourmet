@@ -35,6 +35,8 @@ const RRHH_ITEMS: SectionItem[] = [
   { label: 'Aprobaciones DR', icon: 'rule', path: '/rrhh/disciplina/aprobaciones', enabled: true, permiso: 'RRHH_DR_APROBAR' },
   // Funciones y tareas (FT) — fase 4 mobile. Configuración y tablero están en desktop.
   { label: 'Mis tareas', icon: 'task_alt', path: '/rrhh/mis-tareas', enabled: true, permiso: 'RRHH_FT_MARCAR_PROPIAS' },
+  // Solicitudes del funcionario (PLAN-solicitudes-funcionario): la ficha completa es requisito.
+  { label: 'Mi perfil', icon: 'account_circle', path: '/rrhh/mi-perfil', enabled: true, permiso: 'RRHH_SOLICITUD_PROPIA' },
   { label: 'Verificar tareas', icon: 'rule', path: '/rrhh/verificar-tareas', enabled: true, permiso: 'RRHH_FT_VERIFICAR' },
 ];
 
@@ -805,6 +807,12 @@ export const routes: Routes = [
         canActivate: [permisoGuard],
         data: { title: 'Notificaciones', permiso: 'RRHH_NOTIFICACIONES_VER' },
         loadComponent: () => import('./pages/rrhh/notificaciones/notificaciones-list.page').then((m) => m.NotificacionesListPage),
+      },
+      {
+        path: 'rrhh/mi-perfil',
+        canActivate: [permisoGuard],
+        data: { title: 'Mi perfil', permiso: 'RRHH_SOLICITUD_PROPIA' },
+        loadComponent: () => import('./pages/rrhh/mi-perfil/mi-perfil.page').then((m) => m.MiPerfilPage),
       },
       {
         path: 'rrhh/mis-tareas',
