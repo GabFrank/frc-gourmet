@@ -67,7 +67,6 @@ export class GastoCaja extends BaseModel {
   @Column({ name: 'beneficiario_nombre', type: 'varchar', length: 120, nullable: true })
   beneficiarioNombre?: string | null;
 
-
   /** Motivo obligatorio cuando el monto del jornal no es el `valorJornal` del funcionario. */
   @Column({ name: 'monto_motivo', type: 'varchar', length: 255, nullable: true })
   montoMotivo?: string | null;
