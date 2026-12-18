@@ -45,6 +45,8 @@ import { HistoricoCargo } from './entities/rrhh/historico-cargo.entity';
 import { HistoricoSalario } from './entities/rrhh/historico-salario.entity';
 import { FuncionarioDocumento } from './entities/rrhh/funcionario-documento.entity';
 import { FuncionarioFicha } from './entities/rrhh/funcionario-ficha.entity';
+import { SolicitudRrhh } from './entities/rrhh/solicitudes/solicitud-rrhh.entity';
+import { SolicitudMensaje } from './entities/rrhh/solicitudes/solicitud-mensaje.entity';
 import { Turno } from './entities/rrhh/turno.entity';
 import { FuncionarioTurno } from './entities/rrhh/funcionario-turno.entity';
 import { Asistencia } from './entities/rrhh/asistencia.entity';
@@ -547,6 +549,8 @@ function getEntitiesList(): any[] {
       HistoricoSalario,
       FuncionarioDocumento,
       FuncionarioFicha,
+      SolicitudRrhh,
+      SolicitudMensaje,
       Turno,
       FuncionarioTurno,
       Asistencia,
