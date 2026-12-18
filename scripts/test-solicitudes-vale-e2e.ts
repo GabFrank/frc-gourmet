@@ -27,6 +27,8 @@ import { invokeHandlerWithContext } from '../electron/utils/handler-registry';
 import { getDataSourceOptions } from '../src/app/database/database.config';
 import { registerFuncionarioFichaHandlers } from '../electron/handlers/funcionario-ficha.handler';
 import { registerSolicitudesRrhhHandlers } from '../electron/handlers/solicitudes-rrhh.handler';
+import { registerGastosCajaHandlers } from '../electron/handlers/gastos-caja.handler';
+import { computeResumenCaja } from '../electron/utils/resumen-caja.utils';
 import { clearPermissionCache } from '../electron/utils/auth.utils';
 import { SolicitudesFuncionario1797604418835 } from '../src/app/database/migrations/1797604418835-SolicitudesFuncionario';
 
@@ -165,6 +167,55 @@ async function main() {
   const sb: any = await ds.getRepository(E('rrhh/solicitudes/solicitud-rrhh.entity').SolicitudRrhh).save({ tipo: 'VALE', funcionario: { id: ana.f.id }, estado: 'PENDIENTE', datos: JSON.stringify({ monto: 10000, monedaId: pyg.id }) } as any);
   const rb: any = await como(camila.u, () => call('sol-rechazar', sb.id, 'Cerramos el mes'));
   ok(rb.estado === 'RECHAZADA', 'con el interruptor apagado lo abierto se sigue resolviendo');
+
+  console.log('\n[4] pagar el vale autorizado desde el PdV');
+  const cajero = await mk('CAJERO', ['VENTAS_PDV', 'FINANCIERO_CAJA_VER']);
+  registerGastosCajaHandlers(ds, () => actual);
+  const { Caja } = E('financiero/caja.entity');
+  const { Conteo } = E('financiero/conteo.entity');
+  const { Dispositivo } = E('financiero/dispositivo.entity');
+  const { GastoCaja } = E('financiero/gasto-caja.entity');
+  let nDisp = 0;
+  const nuevaCaja = async () => {
+    const disp: any = await save(Dispositivo, { nombre: `TERMINAL ${++nDisp}`, activo: true });
+    const conteo: any = await save(Conteo, { activo: true, tipo: 'APERTURA', fecha: new Date() });
+    return save<any>(Caja, { estado: 'ABIERTO', activo: true, fechaApertura: new Date(), conteoApertura: { id: conteo.id }, dispositivo: { id: disp.id } });
+  };
+  const caja: any = await nuevaCaja();
+  const autorizado = vales[0];
+  await rechaza(call('pagar-vale-pdv', { cajaId: caja.id, valeId: autorizado.id }), 'FORBIDDEN', 'el funcionario sin VENTAS_PDV no paga');
+  const lista: any[] = await como(cajero.u, () => call('get-vales-autorizados-pdv'));
+  ok(lista.length === 1 && lista[0].id === autorizado.id && lista[0].monto === 500000 && lista[0].autorizadoPor === 'CAMILA', 'el PdV ve el vale autorizado pendiente', lista);
+  const sinAutorizar: any = await save(Vale, { funcionario: ana.f, monto: 1000, fecha: new Date(), moneda: pyg, estado: 'SOLICITADO', esAdelanto: true });
+  await como(cajero.u, async () => {
+    const e = await call('pagar-vale-pdv', { cajaId: caja.id, valeId: sinAutorizar.id }).then(() => null, (x: any) => x);
+    ok(!!e && /pendiente de pago/.test(String(e.message)), 'un vale sin autorizar no se paga en el PdV');
+    const cerrada: any = await nuevaCaja();
+    await ds.getRepository(Caja).update(cerrada.id, { estado: 'CERRADO', fechaCierre: new Date() } as any);
+    const e2 = await call('pagar-vale-pdv', { cajaId: cerrada.id, valeId: autorizado.id }).then(() => null, (x: any) => x);
+    ok(!!e2 && (await ds.getRepository(Vale).findOneBy({ id: autorizado.id }) as any).estado === 'SOLICITADO', 'caja cerrada → error y el vale sigue autorizado');
+    const pagos = pgDb
+      ? await Promise.allSettled([call('pagar-vale-pdv', { cajaId: caja.id, valeId: autorizado.id }), call('pagar-vale-pdv', { cajaId: caja.id, valeId: autorizado.id })])
+      : [await Promise.allSettled([call('pagar-vale-pdv', { cajaId: caja.id, valeId: autorizado.id })]).then((x) => x[0]), await Promise.allSettled([call('pagar-vale-pdv', { cajaId: caja.id, valeId: autorizado.id })]).then((x) => x[0])];
+    const gastos: any[] = await ds.getRepository(GastoCaja).find({ where: { valeId: autorizado.id } as any, relations: ['gastoCategoria', 'gastoCategoria.padre', 'funcionario'] });
+    ok(pagos.filter((r) => r.status === 'fulfilled').length === 1 && gastos.length === 1, 'doble pago → un solo gasto', { st: pagos.map((r) => r.status), n: gastos.length });
+    const g = gastos[0];
+    const v1: any = await ds.getRepository(Vale).findOneBy({ id: autorizado.id });
+    ok(v1.estado === 'CONFIRMADO' && !v1.movimientoId && !v1.liquidacionId, 'vale CONFIRMADO (lo descuenta la liquidación), sin caja mayor');
+    ok(Number(g.monto) === 500000 && g.funcionario?.id === ana.f.id && g.gastoCategoria?.nombre === 'VALES Y ADELANTOS' && g.gastoCategoria?.padre?.nombre === 'PERSONAL',
+      'gasto de caja con el vale, el funcionario y la categoría PERSONAL › VALES Y ADELANTOS', g);
+    const resumen: any = await computeResumenCaja(ds, caja.id);
+    const totalGastos = (resumen.gastos || []).reduce((t: number, x: any) => t + Number(x.monto ?? x.total ?? 0), 0);
+    ok(totalGastos === 500000, 'el pago entra en los gastos del cierre de caja', { totalGastos });
+    ok((await call('get-vales-autorizados-pdv')).every((x: any) => x.id !== autorizado.id), 'pagado → ya no aparece para pagar');
+    await call('anular-gasto-caja', g.id, 'me equivoqué');
+    ok((await ds.getRepository(Vale).findOneBy({ id: autorizado.id }) as any).estado === 'SOLICITADO', 'anular el gasto → el vale vuelve a autorizado pendiente');
+    const g2: any = await call('pagar-vale-pdv', { cajaId: caja.id, valeId: autorizado.id });
+    await ds.getRepository(Vale).update(autorizado.id, { liquidacionId: 999 } as any);
+    const e3 = await call('anular-gasto-caja', g2.id, 'tarde').then(() => null, (x: any) => x);
+    const g2b: any = await ds.getRepository(GastoCaja).findOneBy({ id: g2.id });
+    ok(!!e3 && /liquidaci/.test(String(e3.message)) && g2b.estado === 'ACTIVO', 'no se anula el pago de un vale ya liquidado');
+  });
 
   await ds.destroy();
   console.log(`\n[sol-e2e] RESULTADO: ${passed} passed, ${failed} failed.`);

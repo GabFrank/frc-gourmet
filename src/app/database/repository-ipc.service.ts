@@ -767,6 +767,15 @@ interface ElectronAPI {
   anularGasto: (id: number, motivo: string) => Promise<any>;
   editGasto: (gastoId: number, data: any) => Promise<any>;
   createPagoJornal: (data: any) => Promise<any[]>;
+  getValesAutorizadosPdv: () => Promise<any>;
+  pagarValePdv: (data: any) => Promise<any>;
+  solBandeja: (filtros?: any) => Promise<any>;
+  solConsultar: (id: number, texto: string) => Promise<any>;
+  solRechazar: (id: number, motivo: string) => Promise<any>;
+  solAprobar: (id: number, comentario?: string) => Promise<any>;
+  fichaGet: (funcionarioId: number) => Promise<any>;
+  fichaGuardar: (funcionarioId: number, data: any) => Promise<any>;
+  fichaVerificar: (funcionarioId: number) => Promise<any>;
   getJornalerosPdv: () => Promise<any>;
   getReporteJornales: (filtros?: any) => Promise<any>;
   createGastoCaja: (data: any) => Promise<any>;
@@ -3486,6 +3495,33 @@ export class RepositoryIpcService extends RepositoryService {
   }
   createPagoJornal(data: any): Observable<any[]> {
     return from(this.api.createPagoJornal(data));
+  }
+  getValesAutorizadosPdv(): Observable<any> {
+    return from(this.api.getValesAutorizadosPdv());
+  }
+  pagarValePdv(data: any): Observable<any> {
+    return from(this.api.pagarValePdv(data));
+  }
+  solBandeja(filtros?: any): Observable<any> {
+    return from(this.api.solBandeja(filtros));
+  }
+  solConsultar(id: number, texto: string): Observable<any> {
+    return from(this.api.solConsultar(id, texto));
+  }
+  solRechazar(id: number, motivo: string): Observable<any> {
+    return from(this.api.solRechazar(id, motivo));
+  }
+  solAprobar(id: number, comentario?: string): Observable<any> {
+    return from(this.api.solAprobar(id, comentario));
+  }
+  fichaGet(funcionarioId: number): Observable<any> {
+    return from(this.api.fichaGet(funcionarioId));
+  }
+  fichaGuardar(funcionarioId: number, data: any): Observable<any> {
+    return from(this.api.fichaGuardar(funcionarioId, data));
+  }
+  fichaVerificar(funcionarioId: number): Observable<any> {
+    return from(this.api.fichaVerificar(funcionarioId));
   }
   getJornalerosPdv(): Observable<any> {
     return from(this.api.getJornalerosPdv());

@@ -1751,6 +1751,33 @@ export class RepositoryHttpService extends RepositoryService {
   createPagoJornal(data: any): Observable<any[]> {
     return throwError(() => new Error(`RepositoryHttpService.createPagoJornal() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
+  getValesAutorizadosPdv(): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getValesAutorizadosPdv() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  pagarValePdv(data: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.pagarValePdv() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  solBandeja(filtros?: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.solBandeja() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  solConsultar(id: number, texto: string): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.solConsultar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  solRechazar(id: number, motivo: string): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.solRechazar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  solAprobar(id: number, comentario?: string): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.solAprobar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  fichaGet(funcionarioId: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.fichaGet() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  fichaGuardar(funcionarioId: number, data: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.fichaGuardar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  fichaVerificar(funcionarioId: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.fichaVerificar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
   getJornalerosPdv(): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.getJornalerosPdv() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }

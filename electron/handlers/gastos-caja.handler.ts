@@ -19,6 +19,7 @@ import {
   listarJornalerosPdv,
   reporteJornales,
 } from '../services/pago-jornal.service';
+import { liberarValeDeGasto, listarValesAutorizados, pagarValePdv } from '../services/vale-pdv.service';
 
 /**
  * Handlers de gastos pagados con el efectivo de la caja de venta (PdV).
@@ -133,6 +134,9 @@ export function registerGastosCajaHandlers(
         contexto: 'anular-gasto-caja',
         lock: 'read',
       });
+      // Pago de un vale autorizado: el vale vuelve a «autorizado, pendiente de pago». Va ANTES de
+      // guardar el gasto: si el vale ya se liquidó lanza, y en SQLite no hay transacción que deshaga.
+      await liberarValeDeGasto(manager, entity);
       const fila = await manager.getRepository(GastoCaja).save(entity);
       // Pago de jornal: la asistencia que creó el pago se va con él (nunca una de RRHH).
       await liberarAsistenciaDePago(manager, fila);
@@ -161,6 +165,29 @@ export function registerGastosCajaHandlers(
         lock: 'read',
       });
       return await crearPagoJornal(manager, data, cu?.id);
+    });
+  });
+
+  // ── Pago de vale autorizado (docs/planes/PLAN-solicitudes-funcionario.md) ──
+  // Aprobar la solicitud solo autoriza; la plata sale acá, de la caja del PdV.
+  ipcMain.handle('get-vales-autorizados-pdv', async () => {
+    await ensurePermission(dataSource, getCurrentUser, 'VENTAS_PDV');
+    return await listarValesAutorizados(dataSource.manager);
+  });
+
+  ipcMain.handle('pagar-vale-pdv', async (_event, data: any) => {
+    await ensurePermission(dataSource, getCurrentUser, 'VENTAS_PDV');
+    if (!data?.cajaId) throw new Error('Falta la caja');
+    if (!data?.valeId) throw new Error('Falta el vale');
+    const cu = getCurrentUser();
+    return await enTransaccionSiPostgres(dataSource, async (manager) => {
+      await assertCajaOperableConAjuste(manager, data.cajaId, undefined, {
+        dataSource,
+        getCurrentUser,
+        contexto: 'pagar-vale-pdv',
+        lock: 'read',
+      });
+      return await pagarValePdv(manager, data, cu?.id);
     });
   });
 

@@ -823,6 +823,16 @@ export abstract class RepositoryService {
   abstract editGasto(gastoId: number, data: any): Observable<any>;
   // Gastos de la caja de venta (PdV) — distintos de los gastos de Caja Mayor.
   abstract createPagoJornal(data: any): Observable<any[]>;
+  // Solicitudes del funcionario y ficha completa
+  abstract getValesAutorizadosPdv(): Observable<any>;
+  abstract pagarValePdv(data: any): Observable<any>;
+  abstract solBandeja(filtros?: any): Observable<any>;
+  abstract solConsultar(id: number, texto: string): Observable<any>;
+  abstract solRechazar(id: number, motivo: string): Observable<any>;
+  abstract solAprobar(id: number, comentario?: string): Observable<any>;
+  abstract fichaGet(funcionarioId: number): Observable<any>;
+  abstract fichaGuardar(funcionarioId: number, data: any): Observable<any>;
+  abstract fichaVerificar(funcionarioId: number): Observable<any>;
   abstract getJornalerosPdv(): Observable<any>;
   abstract getReporteJornales(filtros?: any): Observable<any>;
   abstract createGastoCaja(data: any): Observable<any>;
