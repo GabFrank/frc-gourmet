@@ -45,6 +45,7 @@
     "test:adicional-fraccion-244": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-adicional-fraccion-244.ts",
     "test:funcionario-ficha": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-funcionario-ficha.ts",
     "test:funcionario-ficha-e2e": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-funcionario-ficha-e2e.ts",
+    "test:solicitudes-vale-e2e": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-solicitudes-vale-e2e.ts",
     "test:pagos-online": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-pagos-online.ts",
     "test:pagos-bancard": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-pagos-bancard.ts",
     "test:pagos-dinelco": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-pagos-dinelco.ts",
