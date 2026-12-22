@@ -2470,8 +2470,17 @@ export class RepositoryHttpService extends RepositoryService {
   pagarAguinaldo(id: number, payload: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.pagarAguinaldo() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
-  anularPagoAguinaldo(id: number, motivo?: string): Observable<any> {
+  anularPagoAguinaldo(id: number, motivo?: string | { pagoId?: number; motivo?: string }): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.anularPagoAguinaldo() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  fijarMontoAguinaldo(id: number, payload: { monto: number | null; motivo?: string }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.fijarMontoAguinaldo() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  crearAguinaldoManual(payload: { funcionarioId: number; anio: number; monto: number; motivo: string }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.crearAguinaldoManual() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  getMovimientosAguinaldoSinEnlazar(filtros?: any): Observable<any[]> {
+    return throwError(() => new Error(`RepositoryHttpService.getMovimientosAguinaldoSinEnlazar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
   marcarAguinaldoPagadoExterno(id: number, payload: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.marcarAguinaldoPagadoExterno() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;

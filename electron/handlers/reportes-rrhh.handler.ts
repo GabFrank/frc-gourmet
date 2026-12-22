@@ -7,7 +7,8 @@ import { Vale } from '../../src/app/database/entities/rrhh/vale.entity';
 import { CuentaPorPagar } from '../../src/app/database/entities/financiero/cuenta-por-pagar.entity';
 import { CuentaPorPagarTipo, CuentaPorPagarEstado } from '../../src/app/database/entities/financiero/cuentas-por-pagar-enums';
 import { LiquidacionComision } from '../../src/app/database/entities/rrhh/liquidacion-comision.entity';
-import { Aguinaldo } from '../../src/app/database/entities/rrhh/aguinaldo.entity';
+import { Aguinaldo, montoAPagarAguinaldo } from '../../src/app/database/entities/rrhh/aguinaldo.entity';
+import { AguinaldoPago } from '../../src/app/database/entities/rrhh/aguinaldo-pago.entity';
 import { Funcionario } from '../../src/app/database/entities/rrhh/funcionario.entity';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
 import { LiquidacionItemTipo } from '../../src/app/database/entities/rrhh/liquidacion-item-tipo.enum';
@@ -364,11 +365,35 @@ export function registerReportesRrhhHandlers(
       relations: ['funcionario', 'funcionario.persona', 'funcionario.cargo'],
     });
     if (!ag) throw new Error(`Aguinaldo ${aguinaldoId} no encontrado`);
-    if (ag.estado !== 'APROBADO' && ag.estado !== 'PAGADO') throw new Error('El recibo se emite con el aguinaldo APROBADO o PAGADO');
+    if (!['APROBADO', 'PARCIAL', 'PAGADO'].includes(ag.estado)) throw new Error('El recibo se emite con el aguinaldo APROBADO, PARCIAL o PAGADO');
     const nomFun = getNombreFuncionario(ag.funcionario);
     const cargo = (ag.funcionario as any)?.cargo?.nombre || '';
-    const monto = Number(ag.montoCalculado || 0);
+    const monto = montoAPagarAguinaldo(ag);
     const fmt = (d?: Date | null) => (d ? new Date(d).toLocaleDateString() : 'N/A');
+    const gs = (n: number) => `GS ${Number(n).toLocaleString('es-PY', { maximumFractionDigits: 0 })}`;
+    const pagos = (await dataSource.getRepository(AguinaldoPago).find({
+      where: { aguinaldo: { id: ag.id } as any, anulado: false }, order: { fecha: 'ASC' },
+    })).map((p) => ({ ...p, monto: Number(p.monto) }));
+    const pagado = ag.liquidacionId && ag.estado === 'PAGADO' ? monto : pagos.reduce((s, p) => s + p.monto, 0);
+    const esManual = ag.montoManual !== null && ag.montoManual !== undefined;
+    const detalleMonto: any[] = esManual
+      ? [{ text: `Monto fijado a mano${ag.montoManualMotivo ? `: ${ag.montoManualMotivo}` : ''} (calculado: ${gs(Number(ag.montoCalculado || 0))})`, style: 'campo' }]
+      : [];
+    const tablaPagos: any[] = pagos.length ? [
+      { text: ' ' },
+      { text: 'PAGOS', bold: true, fontSize: 11 },
+      {
+        table: {
+          widths: ['auto', '*', 'auto'],
+          body: [
+            ['FECHA', 'FORMA', 'MONTO'],
+            ...pagos.map((p) => [fmt(p.fecha), (p.fuente === 'CUENTA_BANCARIA' ? 'BANCO' : 'CAJA MAYOR') + (p.externo ? ' (enlazado)' : ''), { text: gs(p.monto), alignment: 'right' }]),
+            [{ text: 'TOTAL PAGADO', bold: true }, '', { text: gs(pagado), bold: true, alignment: 'right' }],
+            [{ text: 'SALDO PENDIENTE', bold: true }, '', { text: gs(Math.max(0, monto - pagado)), bold: true, alignment: 'right' }],
+          ],
+        },
+      },
+    ] : [];
     const docDef: any = {
       content: [
         { text: 'RECIBO DE AGUINALDO', style: 'title' },
@@ -399,6 +424,8 @@ export function registerReportesRrhhHandlers(
           },
           layout: 'noBorders',
         },
+        ...detalleMonto,
+        ...tablaPagos,
         { text: 'Sueldo anual complementario. No descuenta IPS, vales ni préstamos.', style: 'campo' },
         { text: ' ' },
         { text: ' ' },
@@ -438,12 +465,13 @@ export function registerReportesRrhhHandlers(
       where: { anio },
       relations: ['funcionario', 'funcionario.persona'],
     });
-    const headers = ['FUNCIONARIO', 'AÑO', 'MESES TRABAJADOS', 'MONTO CALCULADO', 'ESTADO', 'FECHA PAGO'];
+    const headers = ['FUNCIONARIO', 'AÑO', 'MESES TRABAJADOS', 'MONTO CALCULADO', 'MONTO A PAGAR', 'ESTADO', 'FECHA PAGO'];
     const rows = data.map(a => [
       getNombreFuncionario(a.funcionario),
       a.anio,
       a.mesesTrabajados,
       Number(a.montoCalculado || 0),
+      montoAPagarAguinaldo(a),
       a.estado,
       a.fechaPago ? new Date(a.fechaPago).toLocaleDateString() : '',
     ]);
@@ -461,7 +489,7 @@ export function registerReportesRrhhHandlers(
       ...data.map(a => [
         getNombreFuncionario(a.funcionario),
         String(a.mesesTrabajados),
-        String(Number(a.montoCalculado || 0).toFixed(2)),
+        String(montoAPagarAguinaldo(a).toFixed(2)),
         a.estado,
       ]),
     ];

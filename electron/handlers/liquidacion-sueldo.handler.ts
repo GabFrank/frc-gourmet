@@ -11,7 +11,8 @@ import { LiquidacionComisionEstado } from '../../src/app/database/entities/rrhh/
 import { LiquidacionSueldoEstado } from '../../src/app/database/entities/rrhh/liquidacion-sueldo-estado.enum';
 import { LiquidacionItemTipo } from '../../src/app/database/entities/rrhh/liquidacion-item-tipo.enum';
 import { Bono } from '../../src/app/database/entities/rrhh/bono.entity';
-import { Aguinaldo, AguinaldoEstado } from '../../src/app/database/entities/rrhh/aguinaldo.entity';
+import { Aguinaldo, AguinaldoEstado, montoAPagarAguinaldo } from '../../src/app/database/entities/rrhh/aguinaldo.entity';
+import { AguinaldoPago } from '../../src/app/database/entities/rrhh/aguinaldo-pago.entity';
 import { VacacionVenta, VacacionVentaEstado } from '../../src/app/database/entities/rrhh/vacacion-venta.entity';
 import { Funcionario } from '../../src/app/database/entities/rrhh/funcionario.entity';
 import { Vale } from '../../src/app/database/entities/rrhh/vale.entity';
@@ -36,7 +37,7 @@ import { CajaMayorMovimiento } from '../../src/app/database/entities/financiero/
 import { TipoMovimiento } from '../../src/app/database/entities/financiero/caja-mayor-enums';
 import { Moneda } from '../../src/app/database/entities/financiero/moneda.entity';
 import { CuentaBancaria } from '../../src/app/database/entities/financiero/cuenta-bancaria.entity';
-import { MovimientoBancarioTipo } from '../../src/app/database/entities/financiero/movimiento-bancario.entity';
+import { MovimientoBancario, MovimientoBancarioTipo } from '../../src/app/database/entities/financiero/movimiento-bancario.entity';
 import { registrarMovimientoBancario } from '../utils/movimiento-bancario.utils';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
 import { setEntityUserTracking } from '../utils/entity.utils';
@@ -866,8 +867,8 @@ export async function generarBorradorLiquidacion(
       // SQLite no soporta FOR UPDATE (la transacción ya serializa la escritura).
       if (queryRunner.connection?.options?.type === 'postgres') aguiQb.setLock('pessimistic_write');
       const agui = await aguiQb.getOne();
-      if (agui && Number(agui.montoCalculado) > 0) {
-        await crearItem('AGUINALDO', `Aguinaldo ${agui.anio}`, Number(agui.montoCalculado), LiquidacionItemTipo.HABER, agui.id, 'AGUINALDO');
+      if (agui && montoAPagarAguinaldo(agui) > 0) {
+        await crearItem('AGUINALDO', `Aguinaldo ${agui.anio}`, montoAPagarAguinaldo(agui), LiquidacionItemTipo.HABER, agui.id, 'AGUINALDO');
         await queryRunner.manager.getRepository(Aguinaldo).update(agui.id, { liquidacionId: liq.id });
       }
     }
@@ -1777,7 +1778,23 @@ export function registerLiquidacionSueldoHandlers(
       .orderBy('a.anio', 'DESC');
     if (filtros?.anio) qb.andWhere('a.anio = :anio', { anio: filtros.anio });
     if (filtros?.funcionarioId) qb.andWhere('f.id = :fid', { fid: filtros.funcionarioId });
-    return await qb.getMany();
+    const lista = await qb.getMany();
+    if (!lista.length) return lista;
+    const pagos = await dataSource.getRepository(AguinaldoPago).createQueryBuilder('p')
+      .leftJoin('p.aguinaldo', 'a')
+      .addSelect('a.id')
+      .where('a.id IN (:...ids)', { ids: lista.map((a) => a.id) })
+      .orderBy('p.fecha', 'ASC')
+      .getMany();
+    return lista.map((a) => {
+      const propios = pagos.filter((p: any) => p.aguinaldo?.id === a.id).map((p: any) => ({ ...p, aguinaldo: undefined, monto: Number(p.monto) }));
+      const montoAPagar = montoAPagarAguinaldo(a);
+      // Pagado con una liquidación: no tiene líneas propias, cuenta entero.
+      const montoPagado = a.liquidacionId && a.estado === AguinaldoEstado.PAGADO
+        ? montoAPagar
+        : propios.filter((p: any) => !p.anulado).reduce((s: number, p: any) => s + p.monto, 0);
+      return Object.assign(a, { montoAPagar, montoPagado, saldoPendiente: Math.max(0, montoAPagar - montoPagado), pagos: propios });
+    });
   });
 
   /**
@@ -1829,7 +1846,7 @@ export function registerLiquidacionSueldoHandlers(
       const userId = getCurrentUser()?.id;
       const recalculado = await recalcularAguinaldo(queryRunner, agui.funcionario, agui.anio, userId, hoy);
       const a = recalculado || agui;
-      if (!(Number(a.montoCalculado) > 0)) throw new Error('El aguinaldo calculado es cero');
+      if (!(montoAPagarAguinaldo(a) > 0)) throw new Error('El aguinaldo calculado es cero: fijale el monto a mano');
       a.estado = AguinaldoEstado.APROBADO;
       a.aprobadoPorId = userId;
       a.fechaAprobacion = hoy;
@@ -1860,10 +1877,81 @@ export function registerLiquidacionSueldoHandlers(
     return await repo.save(agui);
   });
 
+  /** Fija (o quita, con monto null) el monto a pagar a mano, con motivo (PLAN-aguinaldo-manual-parcial). */
+  ipcMain.handle('fijar-monto-aguinaldo', async (_e, id: number, payload: any) => {
+    await ensurePermission(dataSource, getCurrentUser, 'RRHH_AGUINALDO_APROBAR');
+    const queryRunner = dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+    try {
+      const agui = await bloquearAguinaldo(queryRunner, id);
+      if (agui.liquidacionId) throw new Error(`El aguinaldo está incluido en la liquidación #${agui.liquidacionId}: sacalo de ahí primero`);
+      const pagado = await montoPagadoAguinaldo(queryRunner.manager, agui.id);
+      const userId = getCurrentUser()?.id;
+      if (payload?.monto === null) {
+        if (pagado > 0) throw new Error('El aguinaldo ya tiene pagos: no se puede quitar el monto manual');
+        agui.montoManual = null;
+        agui.montoManualMotivo = null;
+        agui.montoManualPorId = null;
+        (agui as any).montoManualEn = null;
+      } else {
+        const monto = Number(payload?.monto);
+        if (!(monto > 0)) throw new Error('El monto tiene que ser mayor a cero');
+        const motivo = String(payload?.motivo || '').trim();
+        if (!motivo) throw new Error('Falta el motivo del monto manual');
+        if (monto < pagado) throw new Error(`Ya se pagaron ${pagado}: el monto no puede ser menor`);
+        agui.montoManual = monto;
+        agui.montoManualMotivo = motivo;
+        agui.montoManualPorId = userId ?? null;
+        agui.montoManualEn = new Date();
+      }
+      await recalcularEstadoPagoAguinaldo(queryRunner.manager, agui);
+      await setEntityUserTracking(dataSource, agui, userId, true);
+      await queryRunner.manager.save(Aguinaldo, agui);
+      await queryRunner.commitTransaction();
+      return agui;
+    } catch (e) {
+      await queryRunner.rollbackTransaction();
+      throw e;
+    } finally {
+      await queryRunner.release();
+    }
+  });
+
   /**
-   * Paga un aguinaldo APROBADO aparte del sueldo: monto entero, sin neteo de
-   * vales ni préstamos y sin IPS (como en FRC Comercial).
-   * payload: { fuente: 'CAJA_MAYOR' | 'CUENTA_BANCARIA', cajaMayorId, monedaId, formaPagoId } | { fuente, cuentaBancariaId }
+   * Crea el aguinaldo de cualquier funcionario (jornalero, sin liquidaciones)
+   * con monto a mano. Queda APROBADO: quien lo crea tiene el permiso de aprobar.
+   */
+  ipcMain.handle('crear-aguinaldo-manual', async (_e, payload: any) => {
+    await ensurePermission(dataSource, getCurrentUser, 'RRHH_AGUINALDO_APROBAR');
+    const funcionarioId = Number(payload?.funcionarioId);
+    const anio = Number(payload?.anio);
+    const monto = Number(payload?.monto);
+    const motivo = String(payload?.motivo || '').trim();
+    if (!funcionarioId || !anio) throw new Error('Faltan funcionario y año');
+    if (!(monto > 0)) throw new Error('El monto tiene que ser mayor a cero');
+    if (!motivo) throw new Error('Falta el motivo del monto manual');
+    const f = await dataSource.getRepository(Funcionario).findOne({ where: { id: funcionarioId } });
+    if (!f) throw new Error(`Funcionario ${funcionarioId} no encontrado`);
+    const repo = dataSource.getRepository(Aguinaldo);
+    const existe = await repo.findOne({ where: { funcionario: { id: funcionarioId } as any, anio } });
+    if (existe) throw new Error(`Ya existe el aguinaldo ${anio} de ese funcionario (#${existe.id}): fijale el monto`);
+    const userId = getCurrentUser()?.id;
+    const hoy = new Date();
+    const agui = repo.create({
+      funcionario: f, anio, montoCalculado: 0, mesesTrabajados: 0, estado: AguinaldoEstado.APROBADO,
+      montoManual: monto, montoManualMotivo: motivo, montoManualPorId: userId ?? null, montoManualEn: hoy,
+      aprobadoPorId: userId, fechaAprobacion: hoy,
+    });
+    await setEntityUserTracking(dataSource, agui, userId, false);
+    return await repo.save(agui);
+  });
+
+  /**
+   * Paga un aguinaldo APROBADO o PARCIAL aparte del sueldo, sin neteo de vales
+   * ni préstamos y sin IPS (como en FRC Comercial). Pago parcial y mixto:
+   * payload.lineas: [{ fuente: 'CAJA_MAYOR', monto, cajaMayorId, monedaId, formaPagoId } | { fuente: 'CUENTA_BANCARIA', monto, cuentaBancariaId }]
+   * Sin `lineas` (payload viejo): paga el saldo pendiente entero desde una fuente.
    */
   ipcMain.handle('pagar-aguinaldo', async (_e, id: number, payload: any) => {
     await ensurePermission(dataSource, getCurrentUser, 'RRHH_AGUINALDO_PAGAR');
@@ -1871,59 +1959,86 @@ export function registerLiquidacionSueldoHandlers(
     await queryRunner.connect();
     await queryRunner.startTransaction();
     try {
-      const qb = queryRunner.manager.getRepository(Aguinaldo).createQueryBuilder('a').where('a.id = :id', { id });
-      if (queryRunner.connection?.options?.type === 'postgres') qb.setLock('pessimistic_write');
-      const bloqueado = await qb.getOne();
-      if (!bloqueado) throw new Error(`Aguinaldo ${id} no encontrado`);
+      await bloquearAguinaldo(queryRunner, id);
       const agui = (await queryRunner.manager.findOne(Aguinaldo, {
         where: { id }, relations: ['funcionario', 'funcionario.persona', 'funcionario.monedaSalario'],
       }))!;
-      if (agui.estado !== AguinaldoEstado.APROBADO) throw new Error('Solo un aguinaldo APROBADO se puede pagar');
+      if (agui.estado !== AguinaldoEstado.APROBADO && agui.estado !== AguinaldoEstado.PARCIAL) {
+        throw new Error('Solo un aguinaldo APROBADO o PARCIAL se puede pagar');
+      }
       if (agui.liquidacionId) throw new Error(`El aguinaldo está incluido en la liquidación #${agui.liquidacionId}: se paga con ella`);
+
+      const saldo = montoAPagarAguinaldo(agui) - await montoPagadoAguinaldo(queryRunner.manager, agui.id);
+      if (!(saldo > 0)) throw new Error('El aguinaldo no tiene saldo pendiente');
+      const lineas: any[] = Array.isArray(payload?.lineas) && payload.lineas.length
+        ? payload.lineas
+        : [{ ...(payload || {}), monto: saldo }];
+      let total = 0;
+      for (const l of lineas) {
+        const m = Number(l?.monto);
+        if (!(m > 0)) throw new Error('Cada pago tiene que tener un monto mayor a cero');
+        total += m;
+      }
+      if (total > saldo + 0.001) throw new Error(`Los pagos (${total}) pasan el saldo pendiente (${saldo})`);
 
       const userId = getCurrentUser()?.id;
       const userEntity = userId ? await queryRunner.manager.findOne(Usuario, { where: { id: userId } }) : null;
-      const monto = Number(agui.montoCalculado);
       const nombre = `${agui.funcionario.persona?.nombre || ''} ${agui.funcionario.persona?.apellido || ''}`.trim();
       const obs = `AGUINALDO ${agui.anio} - ${nombre}`;
-      const fuente = payload?.fuente || 'CAJA_MAYOR';
+      const ahora = new Date();
 
-      if (fuente === 'CUENTA_BANCARIA') {
-        const cuentaBancariaId = payload?.cuentaBancariaId;
-        if (!cuentaBancariaId) throw new Error('Falta cuentaBancariaId');
-        const cb = await queryRunner.manager.findOne(CuentaBancaria, { where: { id: cuentaBancariaId } });
-        if (!cb) throw new Error('Cuenta bancaria no encontrada');
-        await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, -monto);
-        await registrarMovimientoBancario(queryRunner.manager, dataSource, {
-          cuentaBancariaId, tipo: MovimientoBancarioTipo.SALIDA_MANUAL, monto, observacion: obs, responsable: userEntity,
+      for (const l of lineas) {
+        const monto = Number(l.monto);
+        const fuente = l?.fuente || 'CAJA_MAYOR';
+        const pago = queryRunner.manager.create(AguinaldoPago, {
+          aguinaldo: { id: agui.id } as any, fuente, monto, fecha: ahora, externo: false, anulado: false,
+          observacion: l?.observacion || null,
         });
-        agui.cuentaBancariaId = cuentaBancariaId;
-        agui.fuentePago = 'CUENTA_BANCARIA';
-      } else {
-        const cajaMayorId = payload?.cajaMayorId;
-        const monedaId = payload?.monedaId || agui.funcionario.monedaSalario?.id;
-        const formaPagoId = payload?.formaPagoId;
-        if (!cajaMayorId || !monedaId || !formaPagoId) throw new Error('Faltan datos para el pago');
-        const mov = queryRunner.manager.create(CajaMayorMovimiento, {
-          cajaMayor: { id: cajaMayorId } as any,
-          tipoMovimiento: TipoMovimiento.EGRESO_SALARIO,
-          moneda: { id: monedaId } as any,
-          formaPago: { id: formaPagoId } as any,
-          monto,
-          fecha: new Date(),
-          observacion: obs,
-          aguinaldoId: agui.id,
-          responsable: userEntity || undefined,
-        });
-        await setEntityUserTracking(dataSource, mov, userId, false);
-        const movSaved = await queryRunner.manager.save(CajaMayorMovimiento, mov);
-        await actualizarSaldoCajaMayor(queryRunner, cajaMayorId, monedaId, formaPagoId, monto, TipoMovimiento.EGRESO_SALARIO);
-        agui.movimientoId = movSaved.id;
-        agui.fuentePago = 'CAJA_MAYOR';
+        if (fuente === 'CUENTA_BANCARIA') {
+          const cuentaBancariaId = Number(l?.cuentaBancariaId);
+          if (!cuentaBancariaId) throw new Error('Falta cuentaBancariaId');
+          const cb = await queryRunner.manager.findOne(CuentaBancaria, { where: { id: cuentaBancariaId } });
+          if (!cb) throw new Error('Cuenta bancaria no encontrada');
+          await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, -monto);
+          const mb = await registrarMovimientoBancario(queryRunner.manager, dataSource, {
+            cuentaBancariaId, tipo: MovimientoBancarioTipo.SALIDA_MANUAL, monto, observacion: obs, responsable: userEntity,
+          });
+          mb.aguinaldoId = agui.id;
+          await queryRunner.manager.save(MovimientoBancario, mb);
+          pago.cuentaBancariaId = cuentaBancariaId;
+          pago.movimientoBancarioId = mb.id;
+          agui.cuentaBancariaId = cuentaBancariaId;
+          agui.fuentePago = agui.fuentePago || 'CUENTA_BANCARIA';
+        } else if (fuente === 'CAJA_MAYOR') {
+          const cajaMayorId = l?.cajaMayorId;
+          const monedaId = l?.monedaId || agui.funcionario.monedaSalario?.id;
+          const formaPagoId = l?.formaPagoId;
+          if (!cajaMayorId || !monedaId || !formaPagoId) throw new Error('Faltan datos para el pago');
+          const mov = queryRunner.manager.create(CajaMayorMovimiento, {
+            cajaMayor: { id: cajaMayorId } as any,
+            tipoMovimiento: TipoMovimiento.EGRESO_SALARIO,
+            moneda: { id: monedaId } as any,
+            formaPago: { id: formaPagoId } as any,
+            monto,
+            fecha: ahora,
+            observacion: obs,
+            aguinaldoId: agui.id,
+            responsable: userEntity || undefined,
+          });
+          await setEntityUserTracking(dataSource, mov, userId, false);
+          const movSaved = await queryRunner.manager.save(CajaMayorMovimiento, mov);
+          await actualizarSaldoCajaMayor(queryRunner, cajaMayorId, monedaId, formaPagoId, monto, TipoMovimiento.EGRESO_SALARIO);
+          pago.cajaMayorMovimientoId = movSaved.id;
+          agui.movimientoId = agui.movimientoId || movSaved.id;
+          agui.fuentePago = agui.fuentePago || 'CAJA_MAYOR';
+        } else {
+          throw new Error(`Fuente de pago desconocida: ${fuente}`);
+        }
+        await setEntityUserTracking(dataSource, pago, userId, false);
+        await queryRunner.manager.save(AguinaldoPago, pago);
       }
 
-      agui.estado = AguinaldoEstado.PAGADO;
-      agui.fechaPago = new Date();
+      await recalcularEstadoPagoAguinaldo(queryRunner.manager, agui);
       await setEntityUserTracking(dataSource, agui, userId, true);
       await queryRunner.manager.save(Aguinaldo, agui);
       await queryRunner.commitTransaction();
@@ -1937,55 +2052,77 @@ export function registerLiquidacionSueldoHandlers(
     }
   });
 
-  /** Anula el pago aparte de un aguinaldo: devuelve el dinero a su origen y lo deja APROBADO. */
-  ipcMain.handle('anular-pago-aguinaldo', async (_e, id: number, motivo?: string) => {
+  /**
+   * Anula una línea de pago (payload.pagoId) o, sin pagoId, todas. Una línea
+   * generada acá devuelve el dinero a su origen (contra-asiento); una enlazada
+   * por fuera solo se desenlaza. El estado se recalcula (PAGADO → PARCIAL → APROBADO).
+   * Compatibilidad: el 2.º argumento puede ser el motivo (string).
+   */
+  ipcMain.handle('anular-pago-aguinaldo', async (_e, id: number, arg?: any) => {
     await ensurePermission(dataSource, getCurrentUser, 'RRHH_AGUINALDO_PAGAR');
+    const motivo: string | undefined = typeof arg === 'string' ? arg : arg?.motivo;
+    const pagoId: number | undefined = typeof arg === 'object' && arg?.pagoId ? Number(arg.pagoId) : undefined;
     const queryRunner = dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
     try {
-      const agui = await queryRunner.manager.findOne(Aguinaldo, { where: { id } });
-      if (!agui) throw new Error(`Aguinaldo ${id} no encontrado`);
-      if (agui.estado !== AguinaldoEstado.PAGADO) throw new Error('El aguinaldo no está pagado');
+      const agui = await bloquearAguinaldo(queryRunner, id);
       if (agui.liquidacionId) throw new Error(`Se pagó con la liquidación #${agui.liquidacionId}: anulá la liquidación`);
-      if (!agui.fuentePago) throw new Error('Este aguinaldo se marcó como pagado por fuera del sistema: no hay pago que anular');
+      const pagos = await queryRunner.manager.find(AguinaldoPago, {
+        where: { aguinaldo: { id: agui.id } as any, anulado: false, ...(pagoId ? { id: pagoId } : {}) },
+      });
+      if (!pagos.length) throw new Error(pagoId ? `Pago ${pagoId} no encontrado en este aguinaldo` : 'El aguinaldo no tiene pagos');
       const userId = getCurrentUser()?.id;
       const userEntity = userId ? await queryRunner.manager.findOne(Usuario, { where: { id: userId } }) : null;
       const obs = `ANULACION AGUINALDO #${agui.id}` + (motivo ? ` - ${motivo}` : '');
 
-      if (agui.fuentePago === 'CAJA_MAYOR' && agui.movimientoId) {
-        const movOriginal = await queryRunner.manager.findOne(CajaMayorMovimiento, {
-          where: { id: agui.movimientoId }, relations: ['cajaMayor', 'moneda', 'formaPago'],
-        });
-        if (!movOriginal) throw new Error('No se encontró el movimiento del pago');
-        const cajaMayorId = movOriginal.cajaMayor!.id;
-        const monedaId = movOriginal.moneda!.id;
-        const formaPagoId = movOriginal.formaPago!.id;
-        const contra = queryRunner.manager.create(CajaMayorMovimiento, {
-          cajaMayor: { id: cajaMayorId } as any,
-          tipoMovimiento: TipoMovimiento.AJUSTE_POSITIVO,
-          moneda: { id: monedaId } as any,
-          formaPago: { id: formaPagoId } as any,
-          monto: movOriginal.monto,
-          fecha: new Date(),
-          observacion: obs,
-          referenciaAnulacion: movOriginal,
-          aguinaldoId: agui.id,
-          responsable: userEntity || undefined,
-        });
-        await setEntityUserTracking(dataSource, contra, userId, false);
-        await queryRunner.manager.save(CajaMayorMovimiento, contra);
-        await actualizarSaldoCajaMayor(queryRunner, cajaMayorId, monedaId, formaPagoId, Number(movOriginal.monto), TipoMovimiento.AJUSTE_POSITIVO);
-      } else if (agui.fuentePago === 'CUENTA_BANCARIA' && agui.cuentaBancariaId) {
-        await ajustarSaldoCuentaBancaria(queryRunner.manager, agui.cuentaBancariaId, Number(agui.montoCalculado));
-        await registrarMovimientoBancario(queryRunner.manager, dataSource, {
-          cuentaBancariaId: agui.cuentaBancariaId, tipo: MovimientoBancarioTipo.AJUSTE_POSITIVO,
-          monto: Number(agui.montoCalculado), observacion: obs, responsable: userEntity,
-        });
+      for (const p of pagos) {
+        if (p.externo) {
+          if (p.cajaMayorMovimientoId) {
+            await queryRunner.manager.update(CajaMayorMovimiento, { id: p.cajaMayorMovimientoId }, { aguinaldoId: null as any });
+          }
+          if (p.movimientoBancarioId) {
+            await queryRunner.manager.update(MovimientoBancario, { id: p.movimientoBancarioId }, { aguinaldoId: null });
+          }
+        } else if (p.fuente === 'CAJA_MAYOR' && p.cajaMayorMovimientoId) {
+          const movOriginal = await queryRunner.manager.findOne(CajaMayorMovimiento, {
+            where: { id: p.cajaMayorMovimientoId }, relations: ['cajaMayor', 'moneda', 'formaPago'],
+          });
+          if (!movOriginal) throw new Error('No se encontró el movimiento del pago');
+          const cajaMayorId = movOriginal.cajaMayor!.id;
+          const monedaId = movOriginal.moneda!.id;
+          const formaPagoId = movOriginal.formaPago!.id;
+          const contra = queryRunner.manager.create(CajaMayorMovimiento, {
+            cajaMayor: { id: cajaMayorId } as any,
+            tipoMovimiento: TipoMovimiento.AJUSTE_POSITIVO,
+            moneda: { id: monedaId } as any,
+            formaPago: { id: formaPagoId } as any,
+            monto: movOriginal.monto,
+            fecha: new Date(),
+            observacion: obs,
+            referenciaAnulacion: movOriginal,
+            aguinaldoId: agui.id,
+            responsable: userEntity || undefined,
+          });
+          await setEntityUserTracking(dataSource, contra, userId, false);
+          await queryRunner.manager.save(CajaMayorMovimiento, contra);
+          await actualizarSaldoCajaMayor(queryRunner, cajaMayorId, monedaId, formaPagoId, Number(movOriginal.monto), TipoMovimiento.AJUSTE_POSITIVO);
+        } else if (p.fuente === 'CUENTA_BANCARIA' && p.cuentaBancariaId) {
+          await ajustarSaldoCuentaBancaria(queryRunner.manager, p.cuentaBancariaId, Number(p.monto));
+          await registrarMovimientoBancario(queryRunner.manager, dataSource, {
+            cuentaBancariaId: p.cuentaBancariaId, tipo: MovimientoBancarioTipo.AJUSTE_POSITIVO,
+            monto: Number(p.monto), observacion: obs, responsable: userEntity,
+          });
+        }
+        p.anulado = true;
+        p.observacion = (p.observacion ? p.observacion + ' | ' : '') + obs;
+        await setEntityUserTracking(dataSource, p, userId, true);
+        await queryRunner.manager.save(AguinaldoPago, p);
       }
 
-      agui.estado = AguinaldoEstado.APROBADO;
-      for (const c of ['fechaPago', 'fuentePago', 'movimientoId', 'cuentaBancariaId']) (agui as any)[c] = null;
+      const quedan = await queryRunner.manager.count(AguinaldoPago, { where: { aguinaldo: { id: agui.id } as any, anulado: false } });
+      if (!quedan) for (const c of ['fechaPago', 'fuentePago', 'movimientoId', 'cuentaBancariaId']) (agui as any)[c] = null;
+      await recalcularEstadoPagoAguinaldo(queryRunner.manager, agui);
       agui.observacion = (agui.observacion ? agui.observacion + ' | ' : '') + obs;
       await setEntityUserTracking(dataSource, agui, userId, true);
       await queryRunner.manager.save(Aguinaldo, agui);
@@ -2000,8 +2137,10 @@ export function registerLiquidacionSueldoHandlers(
   });
 
   /**
-   * Plan B: el aguinaldo se pagó a mano (un egreso de Caja Mayor cargado antes
-   * de esta versión). Lo enlaza a ese movimiento y lo deja PAGADO, sin otro egreso.
+   * Enlaza un egreso hecho por fuera (Caja Mayor: movimientoId; banco:
+   * movimientoBancarioId) como una línea de pago, sin generar otro egreso. Se
+   * llama una vez por movimiento. No pisa el monto: suma al pagado hasta el saldo.
+   * payload.monto (opcional): cuánto del movimiento es aguinaldo (por defecto, todo).
    */
   ipcMain.handle('marcar-aguinaldo-pagado-externo', async (_e, id: number, payload: any) => {
     await ensurePermission(dataSource, getCurrentUser, 'RRHH_AGUINALDO_PAGAR');
@@ -2009,25 +2148,68 @@ export function registerLiquidacionSueldoHandlers(
     await queryRunner.connect();
     await queryRunner.startTransaction();
     try {
-      const agui = await queryRunner.manager.findOne(Aguinaldo, { where: { id } });
-      if (!agui) throw new Error(`Aguinaldo ${id} no encontrado`);
+      const agui = await bloquearAguinaldo(queryRunner, id);
       if (agui.estado === AguinaldoEstado.PAGADO) throw new Error('El aguinaldo ya está pagado');
       if (agui.liquidacionId) throw new Error(`El aguinaldo está incluido en la liquidación #${agui.liquidacionId}`);
-      const movimientoId = Number(payload?.movimientoId);
-      if (!movimientoId) throw new Error('Falta el movimiento de Caja Mayor del pago');
-      const mov = await queryRunner.manager.findOne(CajaMayorMovimiento, { where: { id: movimientoId } });
-      if (!mov) throw new Error(`Movimiento ${movimientoId} no encontrado`);
-      if (mov.aguinaldoId && mov.aguinaldoId !== agui.id) throw new Error('Ese movimiento ya está enlazado a otro aguinaldo');
-      if (mov.liquidacionSueldoId) throw new Error('Ese movimiento es el pago de una liquidación de sueldo');
-      mov.aguinaldoId = agui.id;
-      await queryRunner.manager.save(CajaMayorMovimiento, mov);
+      const movimientoId = Number(payload?.movimientoId) || 0;
+      const movimientoBancarioId = Number(payload?.movimientoBancarioId) || 0;
+      if (!movimientoId === !movimientoBancarioId) throw new Error('Pasá el movimiento de Caja Mayor o el bancario del pago (uno solo)');
       const userId = getCurrentUser()?.id;
-      agui.estado = AguinaldoEstado.PAGADO;
-      agui.montoCalculado = Number(mov.monto);
-      agui.fechaPago = mov.fecha || new Date();
-      agui.movimientoId = mov.id;
+
+      // Sin monto manual, un aguinaldo con calculado en cero no se puede enlazar (no hay saldo).
+      const saldo = montoAPagarAguinaldo(agui) - await montoPagadoAguinaldo(queryRunner.manager, agui.id);
+      let montoMov = 0;
+      let fecha: Date = new Date();
+      const pago = queryRunner.manager.create(AguinaldoPago, {
+        aguinaldo: { id: agui.id } as any, externo: true, anulado: false,
+        observacion: payload?.observacion || null,
+      } as any) as AguinaldoPago;
+
+      if (movimientoId) {
+        const mov = await queryRunner.manager.findOne(CajaMayorMovimiento, { where: { id: movimientoId } });
+        if (!mov) throw new Error(`Movimiento ${movimientoId} no encontrado`);
+        if (mov.aguinaldoId) throw new Error(mov.aguinaldoId === agui.id ? 'Ese movimiento ya está enlazado a este aguinaldo' : 'Ese movimiento ya está enlazado a otro aguinaldo');
+        if (mov.liquidacionSueldoId) throw new Error('Ese movimiento es el pago de una liquidación de sueldo');
+        if (!String(mov.tipoMovimiento).startsWith('EGRESO_')) throw new Error('Ese movimiento no es un egreso');
+        const anulado = await queryRunner.manager.count(CajaMayorMovimiento, { where: { referenciaAnulacion: { id: mov.id } as any } });
+        if (anulado) throw new Error('Ese movimiento está anulado');
+        montoMov = Number(mov.monto);
+        fecha = mov.fecha || fecha;
+        pago.fuente = 'CAJA_MAYOR';
+        pago.cajaMayorMovimientoId = mov.id;
+        mov.aguinaldoId = agui.id;
+        await queryRunner.manager.save(CajaMayorMovimiento, mov);
+      } else {
+        const mb = await queryRunner.manager.findOne(MovimientoBancario, { where: { id: movimientoBancarioId }, relations: ['cuentaBancaria'] });
+        if (!mb) throw new Error(`Movimiento bancario ${movimientoBancarioId} no encontrado`);
+        if (mb.aguinaldoId) throw new Error(mb.aguinaldoId === agui.id ? 'Ese movimiento ya está enlazado a este aguinaldo' : 'Ese movimiento ya está enlazado a otro aguinaldo');
+        if (mb.anulado) throw new Error('Ese movimiento está anulado');
+        if (mb.tipoMovimiento !== MovimientoBancarioTipo.SALIDA_MANUAL && mb.tipoMovimiento !== MovimientoBancarioTipo.AJUSTE_NEGATIVO) {
+          throw new Error('Ese movimiento bancario no es una salida');
+        }
+        montoMov = Number(mb.monto);
+        fecha = mb.fecha || fecha;
+        pago.fuente = 'CUENTA_BANCARIA';
+        pago.movimientoBancarioId = mb.id;
+        pago.cuentaBancariaId = mb.cuentaBancaria?.id ?? null;
+        mb.aguinaldoId = agui.id;
+        await queryRunner.manager.save(MovimientoBancario, mb);
+      }
+
+      const monto = payload?.monto !== undefined && payload?.monto !== null ? Number(payload.monto) : montoMov;
+      if (!(monto > 0)) throw new Error('El monto enlazado tiene que ser mayor a cero');
+      if (monto > montoMov + 0.001) throw new Error(`El monto (${monto}) pasa el del movimiento (${montoMov})`);
+      if (monto > saldo + 0.001) throw new Error(`El pago (${monto}) pasa el saldo pendiente del aguinaldo (${saldo})`);
+      pago.monto = monto;
+      pago.fecha = fecha;
+      await setEntityUserTracking(dataSource, pago, userId, false);
+      await queryRunner.manager.save(AguinaldoPago, pago);
+
+      if (movimientoId) agui.movimientoId = agui.movimientoId || movimientoId;
+      await recalcularEstadoPagoAguinaldo(queryRunner.manager, agui);
       agui.observacion = (agui.observacion ? agui.observacion + ' | ' : '') +
-        `Pagado por fuera (movimiento #${mov.id})` + (payload?.observacion ? ` - ${payload.observacion}` : '');
+        `Pago por fuera enlazado (${movimientoId ? 'caja mayor' : 'banco'} #${movimientoId || movimientoBancarioId})` +
+        (payload?.observacion ? ` - ${payload.observacion}` : '');
       await setEntityUserTracking(dataSource, agui, userId, true);
       await queryRunner.manager.save(Aguinaldo, agui);
       await queryRunner.commitTransaction();
@@ -2039,6 +2221,86 @@ export function registerLiquidacionSueldoHandlers(
       await queryRunner.release();
     }
   });
+
+  /**
+   * Egresos de Caja Mayor y salidas bancarias sin enlazar a un aguinaldo, con
+   * «AGUINALDO» (o `texto`) en la observación, desde el 1/12 del año (o `desde`).
+   */
+  ipcMain.handle('get-movimientos-aguinaldo-sin-enlazar', async (_e, filtros: any) => {
+    const anio = Number(filtros?.anio) || new Date().getFullYear();
+    const texto = String(filtros?.texto || 'AGUINALDO').toUpperCase();
+    const desde = filtros?.desde ? parseLocalDate(filtros.desde) : new Date(anio, 11, 1);
+    const like = `%${texto}%`;
+    const caja = await dataSource.getRepository(CajaMayorMovimiento).createQueryBuilder('m')
+      .leftJoinAndSelect('m.cajaMayor', 'cm')
+      .leftJoinAndSelect('m.moneda', 'mo')
+      .leftJoinAndSelect('m.formaPago', 'fp')
+      .where('m.aguinaldo_id IS NULL')
+      .andWhere('m.liquidacion_sueldo_id IS NULL')
+      .andWhere("m.tipo_movimiento LIKE 'EGRESO_%'")
+      .andWhere('UPPER(m.observacion) LIKE :like', { like })
+      .andWhere('m.fecha >= :desde', { desde })
+      .orderBy('m.fecha', 'ASC')
+      .getMany();
+    const banco = await dataSource.getRepository(MovimientoBancario).createQueryBuilder('b')
+      .leftJoinAndSelect('b.cuentaBancaria', 'cb')
+      .where('b.aguinaldo_id IS NULL')
+      .andWhere('b.anulado = :f', { f: false })
+      .andWhere('b.tipo_movimiento IN (:...tipos)', { tipos: [MovimientoBancarioTipo.SALIDA_MANUAL, MovimientoBancarioTipo.AJUSTE_NEGATIVO] })
+      .andWhere('UPPER(b.observacion) LIKE :like', { like })
+      .andWhere('b.fecha >= :desde', { desde })
+      .orderBy('b.fecha', 'ASC')
+      .getMany();
+    return [
+      ...caja.map((m: any) => ({
+        fuente: 'CAJA_MAYOR', movimientoId: m.id, fecha: m.fecha, monto: Number(m.monto), observacion: m.observacion,
+        cuenta: m.cajaMayor?.nombre || `Caja Mayor #${m.cajaMayor?.id ?? ''}`, moneda: m.moneda?.denominacion, formaPago: m.formaPago?.nombre,
+      })),
+      ...banco.map((b: any) => ({
+        fuente: 'CUENTA_BANCARIA', movimientoBancarioId: b.id, fecha: b.fecha, monto: Number(b.monto), observacion: b.observacion,
+        cuenta: b.cuentaBancaria?.nombre || b.cuentaBancaria?.numeroCuenta || `Cuenta #${b.cuentaBancaria?.id ?? ''}`,
+      })),
+    ];
+  });
+}
+
+/** Bloquea la fila del aguinaldo (Postgres) y la devuelve. */
+async function bloquearAguinaldo(queryRunner: any, id: number): Promise<Aguinaldo> {
+  const qb = queryRunner.manager.getRepository(Aguinaldo).createQueryBuilder('a').where('a.id = :id', { id });
+  if (queryRunner.connection?.options?.type === 'postgres') qb.setLock('pessimistic_write');
+  const agui = await qb.getOne();
+  if (!agui) throw new Error(`Aguinaldo ${id} no encontrado`);
+  return agui;
+}
+
+/** Suma de las líneas de pago no anuladas. */
+export async function montoPagadoAguinaldo(manager: any, aguinaldoId: number): Promise<number> {
+  const r = await manager.getRepository(AguinaldoPago).createQueryBuilder('p')
+    .select('COALESCE(SUM(p.monto), 0)', 'total')
+    .where('p.aguinaldo_id = :id', { id: aguinaldoId })
+    .andWhere('p.anulado = :f', { f: false })
+    .getRawOne();
+  return Math.round(Number(r?.total || 0) * 100) / 100;
+}
+
+/**
+ * Estado según lo pagado (no toca CALCULADO sin pagos ni los pagados con una
+ * liquidación): 0 → APROBADO, parte → PARCIAL, todo → PAGADO.
+ */
+async function recalcularEstadoPagoAguinaldo(manager: any, agui: Aguinaldo): Promise<void> {
+  if (agui.liquidacionId) return;
+  const pagado = await montoPagadoAguinaldo(manager, agui.id);
+  if (agui.estado === AguinaldoEstado.CALCULADO && pagado === 0) return;
+  const aPagar = montoAPagarAguinaldo(agui);
+  if (pagado <= 0) {
+    agui.estado = AguinaldoEstado.APROBADO;
+    (agui as any).fechaPago = null;
+  } else if (pagado + 0.001 < aPagar) {
+    agui.estado = AguinaldoEstado.PARCIAL;
+  } else {
+    agui.estado = AguinaldoEstado.PAGADO;
+    agui.fechaPago = agui.fechaPago || new Date();
+  }
 }
 
 /**

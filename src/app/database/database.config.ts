@@ -90,6 +90,7 @@ import { LiquidacionItem } from './entities/rrhh/liquidacion-item.entity';
 import { LiquidacionConcepto } from './entities/rrhh/liquidacion-concepto.entity';
 import { Bono } from './entities/rrhh/bono.entity';
 import { Aguinaldo } from './entities/rrhh/aguinaldo.entity';
+import { AguinaldoPago } from './entities/rrhh/aguinaldo-pago.entity';
 import { Vacacion } from './entities/rrhh/vacacion.entity';
 import { VacacionPeriodo } from './entities/rrhh/vacacion-periodo.entity';
 import { VacacionVenta } from './entities/rrhh/vacacion-venta.entity';
@@ -368,6 +369,7 @@ import { TiendaPagoDinelco1794900000000 } from './migrations/1794900000000-Tiend
 import { TiendaTarjetaGuardada1795000000000 } from './migrations/1795000000000-TiendaTarjetaGuardada';
 import { TicketDisenos1795200000000 } from './migrations/1795200000000-TicketDisenos';
 import { AguinaldoSeparado1795300000000 } from './migrations/1795300000000-AguinaldoSeparado';
+import { AguinaldoManualParcial1796200000000 } from './migrations/1796200000000-AguinaldoManualParcial';
 import { RedConveniosBase1795400000000 } from './migrations/1795400000000-RedConveniosBase';
 import { RedEmpresaPar, RedClaveEntrante, RedEnvio, RedRecibido } from './entities/red/red-convenios.entity';
 import { RedDeuda, RedDeudaEvento } from './entities/red/red-deuda.entity';
@@ -590,6 +592,7 @@ function getEntitiesList(): any[] {
       LiquidacionConcepto,
       Bono,
       Aguinaldo,
+      AguinaldoPago,
       Vacacion,
       VacacionPeriodo,
       VacacionVenta,
@@ -939,6 +942,7 @@ function getMigrations(driverType: 'sqlite' | 'postgres'): Function[] {
     RedConveniosVinculo1795800000000,
     RedConveniosVenta1796000000000,
     RedConveniosDescuentoAvisado1796100000000,
+    AguinaldoManualParcial1796200000000,
   ];
 }
 

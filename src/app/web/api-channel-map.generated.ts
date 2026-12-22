@@ -3,7 +3,7 @@
  * AUTO-GENERADO por scripts/generate-mobile-api-map.js — NO editar a mano.
  * Mapa método de window.api → canal IPC (extraído de preload.ts).
  * Regenerar tras tocar preload.ts: `node scripts/generate-mobile-api-map.js`.
- * Total: 925 métodos.
+ * Total: 928 métodos.
  */
 export const API_CHANNEL_MAP: Record<string, string> = {
   "abrirCajaDesdeConteo": "abrir-caja-desde-conteo",
@@ -100,6 +100,7 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "confirmarVale": "confirmar-vale",
   "contarPedidosOnlinePendientes": "contar-pedidos-online-pendientes",
   "countNotificacionesNoLeidas": "count-notificaciones-no-leidas",
+  "crearAguinaldoManual": "crear-aguinaldo-manual",
   "crearClienteRapido": "crear-cliente-rapido",
   "crearCompraSimplificada": "crear-compra-simplificada",
   "crearCompraSimplificadaCaja": "crear-compra-simplificada-caja",
@@ -359,6 +360,7 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "facturaImportProcess": "factura-import-process",
   "facturaImportReprocess": "factura-import-reprocess",
   "ficharFacial": "fichar-facial",
+  "fijarMontoAguinaldo": "fijar-monto-aguinaldo",
   "finalizarAjusteCaja": "finalizar-ajuste-caja",
   "finalizarCompra": "finalizar-compra",
   "fusionarClientes": "fusionar-clientes",
@@ -538,6 +540,7 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "getMonedasCambio": "get-monedas-cambio",
   "getMonedasCambioByMonedaOrigen": "get-monedas-cambio-by-moneda-origen",
   "getMotivosVale": "get-motivos-vale",
+  "getMovimientosAguinaldoSinEnlazar": "get-movimientos-aguinaldo-sin-enlazar",
   "getMovimientosCliente": "get-movimientos-cliente",
   "getMovimientosClienteStats": "get-movimientos-cliente-stats",
   "getMovimientosCuentaBancaria": "get-movimientos-cuenta-bancaria",
