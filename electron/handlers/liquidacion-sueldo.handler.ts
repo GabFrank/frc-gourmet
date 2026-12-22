@@ -2170,6 +2170,7 @@ export function registerLiquidacionSueldoHandlers(
         if (!mov) throw new Error(`Movimiento ${movimientoId} no encontrado`);
         if (mov.aguinaldoId) throw new Error(mov.aguinaldoId === agui.id ? 'Ese movimiento ya está enlazado a este aguinaldo' : 'Ese movimiento ya está enlazado a otro aguinaldo');
         if (mov.liquidacionSueldoId) throw new Error('Ese movimiento es el pago de una liquidación de sueldo');
+        if (mov.operacionFinancieraId) throw new Error('Ese movimiento es parte de una operación financiera (depósito, cambio...)');
         if (!String(mov.tipoMovimiento).startsWith('EGRESO_')) throw new Error('Ese movimiento no es un egreso');
         const anulado = await queryRunner.manager.count(CajaMayorMovimiento, { where: { referenciaAnulacion: { id: mov.id } as any } });
         if (anulado) throw new Error('Ese movimiento está anulado');
