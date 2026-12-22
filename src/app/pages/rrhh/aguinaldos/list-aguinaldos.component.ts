@@ -49,12 +49,15 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
               <button mat-stroked-button color="primary" (click)="load()">
                 <mat-icon>search</mat-icon> Buscar
               </button>
+              <button *appHasPermission="'RRHH_AGUINALDO_APROBAR'" mat-stroked-button color="primary" (click)="nuevo()">
+                <mat-icon>add</mat-icon> Nuevo aguinaldo
+              </button>
               <button *appHasPermission="'RRHH_LIQUIDACION_GENERAR'" mat-flat-button color="primary" (click)="recalcular()">
                 <mat-icon>calculate</mat-icon> Recalcular {{ anio }}
               </button>
             </div>
           </div>
-          <p class="info">Aguinaldo = salario base × meses trabajados en el año / 12 (proporcional desde el ingreso). Se aprueba desde diciembre y se paga aparte o, si se marca al generar, dentro del sueldo. Sin IPS.</p>
+          <p class="info">Aguinaldo = salario base × meses trabajados en el año / 12 (proporcional desde el ingreso). Se aprueba desde diciembre y se paga aparte o, si se marca al generar, dentro del sueldo. Sin IPS. El monto se puede fijar a mano (queda el calculado como referencia) y pagar en partes, desde varias fuentes, o enlazando egresos ya cargados.</p>
         </mat-card-content>
       </mat-card>
 
@@ -75,8 +78,23 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
               <td mat-cell *matCellDef="let a">{{ a.mesesTrabajados }}</td>
             </ng-container>
             <ng-container matColumnDef="monto">
-              <th mat-header-cell *matHeaderCellDef>Monto</th>
-              <td mat-cell *matCellDef="let a">{{ a.montoCalculado | number:'1.0-2' }}</td>
+              <th mat-header-cell *matHeaderCellDef>Calculado</th>
+              <td mat-cell *matCellDef="let a">{{ a.montoCalculado | number:'1.0-0' }}</td>
+            </ng-container>
+            <ng-container matColumnDef="aPagar">
+              <th mat-header-cell *matHeaderCellDef>A pagar</th>
+              <td mat-cell *matCellDef="let a">
+                <strong>{{ a.montoAPagar | number:'1.0-0' }}</strong>
+                <span *ngIf="a.montoManual != null" class="sub" [title]="a.montoManualMotivo || ''">a mano: {{ a.montoManualMotivo }}</span>
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="pagado">
+              <th mat-header-cell *matHeaderCellDef>Pagado</th>
+              <td mat-cell *matCellDef="let a">
+                {{ a.montoPagado | number:'1.0-0' }}
+                <span *ngIf="a.saldoPendiente > 0 && a.montoPagado > 0" class="sub">saldo {{ a.saldoPendiente | number:'1.0-0' }}</span>
+                <span *ngIf="a.pagos?.length" class="sub">{{ resumenPagos(a) }}</span>
+              </td>
             </ng-container>
             <ng-container matColumnDef="proyectado">
               <th mat-header-cell *matHeaderCellDef>Al 31/12</th>
@@ -98,19 +116,25 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
               <td mat-cell *matCellDef="let a">
                 <button mat-icon-button [matMenuTriggerFor]="menu"><mat-icon>more_vert</mat-icon></button>
                 <mat-menu #menu="matMenu">
+                  <button *appHasPermission="'RRHH_AGUINALDO_APROBAR'" mat-menu-item (click)="fijarMonto(a)" [disabled]="a.estado === 'PAGADO' || a.liquidacionId">
+                    <mat-icon>edit</mat-icon> Fijar monto
+                  </button>
                   <button *appHasPermission="'RRHH_AGUINALDO_APROBAR'" mat-menu-item (click)="aprobar(a)" [disabled]="a.estado !== 'CALCULADO'">
                     <mat-icon>check_circle</mat-icon> Aprobar
                   </button>
                   <button *appHasPermission="'RRHH_AGUINALDO_APROBAR'" mat-menu-item (click)="volverCalculado(a)" [disabled]="a.estado !== 'APROBADO' || a.liquidacionId">
                     <mat-icon>undo</mat-icon> Volver a calculado
                   </button>
-                  <button *appHasPermission="'RRHH_AGUINALDO_PAGAR'" mat-menu-item (click)="pagar(a)" [disabled]="a.estado !== 'APROBADO' || a.liquidacionId">
+                  <button *appHasPermission="'RRHH_AGUINALDO_PAGAR'" mat-menu-item (click)="pagar(a)" [disabled]="(a.estado !== 'APROBADO' && a.estado !== 'PARCIAL') || a.liquidacionId">
                     <mat-icon>payments</mat-icon> Pagar aparte
                   </button>
-                  <button *appHasPermission="'RRHH_AGUINALDO_PAGAR'" mat-menu-item (click)="anularPago(a)" [disabled]="a.estado !== 'PAGADO' || a.liquidacionId || !a.fuentePago">
-                    <mat-icon>block</mat-icon> Anular pago
+                  <button *appHasPermission="'RRHH_AGUINALDO_PAGAR'" mat-menu-item (click)="enlazar(a)" [disabled]="a.estado === 'PAGADO' || a.liquidacionId">
+                    <mat-icon>link</mat-icon> Enlazar pago hecho por fuera
                   </button>
-                  <button mat-menu-item (click)="recibo(a)" [disabled]="a.estado !== 'APROBADO' && a.estado !== 'PAGADO'">
+                  <button *appHasPermission="'RRHH_AGUINALDO_PAGAR'" mat-menu-item (click)="anularPago(a)" [disabled]="!pagosVigentes(a).length || a.liquidacionId">
+                    <mat-icon>block</mat-icon> Anular pagos
+                  </button>
+                  <button mat-menu-item (click)="recibo(a)" [disabled]="a.estado !== 'APROBADO' && a.estado !== 'PARCIAL' && a.estado !== 'PAGADO'">
                     <mat-icon>receipt_long</mat-icon> Recibo
                   </button>
                 </mat-menu>
@@ -140,7 +164,7 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
 export class ListAguinaldosComponent implements OnInit {
   aguinaldos: any[] = [];
   loading = false;
-  cols = ['anio', 'funcionario', 'meses', 'monto', 'proyectado', 'estado', 'fechaPago', 'acciones'];
+  cols = ['anio', 'funcionario', 'meses', 'monto', 'aPagar', 'pagado', 'estado', 'fechaPago', 'acciones'];
   anio: number = new Date().getFullYear();
 
   constructor(
@@ -216,8 +240,39 @@ export class ListAguinaldosComponent implements OnInit {
   }
 
   async anularPago(a: any): Promise<void> {
-    if (!(await this.confirmar('Anular pago', '¿Anular el pago del aguinaldo? El dinero vuelve a su origen y queda APROBADO.', 'Anular'))) return;
-    await this.ejecutar(this.repositoryService.anularPagoAguinaldo(a.id, 'Anulado desde Aguinaldos'), 'Pago anulado');
+    const msg = '¿Anular todos los pagos del aguinaldo? Lo pagado desde acá vuelve a su origen; '
+      + 'lo enlazado por fuera solo se desenlaza (el egreso queda como estaba). Queda APROBADO.';
+    if (!(await this.confirmar('Anular pagos', msg, 'Anular'))) return;
+    await this.ejecutar(this.repositoryService.anularPagoAguinaldo(a.id, 'Anulado desde Aguinaldos'), 'Pagos anulados');
+  }
+
+  async nuevo(): Promise<void> {
+    const { MontoAguinaldoDialogComponent } = await import('./monto-aguinaldo-dialog.component');
+    const existentes = this.aguinaldos.filter((a) => a.anio === this.anio).map((a) => a.funcionario?.id);
+    const ref = this.dialog.open(MontoAguinaldoDialogComponent, { data: { anio: this.anio, existentes } });
+    if (await firstValueFrom(ref.afterClosed())) this.load();
+  }
+
+  async fijarMonto(a: any): Promise<void> {
+    const { MontoAguinaldoDialogComponent } = await import('./monto-aguinaldo-dialog.component');
+    const ref = this.dialog.open(MontoAguinaldoDialogComponent, { data: { anio: a.anio, aguinaldo: a } });
+    if (await firstValueFrom(ref.afterClosed())) this.load();
+  }
+
+  async enlazar(a: any): Promise<void> {
+    const { EnlazarPagoAguinaldoDialogComponent } = await import('./enlazar-pago-aguinaldo-dialog.component');
+    const ref = this.dialog.open(EnlazarPagoAguinaldoDialogComponent, { data: { aguinaldo: a } });
+    if (await firstValueFrom(ref.afterClosed())) this.load();
+  }
+
+  pagosVigentes(a: any): any[] {
+    return (a.pagos || []).filter((p: any) => !p.anulado);
+  }
+
+  resumenPagos(a: any): string {
+    return this.pagosVigentes(a)
+      .map((p: any) => `${p.fuente === 'CUENTA_BANCARIA' ? 'banco' : 'caja'}${p.externo ? ' (enlazado)' : ''} ${Number(p.monto).toLocaleString('es-PY')}`)
+      .join(' + ');
   }
 
   async recibo(a: any): Promise<void> {
