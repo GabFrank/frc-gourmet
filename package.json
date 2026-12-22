@@ -81,6 +81,7 @@
     "test:cobro-parcial": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-cobro-parcial-e2e.ts",
     "test:funcionario-vales": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-funcionario-vales-e2e.ts",
     "test:vales-moneda-liquidacion": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-vales-moneda-liquidacion-e2e.ts",
+    "test:aguinaldo-manual-parcial": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-aguinaldo-manual-parcial-e2e.ts",
     "test:aguinaldo-separado": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-aguinaldo-separado-e2e.ts",
     "test:liquidacion-auto-aprobacion": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-liquidacion-auto-aprobacion-e2e.ts",
     "test:liquidacion-descuento-cpc": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-liquidacion-descuento-cpc-e2e.ts",

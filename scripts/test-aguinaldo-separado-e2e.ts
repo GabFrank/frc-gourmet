@@ -220,7 +220,10 @@ async function main() {
   const movManual: any = await save(CajaMayorMovimiento, { cajaMayor: caja, tipoMovimiento: 'EGRESO_SALARIO', moneda: pyg, formaPago, monto: 1500000, fecha: new Date(), observacion: 'AGUINALDO GLA a mano' });
   const agGp = await call('marcar-aguinaldo-pagado-externo', agG.id, { movimientoId: movManual.id });
   ok(agGp.estado === 'PAGADO' && agGp.movimientoId === movManual.id && (await get(CajaMayorMovimiento, movManual.id)).aguinaldoId === agG.id, 'marcar pagado por fuera: enlaza sin otro egreso', agGp);
-  await rejects(call('anular-pago-aguinaldo', agG.id), /por fuera/, 'pagado por fuera: no se anula desde acá');
+  // Desde PLAN-aguinaldo-manual-parcial: anular un pago enlazado solo lo desenlaza (sin contra-asiento).
+  const agGd = await call('anular-pago-aguinaldo', agG.id);
+  ok(agGd.estado === 'APROBADO' && !(await get(CajaMayorMovimiento, movManual.id)).aguinaldoId, 'pagado por fuera: anular lo desenlaza', agGd);
+  await call('marcar-aguinaldo-pagado-externo', agG.id, { movimientoId: movManual.id });
 
   // ===== G =====
   console.log('\n[G] Confirmar mes legado y permisos');

@@ -1069,7 +1069,10 @@ export abstract class RepositoryService {
   abstract aprobarAguinaldo(id: number): Observable<any>;
   abstract volverCalculadoAguinaldo(id: number): Observable<any>;
   abstract pagarAguinaldo(id: number, payload: any): Observable<any>;
-  abstract anularPagoAguinaldo(id: number, motivo?: string): Observable<any>;
+  abstract anularPagoAguinaldo(id: number, motivo?: string | { pagoId?: number; motivo?: string }): Observable<any>;
+  abstract fijarMontoAguinaldo(id: number, payload: { monto: number | null; motivo?: string }): Observable<any>;
+  abstract crearAguinaldoManual(payload: { funcionarioId: number; anio: number; monto: number; motivo: string }): Observable<any>;
+  abstract getMovimientosAguinaldoSinEnlazar(filtros?: any): Observable<any[]>;
   abstract marcarAguinaldoPagadoExterno(id: number, payload: any): Observable<any>;
   abstract getVacaciones(filtros?: any): Observable<any[]>;
   abstract getVacacion(id: number): Observable<any>;

@@ -53,4 +53,8 @@ export class MovimientoBancario extends BaseModel {
 
   @Column({ default: false })
   anulado!: boolean;
+
+  /** Aguinaldo al que se enlazó este egreso (pago hecho por fuera o línea de pago). */
+  @Column({ name: 'aguinaldo_id', type: 'int', nullable: true })
+  aguinaldoId?: number | null;
 }

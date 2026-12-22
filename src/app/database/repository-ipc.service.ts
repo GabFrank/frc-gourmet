@@ -1056,7 +1056,10 @@ interface ElectronAPI {
   aprobarAguinaldo: (id: number) => Promise<any>;
   volverCalculadoAguinaldo: (id: number) => Promise<any>;
   pagarAguinaldo: (id: number, payload: any) => Promise<any>;
-  anularPagoAguinaldo: (id: number, motivo?: string) => Promise<any>;
+  anularPagoAguinaldo: (id: number, motivo?: string | { pagoId?: number; motivo?: string }) => Promise<any>;
+  fijarMontoAguinaldo: (id: number, payload: { monto: number | null; motivo?: string }) => Promise<any>;
+  crearAguinaldoManual: (payload: { funcionarioId: number; anio: number; monto: number; motivo: string }) => Promise<any>;
+  getMovimientosAguinaldoSinEnlazar: (filtros?: any) => Promise<any[]>;
   marcarAguinaldoPagadoExterno: (id: number, payload: any) => Promise<any>;
 
   // RRHH - Vacaciones
@@ -4267,8 +4270,17 @@ export class RepositoryIpcService extends RepositoryService {
   pagarAguinaldo(id: number, payload: any): Observable<any> {
     return from(this.api.pagarAguinaldo(id, payload));
   }
-  anularPagoAguinaldo(id: number, motivo?: string): Observable<any> {
+  anularPagoAguinaldo(id: number, motivo?: string | { pagoId?: number; motivo?: string }): Observable<any> {
     return from(this.api.anularPagoAguinaldo(id, motivo));
+  }
+  fijarMontoAguinaldo(id: number, payload: { monto: number | null; motivo?: string }): Observable<any> {
+    return from(this.api.fijarMontoAguinaldo(id, payload));
+  }
+  crearAguinaldoManual(payload: { funcionarioId: number; anio: number; monto: number; motivo: string }): Observable<any> {
+    return from(this.api.crearAguinaldoManual(payload));
+  }
+  getMovimientosAguinaldoSinEnlazar(filtros?: any): Observable<any[]> {
+    return from(this.api.getMovimientosAguinaldoSinEnlazar(filtros));
   }
   marcarAguinaldoPagadoExterno(id: number, payload: any): Observable<any> {
     return from(this.api.marcarAguinaldoPagadoExterno(id, payload));

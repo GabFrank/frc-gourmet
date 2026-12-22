@@ -4062,8 +4062,17 @@ contextBridge.exposeInMainWorld('api', {
   pagarAguinaldo: async (id: number, payload: any): Promise<any> => {
     return await ipcRenderer.invoke('pagar-aguinaldo', id, payload);
   },
-  anularPagoAguinaldo: async (id: number, motivo?: string): Promise<any> => {
+  anularPagoAguinaldo: async (id: number, motivo?: string | { pagoId?: number; motivo?: string }): Promise<any> => {
     return await ipcRenderer.invoke('anular-pago-aguinaldo', id, motivo);
+  },
+  fijarMontoAguinaldo: async (id: number, payload: { monto: number | null; motivo?: string }): Promise<any> => {
+    return await ipcRenderer.invoke('fijar-monto-aguinaldo', id, payload);
+  },
+  crearAguinaldoManual: async (payload: { funcionarioId: number; anio: number; monto: number; motivo: string }): Promise<any> => {
+    return await ipcRenderer.invoke('crear-aguinaldo-manual', payload);
+  },
+  getMovimientosAguinaldoSinEnlazar: async (filtros?: any): Promise<any[]> => {
+    return await ipcRenderer.invoke('get-movimientos-aguinaldo-sin-enlazar', filtros);
   },
   marcarAguinaldoPagadoExterno: async (id: number, payload: any): Promise<any> => {
     return await ipcRenderer.invoke('marcar-aguinaldo-pagado-externo', id, payload);
