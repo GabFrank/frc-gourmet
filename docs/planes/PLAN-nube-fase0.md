@@ -101,3 +101,54 @@ Los datos bancarios viajan porque Gabriel lo decidió. Los compensan los control
 
 ## 13. Exclusiones: 20 columnas vs «23 candidatas»
 El conteo del borrador (23) eran entidades encontradas a mano. El escáner de `test:nube-copia-exclusiones` cuenta columnas con nombre de secreto: hoy 20, y todas tienen decisión (10 tablas enteras fuera, 3 columnas vaciadas y 10 «no sensibles» con motivo). Las tablas enteras fuera tienen varias de esas columnas cada una, por eso los números no coinciden. La salud del funcionario llega con el PR #407 (todavía sin mergear): cuando entre, su tabla se suma a `EXCLUIR_TABLAS` y el test falla hasta que se decida.
+
+## 14. Auditoría del PR #409 (24/12, sesión de la VM de Loom) — qué se cambió
+| # | Hallazgo | Cambio |
+|---|---|---|
+| 1 | `/var/lib/frc-nube` 700 root: postgres (999) y gourmet (1001) no escriben | Dueños por subcarpeta `pg` 999, `gourmet` 1001, `tmp` 999 (700); raíz 711. Se recomienda LUKS sobre archivo loop; gocryptfs solo con `allow_other` + `user_allow_other`. SELinux Enforcing: `container_file_t` (RUNBOOK 2). |
+| 2 | `copiar.sh` en el host contra 127.0.0.1:5433 no publicado | La copia corre en el contenedor `copia` (perfil `tareas`) dentro de la red `frc-nube`. **Ningún puerto publicado.** |
+| 3 | Root para `/etc/frc-nube`, montaje y systemd; `loom` sin sudo | RUNBOOK en tramo A (root: Gabriel o quien habilite) y tramo B (sin root). Secretos en `/etc/frc-nube/secretos` root:1500 0440 como *docker secrets* (no en el entorno). Grupo 1500 sin personas. |
+| 4 | Nadie crea roles, bases ni tablas | `deploy/nube/init/` (01-roles-y-bases.sql, 02-bandeja.sql, init.sh) idempotente; `test:nube-init` lo corre dos veces y prueba el primer ciclo con `nube_estado` vacío. |
+| 5 | Grupo docker = root | No se decide: sección 15 para que Gabriel lo acepte por escrito. |
+| 6 | Imagen y compose blandos | `read_only` + `tmpfs`, `cap_drop: ALL`, `no-new-privileges`, healthchecks (postgres, gourmet en la imagen), `depends_on` con `service_healthy`, límites de CPU/memoria, logs a journald. `postgres:16.6-bookworm`, `cloudflare/cloudflared:2024.12.2`, `debian:12.8-slim`, `node:20.18.1` solo en el build; digest al instalar. Node 18 / `--no-sandbox`: ver 15. |
+| 7 | La imagen no existe | Job `nube-imagen` (`release-job-nube-imagen.yml`) que Gabriel suma a `release.yml` (el bot no puede tocar workflows): paquete privado en ghcr con digest. La VM la baja con un PAT clásico solo `read:packages`, como root. No se construye en la VM. |
+| 8 | El origen confía solo en el túnel | `nube-acceso.ts`: cada pedido necesita `Cf-Access-Jwt-Assertion` RS256 válido (aud, iss, exp, nbf, kid, sin `alg none` ni HS256) contra las llaves de `<equipo>.cloudflareaccess.com/cdn-cgi/access/certs`. Personas → login + `NUBE_ACCESO`; service token → solo `/api/nube/pedidos/*`. `test:nube-puerta`. |
+| 9 | copiar.sh frágil | `flock`; alerta en todo fallo (trap), sin ventas, tabla excluida con filas, migración nueva, disco > 90 % (`vigilar-disco.sh`, corta la copia), memoria > 80 %; latido del worker (`latido_local`) para no alertar con la PC apagada. |
+| 10 | Login en solo lectura | Sesiones y refresh en `nube_bandeja.nube_sesion` (`sesiones-nube.ts`), no en la copia. `test:nube-login-copia` con usuarios reales de la copia de Don Franco: login, renovación (rotación, reuso → 401, dos a la vez → una gana), logout, inactivo, 0 INSERT/DELETE en la copia, rol `nube_lectura` → 42501. |
+| 11 | Copia más vieja que la imagen | 42703/42P01/42883/42704 → 409 «la copia de datos es de una versión anterior; vuelve a estar al día cuando el local se prende», 42501 → 403 solo lectura; el resto sigue 500. Con prueba. |
+| 12 | Vuelta atrás | Borrado seguro (`luksErase` / `shred`), revocación de PAT, service token, túnel, rol y ACL. Loom solo respalda `loom_*`; los PENDIENTES no tienen respaldo y **no se agrega** (decisión: duran hasta que el local se prende, no mueven plata y un respaldo sería otra copia de datos personales); al cerrar se le pasa la lista a Gabriel. |
+| 13 | Paso 3.0 | `tailscale status/ping`, `pg_isready` desde contenedor, ACL Headscale solo `100.64.0.3 → local:5432`, `pg_hba` /32, Postgres local ≤ 16 (RUNBOOK 1). |
+
+## 15. Riesgo residual — para que Gabriel lo acepte por escrito antes de instalar
+1. **El grupo docker equivale a root.** Todas las sesiones de la VM y el lanzador de Loom están en `docker`. Quien tenga una sesión puede montar `/var/lib/frc-nube`, leer los secretos (`docker run -v /etc/frc-nube:/x`) o entrar a Postgres. Con la VM encendida y el volumen abierto, **el cifrado no protege nada**: solo protege el disco apagado, un snapshot o un respaldo de la VM. La separación real es **de red** (red Docker propia, sin puertos, ACL de malla) y de **personas** (quién tiene sesión en la VM).
+   Mitigaciones que sí hay: contenedores sin root, `read_only`, `cap_drop ALL`, `no-new-privileges`; secretos como archivos 0440 fuera del entorno; rol `nube_lectura` sin escritura; Access + login + `NUBE_ACCESO`; auditoría de logins y pedidos; ningún dato de salud, clave ni token copiado.
+   Mitigación que no está y Gabriel puede pedir: sacar `loom` y las sesiones de bots del grupo `docker` (usar Docker rootless o `sudo` con lista cerrada), o llevar la nube a una VM propia.
+2. **Datos bancarios y sueldos** viajan porque Gabriel lo decidió (sección 9); con el punto 1, cualquiera con sesión en la VM puede leerlos.
+3. **`TUNNEL_TOKEN`** queda en el entorno de cloudflared (visible con `docker inspect`). Con `cloudflared ≥ 2025.4` se pasa a `--token-file`; quien lo tiene puede levantar otro conector del túnel, pero detrás sigue Access.
+4. **Electron 24 / Chromium 112 / Node 18.14 sin soporte**, y la app corre con `--no-sandbox`. En la nube no se abre ninguna página remota en un renderer (Electron solo levanta el servidor HTTP), por eso el riesgo es el de Node 18 en el servidor. Subir Electron es un cambio de toda la app, local incluido, y va en un plan aparte.
+5. **Lecturas sin permiso propio**: de unos 323 métodos de lectura, unos 270 no piden permiso (en el local alcanza con estar logueado). En la nube los cubre la puerta (`NUBE_ACCESO` + Access): quien entre ve casi todo, incluidos `export-*` de reportes de RRHH.
+6. Copia de hasta 10 min de atraso (o la última con el local apagado): se ve en la barra.
+
+**Texto para aceptar:** «Acepto el riesgo residual de la sección 15 del PLAN-nube-fase0 (fecha). Quienes tienen sesión en la VM de Loom: …».
+
+## 16. Pasada adversarial sobre los 46 archivos (24/12)
+**Arreglado en esta vuelta:** comandas, pagos y avisos de WhatsApp que arrancaban también en la nube (ahora no corren schedulers ni seeds en `cloud-readonly`); el login escribía en la copia (sesiones a la bandeja); carrera al escribir `nube_estado` (upsert); doble entrega en `tomarPendientes` (`FOR UPDATE SKIP LOCKED`, probado con dos workers a la vez); un resultado repetido pisaba un APLICADO (transiciones cerradas); CORS reflejaba cualquier origen con credenciales (en la nube solo `NUBE_ORIGEN`, sin credenciales); rutas públicas, de dispositivos, de reset de clave y de red abiertas en la nube (cerradas); `export-*` de reportes de RRHH sin permiso (solo con `NUBE_ACCESO`, ver 15.5); zona horaria fija `America/Asuncion` en contenedores y Postgres; bloqueo de login por usuario (5 fallos → 429).
+**Abierto (anotado, no frena la fase 0):**
+- Límite de tasa del login: el bucket anónimo es por IP y detrás de cloudflared todas las personas comparten la del contenedor si no se toma `cf-connecting-ip`; alguien con Access podría agotar los 30/min de todos. Mitigado por Access (pocos emails) y el bloqueo por usuario.
+- `mustChangePassword`: en la nube no se puede cambiar la clave; los 7 de cocina que nunca entraron no pueden usar la nube hasta cambiarla en el local.
+- El cambio de copia A/B corta las consultas en vuelo (503 de unos segundos).
+- El worker del local no trata un 409 de la nube como resuelto: reintenta hasta el tope.
+- Los permisos `nube-*` se leen de la copia (hasta 10 min de atraso); el local los revalida en vivo al aplicar el vale.
+- `/api/files/:id`: no hay archivos en `/data`, devuelve 404.
+- El secreto JWT de la nube se genera en `/data` (volumen cifrado), no en los secretos.
+- `TRUST_PROXY=true` solo es seguro porque no hay puertos publicados.
+- Los topes de vales (por funcionario y por usuario por día) solo están probados en SQLite.
+- Alguien con Access pero sin cuenta de Gourmet ve solo la pantalla de login (los RPC dan 401/403).
+- Dos pedidos de vale a la vez para el mismo funcionario: el tope se valida en el local, en la transacción que crea el vale; el uuid evita duplicados.
+
+## 17. Decisiones abiertas para Gabriel
+1. Aceptar el riesgo residual (15) o pedir sacar las sesiones del grupo `docker` / VM propia.
+2. Quién hace el tramo A (root) además de Gabriel.
+3. PAT clásico `read:packages` para ghcr (o volver público el paquete de la imagen, que no trae datos).
+4. Lista de emails de Access y a qué usuarios de Gourmet se les da `NUBE_ACCESO`.
+5. Sumar el job `nube-imagen` a `release.yml` (el bot no puede tocar workflows).
