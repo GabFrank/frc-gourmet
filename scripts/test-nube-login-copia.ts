@@ -47,7 +47,13 @@ async function main() {
   psql('postgres', `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('nube_test_copia','nube_test_bandeja')`);
   psql('postgres', 'DROP DATABASE IF EXISTS nube_test_copia');
   psql('postgres', 'DROP DATABASE IF EXISTS nube_test_bandeja');
-  psql('postgres', `CREATE DATABASE nube_test_copia TEMPLATE ${ORIGEN}`);
+  // TEMPLATE exige que nadie esté conectado al origen: otra suite puede estar leyéndolo (test:all en paralelo).
+  for (let i = 0; ; i++) {
+    try { psql('postgres', `CREATE DATABASE nube_test_copia TEMPLATE ${ORIGEN}`); break; } catch (e) {
+      if (i >= 20) throw e;
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
   psql('postgres', 'CREATE DATABASE nube_test_bandeja');
   psql('postgres', `DO $$BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='nube_test_lectura') THEN CREATE ROLE nube_test_lectura LOGIN PASSWORD 'x'; END IF; END$$`);
   // Lo mismo que hace copiar.sh: tablas de secretos vacías y grants de solo lectura.
