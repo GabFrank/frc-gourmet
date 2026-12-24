@@ -150,8 +150,10 @@ export function ultimaMigracionImagen(copia: DataSource): number {
 export async function anotarVersionImagen(copia: DataSource, b: DataSource): Promise<number> {
   const ts = ultimaMigracionImagen(copia);
   if (ts > 0) {
-    await b.query(`DELETE FROM "nube_estado" WHERE "clave" = 'migracion_imagen'`);
-    await b.query(`INSERT INTO "nube_estado" ("clave","valor") VALUES ('migracion_imagen', $1)`, [String(ts)]);
+    await b.query(
+      `INSERT INTO "nube_estado" ("clave","valor") VALUES ('migracion_imagen', $1) ON CONFLICT ("clave") DO UPDATE SET "valor" = excluded."valor"`,
+      [String(ts)],
+    );
   }
   return ts;
 }

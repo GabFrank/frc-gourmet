@@ -1,0 +1,20 @@
+# Gourmet Nube: levanta postgres, gourmet y cloudflared. Lo instala root (RUNBOOK, tramo A).
+# Requiere el volumen cifrado montado: si /var/lib/frc-nube no está montado, no arranca.
+[Unit]
+Description=FRC Gourmet Nube (fase 0)
+Requires=docker.service
+After=docker.service network-online.target
+RequiresMountsFor=/var/lib/frc-nube
+ConditionPathIsMountPoint=/var/lib/frc-nube
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/frc-nube
+EnvironmentFile=/etc/frc-nube/compose.env
+ExecStart=/usr/bin/docker compose up -d --wait --remove-orphans postgres gourmet cloudflared
+ExecStop=/usr/bin/docker compose down
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

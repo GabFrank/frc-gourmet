@@ -11,7 +11,8 @@ import {
   revokeAllForUser,
 } from '../utils/refresh-token.utils';
 import { invokeHandler } from '../utils/handler-registry';
-import { modoNubeLectura } from './nube-lectura';
+import { modoNubeLectura, PERMISO_NUBE_ACCESO } from './nube-lectura';
+import { getUserPermissionCodes } from '../utils/auth.utils';
 import { bandeja } from './nube-routes';
 import { emitirSesionNube, revocarSesionNube, revocarSesionesUsuarioNube, rotarSesionNube } from '../services/nube/sesiones-nube';
 
@@ -102,6 +103,10 @@ export function registerAuthRoutes(fastify: FastifyInstance, dataSource: DataSou
     // Nube fase 0: la copia es de solo lectura. La sesión va a la bandeja de la nube y la
     // auditoría del login a nube_auditoria (nube-routes.ts); no se escribe nada en la copia.
     if (modoNubeLectura()) {
+      if (!(await getUserPermissionCodes(dataSource, usuario.id)).has(PERMISO_NUBE_ACCESO)) {
+        reply.code(403);
+        return { error: 'sin_acceso_a_la_nube' };
+      }
       const sesion = await emitirSesionNube(bandeja(), usuario.id, { ip, userAgent });
       return {
         success: true,
@@ -172,7 +177,8 @@ export function registerAuthRoutes(fastify: FastifyInstance, dataSource: DataSou
     if (modoNubeLectura()) {
       const sesion = await rotarSesionNube(bandeja(), refreshToken, { ip, userAgent });
       const u = sesion ? await dataSource.getRepository(Usuario).findOne({ where: { id: sesion.usuarioId } }) : null;
-      if (!sesion || !u || !u.activo) {
+      const conAcceso = !!u && (await getUserPermissionCodes(dataSource, u.id)).has(PERMISO_NUBE_ACCESO);
+      if (!sesion || !u || !u.activo || !conAcceso) {
         if (sesion) await revocarSesionesUsuarioNube(bandeja(), sesion.usuarioId);
         reply.code(401);
         return { error: 'refresh_invalido_o_expirado' };

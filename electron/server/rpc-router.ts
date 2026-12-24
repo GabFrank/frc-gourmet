@@ -1,9 +1,9 @@
 import { FastifyInstance } from 'fastify';
 import { DataSource } from 'typeorm';
 import { invokeHandlerWithContext } from '../utils/handler-registry';
-import { withRequestUser } from '../utils/auth.utils';
+import { getUserPermissionCodes, withRequestUser } from '../utils/auth.utils';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
-import { modoNubeLectura, permitidoEnNube, traducirErrorNube } from './nube-lectura';
+import { modoNubeLectura, PERMISO_NUBE_ACCESO, permitidoEnNube, traducirErrorNube } from './nube-lectura';
 
 /**
  * Endpoint generico que delega a `handlerRegistry`. Hace de pegamento entre
@@ -186,6 +186,11 @@ export function registerRpcRoute(fastify: FastifyInstance, dataSource?: DataSour
         if (!requestUser || !requestUser.activo) {
           reply.code(401);
           return { error: 'NO AUTENTICADO: usuario inexistente o inactivo' };
+        }
+        // Nube fase 0: solo usuarios con permiso explícito de nube (ver PERMISO_NUBE_ACCESO).
+        if (modoNubeLectura() && !(await getUserPermissionCodes(dataSource, requestUser.id)).has(PERMISO_NUBE_ACCESO)) {
+          reply.code(403);
+          return { error: 'PERMISO REQUERIDO: NUBE_ACCESO' };
         }
       }
 

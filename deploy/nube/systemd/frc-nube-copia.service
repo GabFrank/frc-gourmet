@@ -1,0 +1,14 @@
+# Un ciclo de copia (copiar.sh en el contenedor `copia`) y el control de disco antes.
+[Unit]
+Description=FRC Gourmet Nube: copia de la base del local
+Requires=frc-nube.service
+After=frc-nube.service
+ConditionPathIsMountPoint=/var/lib/frc-nube
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/frc-nube
+EnvironmentFile=/etc/frc-nube/compose.env
+ExecStartPre=/opt/frc-nube/vigilar-disco.sh
+ExecStart=/usr/bin/nice -n 10 /usr/bin/docker compose run --rm -T copia
+TimeoutStartSec=600

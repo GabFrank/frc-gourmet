@@ -12,6 +12,13 @@
 
 export const MODO_NUBE_LECTURA = 'cloud-readonly';
 
+/**
+ * Permiso para entrar a la nube (login, renovación y cada RPC). La mayoría de los handlers de
+ * lectura no chequean permiso (270 de 323 al 24/12): en el local eso lo acota la LAN; en la nube,
+ * solo entran los usuarios que tienen este permiso explícito (además de la lista de Access).
+ */
+export const PERMISO_NUBE_ACCESO = 'NUBE_ACCESO';
+
 const PREFIJOS_LECTURA = [
   'get-',
   'list-',

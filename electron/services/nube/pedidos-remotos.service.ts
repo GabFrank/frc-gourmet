@@ -53,10 +53,15 @@ export type ResultadoPedido =
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function hoy(): string {
+/**
+ * Límites del día de hoy en la hora del proceso (el local corre con TZ=America/Asuncion, que
+ * main.ts pone desde app-settings). `aplicado_en` se escribe desde acá con la misma hora, así
+ * el tope diario no depende de la zona horaria del servidor de Postgres.
+ */
+function limitesHoy(): [Date, Date] {
   const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  const desde = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  return [desde, new Date(desde.getFullYear(), desde.getMonth(), desde.getDate() + 1)];
 }
 
 function validarPayload(p: PedidoRemotoVale): string | null {
@@ -118,8 +123,8 @@ async function aplicarUno(
     // Un pedido sin uuid no se puede registrar: se rechaza sin dejar rastro local.
     if (!uuidOk) return { estado: 'RECHAZADO', motivo, yaAplicado: false };
     await ds.query(
-      `INSERT INTO "pedido_remoto_aplicado" ("uuid","tipo","estado","motivo","pedido_por_usuario_id") VALUES (${ph(1)},${ph(2)},${ph(3)},${ph(4)},${ph(5)})`,
-      [pedido.uuid, 'VALE', 'RECHAZADO', motivo, Number.isInteger(pedido.pedidoPorUsuarioId) ? pedido.pedidoPorUsuarioId : null],
+      `INSERT INTO "pedido_remoto_aplicado" ("uuid","tipo","estado","motivo","pedido_por_usuario_id","aplicado_en") VALUES (${ph(1)},${ph(2)},${ph(3)},${ph(4)},${ph(5)},${ph(6)})`,
+      [pedido.uuid, 'VALE', 'RECHAZADO', motivo, Number.isInteger(pedido.pedidoPorUsuarioId) ? pedido.pedidoPorUsuarioId : null, new Date()],
     );
     return { estado: 'RECHAZADO', motivo, yaAplicado: false };
   };
@@ -141,18 +146,18 @@ async function aplicarUno(
 
   // Topes.
   if (d.monto > topes.montoMaximo) return rechazar(`el monto pasa el tope por vale (${topes.montoMaximo})`);
-  const fechaHoy = hoy();
+  const [desde, hasta] = limitesHoy();
   const [{ total }] = await ds.query(
     `SELECT COALESCE(SUM(v."monto"),0) AS total FROM "pedido_remoto_aplicado" p JOIN "vales" v ON v."id" = p."vale_id"
-     WHERE p."estado" = 'APLICADO' AND v."funcionario_id" = ${ph(1)} AND ${isPg ? 'p."aplicado_en"::date = $2::date' : "date(p.\"aplicado_en\") = ?"}`,
-    [d.funcionarioId, fechaHoy],
+     WHERE p."estado" = 'APLICADO' AND v."funcionario_id" = ${ph(1)} AND p."aplicado_en" >= ${ph(2)} AND p."aplicado_en" < ${ph(3)}`,
+    [d.funcionarioId, desde, hasta],
   );
   if (Number(total) + d.monto > topes.maximoFuncionarioDia) {
     return rechazar(`el funcionario pasa el tope diario de vales remotos (${topes.maximoFuncionarioDia})`);
   }
   const [{ n }] = await ds.query(
-    `SELECT COUNT(*) AS n FROM "pedido_remoto_aplicado" WHERE "pedido_por_usuario_id" = ${ph(1)} AND ${isPg ? '"aplicado_en"::date = $2::date' : 'date("aplicado_en") = ?'}`,
-    [usuario.id, fechaHoy],
+    `SELECT COUNT(*) AS n FROM "pedido_remoto_aplicado" WHERE "pedido_por_usuario_id" = ${ph(1)} AND "aplicado_en" >= ${ph(2)} AND "aplicado_en" < ${ph(3)}`,
+    [usuario.id, desde, hasta],
   );
   if (Number(n) >= topes.pedidosUsuarioDia) {
     return rechazar(`el usuario llegó al máximo de pedidos remotos del día (${topes.pedidosUsuarioDia})`);
@@ -162,8 +167,8 @@ async function aplicarUno(
     return await ds.transaction(async (manager) => {
       // Primero el registro: si otro intento ya lo insertó, la PK corta acá.
       await manager.query(
-        `INSERT INTO "pedido_remoto_aplicado" ("uuid","tipo","estado","pedido_por_usuario_id") VALUES (${ph(1)},${ph(2)},${ph(3)},${ph(4)})`,
-        [pedido.uuid, 'VALE', 'APLICADO', usuario.id],
+        `INSERT INTO "pedido_remoto_aplicado" ("uuid","tipo","estado","pedido_por_usuario_id","aplicado_en") VALUES (${ph(1)},${ph(2)},${ph(3)},${ph(4)},${ph(5)})`,
+        [pedido.uuid, 'VALE', 'APLICADO', usuario.id, new Date()],
       );
       const vale: Vale = await crearVale(manager, {
         ...d,

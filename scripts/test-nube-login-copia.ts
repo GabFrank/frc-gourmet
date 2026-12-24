@@ -64,6 +64,16 @@ async function main() {
   const usuarioId = Number(idStr);
   psql('nube_test_copia', `UPDATE usuarios SET password = '${bcrypt.hashSync('clave-de-prueba', 4)}' WHERE id = ${usuarioId}`);
   check(`hay un usuario real para probar (${nickname})`, usuarioId > 0);
+  // Otro usuario real activo, SIN el permiso NUBE_ACCESO.
+  const [idSin, nickSin] = psql('nube_test_copia', `SELECT id || '|' || nickname FROM usuarios WHERE activo AND id <> ${usuarioId} AND NOT COALESCE(must_change_password,false) ORDER BY id LIMIT 1`).split('|');
+  psql('nube_test_copia', `UPDATE usuarios SET password = '${bcrypt.hashSync('clave-de-prueba', 4)}' WHERE id = ${Number(idSin)}`);
+  // NUBE_ACCESO (lo siembra el local al instalar esta versión) en un rol propio del usuario de prueba.
+  psql('nube_test_copia', `INSERT INTO permissions (codigo, descripcion, modulo) SELECT 'NUBE_ACCESO','prueba','SISTEMA' WHERE NOT EXISTS (SELECT 1 FROM permissions WHERE codigo='NUBE_ACCESO');
+    INSERT INTO roles (descripcion) VALUES ('NUBE_PRUEBA');
+    INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.descripcion='NUBE_PRUEBA' AND p.codigo='NUBE_ACCESO';
+    INSERT INTO usuario_roles (usuario_id, role_id) SELECT ${usuarioId}, id FROM roles WHERE descripcion='NUBE_PRUEBA';
+    DELETE FROM usuario_roles ur USING role_permissions rp JOIN permissions p ON p.id = rp.permission_id
+      WHERE ur.role_id = rp.role_id AND p.codigo = 'NUBE_ACCESO' AND ur.usuario_id = ${Number(idSin)};`);
 
   process.env['FRC_MODO'] = 'cloud-readonly';
   const copia: DataSource = await createDataSource('/tmp', {
@@ -82,6 +92,9 @@ async function main() {
   registerNubeRoutes(app);
   await registerAuthPlugin(app);
   registerAuthRoutes(app, copia);
+  const { registerRpcRoute } = require('../electron/server/rpc-router');
+  registerRpcRoute(app, copia);
+  require('../electron/server/nube-routes').registrarHandlersNube(copia, () => null);
   await app.ready();
   const post = (url: string, payload: any) => app.inject({ method: 'POST', url, payload });
 
@@ -91,6 +104,18 @@ async function main() {
   check('login → 200 con tokens', r.statusCode === 200 && !!login.accessToken && !!login.refreshToken, r.body.slice(0, 300));
   const ses = await bandeja.query(`SELECT token_hash, usuario_id FROM nube_sesion`);
   check('la sesión queda en nube_sesion, solo el hash', ses.length === 1 && Number(ses[0].usuario_id) === usuarioId && ses[0].token_hash !== login.refreshToken);
+
+  r = await post('/api/auth/login', { nickname: nickSin, password: 'clave-de-prueba' });
+  check(`usuario real sin NUBE_ACCESO (${nickSin}) → 403 aunque la clave esté bien`, r.statusCode === 403, r.body.slice(0, 200));
+  check('y no se le crea sesión', (await bandeja.query(`SELECT count(*) AS n FROM nube_sesion WHERE usuario_id = $1`, [Number(idSin)]))[0].n == 0);
+
+  const rpc = (token: string, method: string) => app.inject({ method: 'POST', url: '/api/rpc', headers: { authorization: `Bearer ${token}` }, payload: { method, params: [] } });
+  r = await rpc(login.accessToken, 'nube-estado');
+  check('RPC de lectura con NUBE_ACCESO → 200', r.statusCode === 200, r.body.slice(0, 200));
+  r = await rpc(login.accessToken, 'create-vale');
+  check('RPC que escribe → 403 solo lectura', r.statusCode === 403 && /SOLO LECTURA/.test(r.body), r.body.slice(0, 200));
+  r = await rpc((app as any).jwt.sign({ id: Number(idSin), nickname: nickSin, device_id: null }), 'nube-estado');
+  check('RPC con un JWT válido de usuario sin NUBE_ACCESO → 403', r.statusCode === 403 && /NUBE_ACCESO/.test(r.body), r.body.slice(0, 200));
 
   console.log('B) renovación');
   r = await post('/api/auth/refresh', { refreshToken: login.refreshToken });
@@ -152,7 +177,22 @@ async function main() {
   for (let i = 0; i < 6; i++) codigos.push((await post('/api/auth/login', { nickname, password: 'mal' })).statusCode);
   check('5 fallos → 401; el sexto → 429', codigos.slice(0, 5).every((c) => c === 401) && codigos[5] === 429, codigos);
   const aud = await bandeja.query(`SELECT evento, detalle FROM nube_auditoria WHERE evento LIKE 'LOGIN_%'`);
-  check('auditoría de logins sin la clave', aud.length >= 8 && aud.every((a: any) => !String(a.detalle).includes('clave-de-prueba')));
+  check('auditoría de logins sin la clave', aud.length >= 9 && aud.every((a: any) => !String(a.detalle).includes('clave-de-prueba')));
+
+  const { anotarVersionImagen } = require('../electron/server/nube-routes');
+  const vImg = await anotarVersionImagen(copia, bandeja);
+  check('la app anota la última migración que conoce (la de esta rama o más nueva)', vImg >= 1796300000000
+    && (await bandeja.query(`SELECT valor FROM nube_estado WHERE clave='migracion_imagen'`))[0]?.valor === String(vImg), vImg);
+
+  console.log('G) bandeja en Postgres: dos workers a la vez no se llevan el mismo pedido');
+  const bs = require('../electron/services/nube/bandeja.service');
+  await bs.ponerBandejaAbierta(bandeja, true);
+  for (let i = 0; i < 6; i++) await bs.crearPedidoVale(bandeja, 100 + i, { funcionarioId: 1, monedaId: 1, monto: 1000 });
+  const [t1, t2] = await Promise.all([bs.tomarPendientes(bandeja, 4), bs.tomarPendientes(bandeja, 4)]);
+  const todos = [...t1, ...t2].map((p: any) => p.uuid);
+  check('entre los dos se llevan los 6, sin repetir', todos.length === 6 && new Set(todos).size === 6, [t1.length, t2.length]);
+  const tomados = await bandeja.query(`SELECT count(*) AS n FROM pedido_remoto WHERE estado = 'TOMADO' AND intentos = 1`);
+  check('cada uno quedó TOMADO con 1 intento', Number(tomados[0].n) === 6, tomados);
 
   await app.close();
   await copia.destroy();

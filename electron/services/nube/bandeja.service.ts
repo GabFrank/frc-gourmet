@@ -79,9 +79,13 @@ async function estado(ds: DataSource, clave: string): Promise<string | null> {
   return r[0]?.valor ?? null;
 }
 
+// Un solo upsert: con DELETE + INSERT, dos pedidos a la vez chocaban con la PK (lo encontró
+// test:nube-login-copia, G).
 async function ponerEstado(ds: DataSource, clave: string, valor: string): Promise<void> {
-  await ds.query(`DELETE FROM "nube_estado" WHERE "clave" = ${ph(ds, 1)}`, [clave]);
-  await ds.query(`INSERT INTO "nube_estado" ("clave","valor") VALUES (${ph(ds, 1)},${ph(ds, 2)})`, [clave, valor]);
+  await ds.query(
+    `INSERT INTO "nube_estado" ("clave","valor") VALUES (${ph(ds, 1)},${ph(ds, 2)}) ON CONFLICT ("clave") DO UPDATE SET "valor" = excluded."valor"`,
+    [clave, valor],
+  );
 }
 
 export async function bandejaAbierta(ds: DataSource): Promise<boolean> {

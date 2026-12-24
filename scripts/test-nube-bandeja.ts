@@ -70,6 +70,33 @@ async function main() {
   const r3 = (await listarPedidos(ds, 2))[0];
   check('queda RECHAZADO con el motivo', r3.estado === 'RECHAZADO' && r3.motivo === 'tope', r3);
 
+  console.log('\n[F] Transiciones del resultado (auditoría 24/12)');
+  await ponerBandejaAbierta(ds, true);
+  const f1 = await crearPedidoVale(ds, 5, payload);
+  await tomarPendientes(ds);
+  check('APLICADO → 200', await registrarResultado(ds, f1, { estado: 'APLICADO', valeId: 10, yaAplicado: false }));
+  check('repetir el mismo APLICADO → ok', await registrarResultado(ds, f1, { estado: 'APLICADO', valeId: 10, yaAplicado: true }));
+  check('APLICADO no pasa a RECHAZADO', !(await registrarResultado(ds, f1, { estado: 'RECHAZADO', motivo: 'x', yaAplicado: false })));
+  check('APLICADO no cambia de vale', !(await registrarResultado(ds, f1, { estado: 'APLICADO', valeId: 11, yaAplicado: false })));
+  const fila = (await listarPedidos(ds, 5)).find((x: any) => x.uuid === f1);
+  check('sigue APLICADO con el vale 10', fila.estado === 'APLICADO' && Number(fila.vale_id) === 10, fila);
+  const f2 = await crearPedidoVale(ds, 5, payload);
+  await ponerBandejaAbierta(ds, false);
+  check('CANCELADO → APLICADO (el local ya lo había creado) se registra', await registrarResultado(ds, f2, { estado: 'APLICADO', valeId: 12, yaAplicado: true }));
+  check('uuid inexistente → false', !(await registrarResultado(ds, '00000000-0000-4000-8000-000000000000', { estado: 'APLICADO', valeId: 1, yaAplicado: false })));
+
+  console.log('\n[G] Freno por usuario y latido');
+  await ponerBandejaAbierta(ds, true);
+  for (let i = 0; i < 10; i++) await crearPedidoVale(ds, 6, payload);
+  let e2 = '';
+  try { await crearPedidoVale(ds, 6, payload); } catch (e: any) { e2 = e.message; }
+  check('el pedido 11 esperando del mismo usuario se rechaza', /esperando al local/.test(e2), e2);
+  await crearPedidoVale(ds, 7, payload);
+  check('otro usuario sí puede', true);
+  await tomarPendientes(ds);
+  const lat = await ds.query(`SELECT valor FROM nube_estado WHERE clave='latido_local'`);
+  check('tomar pendientes deja el latido del local', lat.length === 1 && !Number.isNaN(Date.parse(lat[0].valor)), lat);
+
   await ds.destroy();
   console.log(`\n[nube-bandeja] Resultado: ${passed} OK, ${failed} FALLARON.`);
   process.exit(failed ? 1 : 0);
