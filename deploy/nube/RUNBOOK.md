@@ -2,6 +2,9 @@
 
 Plan: `docs/planes/PLAN-nube-fase0.md`. Lo instala quien administra la VM de Loom. El CEO FRC Gourmet entrega la imagen, este runbook y los scripts.
 
+## 0. Puerta de instalación
+No se instala hasta cumplir y anotar la sección 11 del plan (paso 3.0 real, aislamiento, Access, imagen, flujo completo y alertas).
+
 ## 1. Antes de instalar (paso 3.0 del plan)
 1. Ver por qué ruta llega la VM al Postgres de Don Franco (Headscale/Tailscale o túnel TCP de Cloudflare). Si no hay ruta por la malla, se suma el servidor del local a Headscale con una ACL que solo deje VM → local:5432.
 2. En el Postgres del local, con la passkey de Gabriel y un respaldo de roles antes: `CREATE ROLE nube_copia LOGIN PASSWORD '…' CONNECTION LIMIT 2;`, `GRANT CONNECT`, `GRANT USAGE ON SCHEMA public`, `GRANT SELECT ON ALL TABLES IN SCHEMA public`, `GRANT SELECT ON ALL SEQUENCES IN SCHEMA public`, `ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO nube_copia`, y en `pg_hba.conf` solo la IP de malla de la VM.

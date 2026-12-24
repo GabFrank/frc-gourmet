@@ -33,6 +33,29 @@ export async function asegurarEsquemaBandeja(ds: DataSource): Promise<void> {
     "resuelto_en" ${ts} NULL
   )`);
   await ds.query(`CREATE TABLE IF NOT EXISTS "nube_estado" ("clave" varchar(60) PRIMARY KEY NOT NULL, "valor" text NULL)`);
+  await ds.query(`CREATE TABLE IF NOT EXISTS "nube_auditoria" (
+    "id" ${isPg ? 'SERIAL PRIMARY KEY' : 'integer PRIMARY KEY AUTOINCREMENT'},
+    "evento" varchar(40) NOT NULL,
+    "usuario_id" integer NULL,
+    "detalle" text NULL,
+    "creado_en" ${ts} NOT NULL DEFAULT ${now}
+  )`);
+}
+
+/** Registro de auditoría de la nube (plan 3.3): logins, pedidos, resultados y apertura de la bandeja. Nunca lanza. */
+export async function auditar(ds: DataSource, evento: string, usuarioId: number | null, detalle?: unknown): Promise<void> {
+  try {
+    await ds.query(
+      `INSERT INTO "nube_auditoria" ("evento","usuario_id","detalle") VALUES (${ph(ds, 1)},${ph(ds, 2)},${ph(ds, 3)})`,
+      [evento.slice(0, 40), usuarioId, detalle == null ? null : JSON.stringify(detalle).slice(0, 2000)],
+    );
+  } catch (e: any) {
+    console.error('[nube] auditoría:', e?.message ?? e);
+  }
+}
+
+export async function listarAuditoria(ds: DataSource, limite = 100): Promise<any[]> {
+  return ds.query(`SELECT * FROM "nube_auditoria" ORDER BY "id" DESC LIMIT ${Math.max(1, Math.min(500, limite | 0))}`);
 }
 
 function ph(ds: DataSource, n: number): string {
@@ -56,6 +79,7 @@ export async function bandejaAbierta(ds: DataSource): Promise<boolean> {
 /** Abre o cierra la bandeja. Al cerrarla, los PENDIENTES se cancelan y se devuelven para avisar. */
 export async function ponerBandejaAbierta(ds: DataSource, abierta: boolean): Promise<{ cancelados: string[] }> {
   await ponerEstado(ds, 'bandeja_abierta', abierta ? 'true' : 'false');
+  await auditar(ds, abierta ? 'BANDEJA_ABIERTA' : 'BANDEJA_CERRADA', null);
   if (abierta) return { cancelados: [] };
   const pend = await ds.query(`SELECT "uuid" FROM "pedido_remoto" WHERE "estado" = 'PENDIENTE'`);
   await ds.query(`UPDATE "pedido_remoto" SET "estado" = 'CANCELADO', "motivo" = 'bandeja cerrada' WHERE "estado" = 'PENDIENTE'`);
@@ -70,6 +94,7 @@ export async function crearPedidoVale(ds: DataSource, usuarioId: number, payload
     `INSERT INTO "pedido_remoto" ("uuid","tipo","version_esquema","payload","pedido_por_usuario_id","estado") VALUES (${ph(ds, 1)},'VALE',${ph(ds, 2)},${ph(ds, 3)},${ph(ds, 4)},'PENDIENTE')`,
     [uuid, VERSION_ESQUEMA_PEDIDO, JSON.stringify(payload), usuarioId],
   );
+  await auditar(ds, 'PEDIDO_VALE', usuarioId, { uuid, ...payload });
   return uuid;
 }
 
@@ -105,6 +130,7 @@ export async function registrarResultado(ds: DataSource, uuid: string, r: Result
     `UPDATE "pedido_remoto" SET "estado" = ${ph(ds, 1)}, "vale_id" = ${ph(ds, 2)}, "motivo" = ${ph(ds, 3)}, "resuelto_en" = ${isPg ? 'now()' : "datetime('now')"} WHERE "uuid" = ${ph(ds, 4)} AND "estado" IN ('TOMADO','PENDIENTE','APLICADO','RECHAZADO')`,
     [r.estado, r.estado === 'APLICADO' ? r.valeId : null, r.estado === 'RECHAZADO' ? r.motivo : null, uuid],
   );
+  await auditar(ds, `RESULTADO_${r.estado}`, null, { uuid, ...(r.estado === 'APLICADO' ? { valeId: r.valeId } : { motivo: r.motivo }) });
 }
 
 export async function listarPedidos(ds: DataSource, usuarioId?: number): Promise<any[]> {

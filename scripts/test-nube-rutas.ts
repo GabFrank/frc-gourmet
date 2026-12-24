@@ -13,7 +13,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import Fastify from 'fastify';
 import { DataSource } from 'typeorm';
-import { asegurarEsquemaBandeja, crearPedidoVale, listarPedidos, ponerBandejaAbierta } from '../electron/services/nube/bandeja.service';
+import { asegurarEsquemaBandeja, crearPedidoVale, listarAuditoria, listarPedidos, ponerBandejaAbierta } from '../electron/services/nube/bandeja.service';
 import {
   crearHandlersNube, estadoNube, registerNubeRoutes, resultadoValido, seguirCopiaActiva, tokenDispositivoValido, usarBandeja,
 } from '../electron/server/nube-routes';
@@ -46,6 +46,7 @@ async function main() {
 
   const app = Fastify();
   registerNubeRoutes(app);
+  app.post('/api/auth/login', async (req: any, reply) => (req.body?.password === 'ok' ? { accessToken: 't' } : reply.code(401).send({ error: 'no' })));
   await app.ready();
   const auth = { authorization: `Bearer ${TOKEN}` };
 
@@ -69,9 +70,17 @@ async function main() {
   check('resultado APLICADO guardado', r.statusCode === 200 && fila.estado === 'APLICADO' && Number(fila.vale_id) === 9, fila);
   check('motivo se recorta a 500', (resultadoValido({ estado: 'RECHAZADO', motivo: 'x'.repeat(900) }) as any).motivo.length === 500);
 
+  console.log('E) auditoría (nube_auditoria)');
+  await app.inject({ method: 'POST', url: '/api/auth/login', payload: { nickname: 'gabriel', password: 'mal' } });
+  await app.inject({ method: 'POST', url: '/api/auth/login', payload: { nickname: 'gabriel', password: 'ok' } });
+  const aud: any[] = await listarAuditoria(b);
+  const ev = aud.map((a) => a.evento);
+  check('registra BANDEJA_ABIERTA, PEDIDO_VALE y RESULTADO_APLICADO', ['BANDEJA_ABIERTA', 'PEDIDO_VALE', 'RESULTADO_APLICADO'].every((e) => ev.includes(e)), ev);
+  check('registra LOGIN_FALLIDO y LOGIN_OK sin guardar la clave', ev.includes('LOGIN_FALLIDO') && ev.includes('LOGIN_OK') && !aud.some((a) => String(a.detalle).includes('mal')), aud.filter((a) => a.evento.startsWith('LOGIN')));
+
   console.log('C) RPC nube-*');
   const h = crearHandlersNube(b, () => null, () => b);
-  for (const canal of ['nube-pedido-vale-crear', 'nube-pedidos-listar', 'nube-bandeja-abrir'] as const) {
+  for (const canal of ['nube-pedido-vale-crear', 'nube-pedidos-listar', 'nube-bandeja-abrir', 'nube-auditoria-listar'] as const) {
     let msg = '';
     try { await (h as any)[canal](null, { funcionarioId: 1, monedaId: 1, monto: 1 }); } catch (e: any) { msg = e.message; }
     check(`${canal} sin usuario → NO AUTENTICADO`, msg === 'NO AUTENTICADO', msg);

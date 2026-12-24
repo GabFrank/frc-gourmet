@@ -18,7 +18,7 @@ import { DataSource } from 'typeorm';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
 import { ensurePermission } from '../utils/auth.utils';
 import {
-  asegurarEsquemaBandeja, bandejaAbierta, crearPedidoVale, listarPedidos, ponerBandejaAbierta,
+  asegurarEsquemaBandeja, auditar, bandejaAbierta, crearPedidoVale, listarAuditoria, listarPedidos, ponerBandejaAbierta,
   registrarResultado, tomarPendientes,
 } from '../services/nube/bandeja.service';
 import { PERMISO_PEDIDO_REMOTO, ResultadoPedido } from '../services/nube/pedidos-remotos.service';
@@ -71,6 +71,14 @@ export function resultadoValido(body: any): ResultadoPedido | null {
 
 export function registerNubeRoutes(fastify: FastifyInstance): void {
   const opciones = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } };
+
+  // Auditoría de cada intento de login en la nube (plan 3.3). Solo el usuario, nunca la clave.
+  fastify.addHook('onResponse', async (request, reply) => {
+    if (request.method !== 'POST' || !request.url.startsWith('/api/auth/login')) return;
+    if (!bandejaDs?.isInitialized) return;
+    const nickname = String((request.body as any)?.nickname ?? '').slice(0, 60);
+    await auditar(bandejaDs, reply.statusCode < 400 ? 'LOGIN_OK' : 'LOGIN_FALLIDO', null, { nickname, ip: request.ip, status: reply.statusCode });
+  });
 
   fastify.get('/api/nube/pedidos/pendientes', opciones, async (request, reply) => {
     if (!tokenDispositivoValido(request.headers.authorization)) return reply.code(401).send({ error: 'Token inválido' });
@@ -154,6 +162,10 @@ export function crearHandlersNube(copia: DataSource, getCurrentUser: () => Usuar
     'nube-pedidos-listar': async () => {
       const u = await ensurePermission(copia, getCurrentUser, [PERMISO_PEDIDO_REMOTO, 'RRHH_VALE_CREAR']);
       return listarPedidos(getBandeja(), u.id);
+    },
+    'nube-auditoria-listar': async () => {
+      await ensurePermission(copia, getCurrentUser, 'EMPRESA_CONFIGURAR');
+      return listarAuditoria(getBandeja());
     },
     'nube-bandeja-abrir': async (_e: any, abierta: boolean) => {
       await ensurePermission(copia, getCurrentUser, 'EMPRESA_CONFIGURAR');

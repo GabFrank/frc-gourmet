@@ -85,3 +85,19 @@ Se copian **todos** los datos personales de funcionarios y clientes, también lo
 
 ## 10. Paso 3.0 — medición con la copia de la estación (24/12)
 La PC del local está apagada. Se midió con la copia de Don Franco de la estación (respaldo automático del 24/10): base de 55 MB, `pg_dump -Fc` en 2,3 s (6,2 MB) y `pg_restore` en 7 s. Aunque hoy la base sea el doble, la copia cada 10 min entra con mucho margen (criterio: menos de 2 min). Lo que falta del paso 3.0 es solo la ruta VM → local, y no frena la programación: se resuelve antes de instalar en la VM.
+Decisión de Gabriel (24/12 18:36, ante la pregunta del paso 3.0): «¿Realmente necesitas esos datos? ¿No hay algún backup guardado que podamos usar?» → se programa con la copia de respaldo y la ruta real queda como **puerta de instalación**, no de código.
+
+## 11. Puerta de instalación en la VM (nada de esto se activa con el merge)
+El merge solo agrega código inerte en el local: el worker queda apagado (`NUBE_PEDIDOS_ACTIVO=false`) y el modo nube existe solo con `FRC_MODO=cloud-readonly` en el contenedor. **No se instala la nube ni se crea el rol `nube_copia` hasta cumplir, en este orden, y anotar el resultado acá:**
+1. Paso 3.0 real (Mr iMac, con la PC del local prendida): ruta VM → Postgres del local por la malla y `pg_dump` medido en servicio (criterio: < 2 min).
+2. Volumen cifrado, red Docker propia y prueba de aislamiento desde una estación de bot (tiene que fallar).
+3. Cloudflare Access con política por email y service token del worker limitado a `/api/nube/pedidos/*`. Sin Access no se publica.
+4. Imagen construida (`deploy/nube/Dockerfile`), primer ciclo de `copiar.sh` contra el local real y verificación de tablas excluidas vacías.
+5. Flujo completo real: vale pedido en la nube con el local apagado → se prende → SOLICITADO una sola vez → aparece en la copia siguiente.
+6. Alerta de memoria de la VM al 80 % y alerta de copia vieja (> 30 min) o `nube_estado.alerta`.
+
+## 12. Datos bancarios en la VM (decisión de la sección 9) y controles que la compensan
+Los datos bancarios viajan porque Gabriel lo decidió. Los compensan los controles de la sección 11 (Access + login de Gourmet, volumen cifrado, red aislada de las estaciones de los bots), el rol de solo lectura `nube_lectura` (probado sobre la copia: SELECT sí, INSERT/UPDATE «permission denied») y la auditoría `nube_auditoria` (logins, pedidos, resultados y apertura de la bandeja, sin guardar claves).
+
+## 13. Exclusiones: 20 columnas vs «23 candidatas»
+El conteo del borrador (23) eran entidades encontradas a mano. El escáner de `test:nube-copia-exclusiones` cuenta columnas con nombre de secreto: hoy 20, y todas tienen decisión (10 tablas enteras fuera, 3 columnas vaciadas y 10 «no sensibles» con motivo). Las tablas enteras fuera tienen varias de esas columnas cada una, por eso los números no coinciden. La salud del funcionario llega con el PR #407 (todavía sin mergear): cuando entre, su tabla se suma a `EXCLUIR_TABLAS` y el test falla hasta que se decida.
