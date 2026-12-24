@@ -1,0 +1,45 @@
+# Nube fase 0 (docs/planes/PLAN-nube-fase0.md, 3.1): Gourmet de solo lectura en la VM de Loom.
+# Sin puertos publicados: solo cloudflared sale a Cloudflare (Access delante de nube.frc-gourmet.com).
+# Red propia `frc-nube`, sin acceso desde las estaciones de los bots. Datos en /var/lib/frc-nube
+# (carpeta cifrada, permisos 700; ver RUNBOOK.md para desbloquearla al reiniciar la VM).
+name: frc-nube
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    env_file: /etc/frc-nube/postgres.env
+    volumes:
+      - /var/lib/frc-nube/pg:/var/lib/postgresql/data
+    networks: [frc-nube]
+    deploy:
+      resources:
+        limits: { cpus: '1.0', memory: 1g }
+
+  gourmet:
+    image: ghcr.io/gabfrank/frc-gourmet-nube:${GOURMET_VERSION:?versión de la release}
+    restart: unless-stopped
+    depends_on: [postgres]
+    environment:
+      FRC_MODO: cloud-readonly
+    env_file: /etc/frc-nube/gourmet.env
+    volumes:
+      - /var/lib/frc-nube/gourmet:/data
+    networks: [frc-nube]
+    deploy:
+      resources:
+        limits: { cpus: '1.0', memory: 1536m }
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    env_file: /etc/frc-nube/cloudflared.env
+    depends_on: [gourmet]
+    networks: [frc-nube]
+    deploy:
+      resources:
+        limits: { cpus: '0.25', memory: 128m }
+
+networks:
+  frc-nube:
+    driver: bridge

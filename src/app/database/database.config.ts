@@ -370,6 +370,7 @@ import { TiendaTarjetaGuardada1795000000000 } from './migrations/1795000000000-T
 import { TicketDisenos1795200000000 } from './migrations/1795200000000-TicketDisenos';
 import { AguinaldoSeparado1795300000000 } from './migrations/1795300000000-AguinaldoSeparado';
 import { AguinaldoManualParcial1796200000000 } from './migrations/1796200000000-AguinaldoManualParcial';
+import { NubePedidosRemotos1796300000000 } from './migrations/1796300000000-NubePedidosRemotos';
 import { RedConveniosBase1795400000000 } from './migrations/1795400000000-RedConveniosBase';
 import { RedEmpresaPar, RedClaveEntrante, RedEnvio, RedRecibido } from './entities/red/red-convenios.entity';
 import { RedDeuda, RedDeudaEvento } from './entities/red/red-deuda.entity';
@@ -943,6 +944,7 @@ function getMigrations(driverType: 'sqlite' | 'postgres'): Function[] {
     RedConveniosVenta1796000000000,
     RedConveniosDescuentoAvisado1796100000000,
     AguinaldoManualParcial1796200000000,
+    NubePedidosRemotos1796300000000,
   ];
 }
 

@@ -35,6 +35,8 @@ import { registerMusicaSseRoutes } from './musica-sse-routes';
 import { registerMesaSseRoutes } from './mesa-sse-routes';
 import { registerPublicRoutes } from './public-routes';
 import { registerRedRoutes } from './red-routes';
+import { registerNubeRoutes } from './nube-routes';
+import { modoNubeLectura } from './nube-lectura';
 import { registerQrUploadRoutes } from './qr-upload-routes';
 import { registerAuthPlugin } from './auth-middleware';
 import { claveRateLimit } from './rate-limit-key';
@@ -195,6 +197,9 @@ async function buildInstance(
   // Red de convenios entre empresas (#381): receptor `POST /graphql` con clave técnica por empresa par.
   // Con la red apagada responde 404 y no hace nada.
   registerRedRoutes(fastify, opts.dataSource);
+
+  // Nube fase 0: rutas del worker del local (token de dispositivo). Solo en el nodo de la nube.
+  if (modoNubeLectura()) registerNubeRoutes(fastify);
 
   // Imágenes de producto públicas para la carta online (`app://producto-images/X`
   // → `/pub/producto-image/X`). Sólo fotos de menú (no sensible). @fastify/static

@@ -1,0 +1,114 @@
+import { randomUUID } from 'crypto';
+import { DataSource } from 'typeorm';
+import { PedidoRemotoVale, ResultadoPedido, VERSION_ESQUEMA_PEDIDO } from './pedidos-remotos.service';
+
+/**
+ * Bandeja de pedidos remotos del lado de la NUBE (PLAN-nube-fase0.md, 3.2 y 3.6).
+ * Vive en la base `nube_bandeja`, aparte de la copia del local (que se reemplaza
+ * cada 10 min). SQL a mano a propósito: la bandeja no es parte del esquema del local.
+ *
+ * Estados: PENDIENTE → TOMADO (el local lo trajo) → APLICADO | RECHAZADO.
+ * Un TOMADO sin respuesta por más de 5 min vuelve a PENDIENTE. Con la bandeja
+ * cerrada no se aceptan pedidos nuevos y los PENDIENTES pasan a CANCELADO.
+ */
+
+export const MINUTOS_TOMADO = 5;
+
+export async function asegurarEsquemaBandeja(ds: DataSource): Promise<void> {
+  const isPg = ds.options.type === 'postgres';
+  const ts = isPg ? 'TIMESTAMP' : 'datetime';
+  const now = isPg ? 'now()' : "(datetime('now'))";
+  await ds.query(`CREATE TABLE IF NOT EXISTS "pedido_remoto" (
+    "uuid" varchar(36) PRIMARY KEY NOT NULL,
+    "tipo" varchar(20) NOT NULL,
+    "version_esquema" integer NOT NULL,
+    "payload" text NOT NULL,
+    "pedido_por_usuario_id" integer NOT NULL,
+    "estado" varchar(20) NOT NULL,
+    "vale_id" integer NULL,
+    "motivo" text NULL,
+    "intentos" integer NOT NULL DEFAULT 0,
+    "creado_en" ${ts} NOT NULL DEFAULT ${now},
+    "tomado_en" ${ts} NULL,
+    "resuelto_en" ${ts} NULL
+  )`);
+  await ds.query(`CREATE TABLE IF NOT EXISTS "nube_estado" ("clave" varchar(60) PRIMARY KEY NOT NULL, "valor" text NULL)`);
+}
+
+function ph(ds: DataSource, n: number): string {
+  return ds.options.type === 'postgres' ? `$${n}` : '?';
+}
+
+async function estado(ds: DataSource, clave: string): Promise<string | null> {
+  const r = await ds.query(`SELECT "valor" FROM "nube_estado" WHERE "clave" = ${ph(ds, 1)}`, [clave]);
+  return r[0]?.valor ?? null;
+}
+
+async function ponerEstado(ds: DataSource, clave: string, valor: string): Promise<void> {
+  await ds.query(`DELETE FROM "nube_estado" WHERE "clave" = ${ph(ds, 1)}`, [clave]);
+  await ds.query(`INSERT INTO "nube_estado" ("clave","valor") VALUES (${ph(ds, 1)},${ph(ds, 2)})`, [clave, valor]);
+}
+
+export async function bandejaAbierta(ds: DataSource): Promise<boolean> {
+  return (await estado(ds, 'bandeja_abierta')) === 'true';
+}
+
+/** Abre o cierra la bandeja. Al cerrarla, los PENDIENTES se cancelan y se devuelven para avisar. */
+export async function ponerBandejaAbierta(ds: DataSource, abierta: boolean): Promise<{ cancelados: string[] }> {
+  await ponerEstado(ds, 'bandeja_abierta', abierta ? 'true' : 'false');
+  if (abierta) return { cancelados: [] };
+  const pend = await ds.query(`SELECT "uuid" FROM "pedido_remoto" WHERE "estado" = 'PENDIENTE'`);
+  await ds.query(`UPDATE "pedido_remoto" SET "estado" = 'CANCELADO', "motivo" = 'bandeja cerrada' WHERE "estado" = 'PENDIENTE'`);
+  return { cancelados: pend.map((r: any) => r.uuid) };
+}
+
+export async function crearPedidoVale(ds: DataSource, usuarioId: number, payload: PedidoRemotoVale['payload']): Promise<string> {
+  if (!(await bandejaAbierta(ds))) throw new Error('La carga de vales desde la nube está cerrada');
+  if (!Number.isInteger(usuarioId) || usuarioId <= 0) throw new Error('Usuario inválido');
+  const uuid = randomUUID();
+  await ds.query(
+    `INSERT INTO "pedido_remoto" ("uuid","tipo","version_esquema","payload","pedido_por_usuario_id","estado") VALUES (${ph(ds, 1)},'VALE',${ph(ds, 2)},${ph(ds, 3)},${ph(ds, 4)},'PENDIENTE')`,
+    [uuid, VERSION_ESQUEMA_PEDIDO, JSON.stringify(payload), usuarioId],
+  );
+  return uuid;
+}
+
+/** Lo que pide el worker del local: pasa a PENDIENTE los TOMADO vencidos y marca TOMADO lo que entrega. */
+export async function tomarPendientes(ds: DataSource, limite = 20): Promise<PedidoRemotoVale[]> {
+  const isPg = ds.options.type === 'postgres';
+  const vencido = isPg
+    ? `"tomado_en" < now() - interval '${MINUTOS_TOMADO} minutes'`
+    : `"tomado_en" < datetime('now', '-${MINUTOS_TOMADO} minutes')`;
+  await ds.query(`UPDATE "pedido_remoto" SET "estado" = 'PENDIENTE' WHERE "estado" = 'TOMADO' AND ${vencido}`);
+  const rows = await ds.query(
+    `SELECT * FROM "pedido_remoto" WHERE "estado" = 'PENDIENTE' ORDER BY "creado_en" LIMIT ${Math.max(1, Math.min(100, limite | 0))}`,
+  );
+  for (const r of rows) {
+    await ds.query(
+      `UPDATE "pedido_remoto" SET "estado" = 'TOMADO', "tomado_en" = ${isPg ? 'now()' : "datetime('now')"}, "intentos" = "intentos" + 1 WHERE "uuid" = ${ph(ds, 1)} AND "estado" = 'PENDIENTE'`,
+      [r.uuid],
+    );
+  }
+  return rows.map((r: any) => ({
+    uuid: r.uuid,
+    versionEsquema: Number(r.version_esquema),
+    pedidoPorUsuarioId: Number(r.pedido_por_usuario_id),
+    payload: JSON.parse(r.payload),
+  }));
+}
+
+/** El local informa el resultado. Idempotente: repetirlo deja lo mismo. */
+export async function registrarResultado(ds: DataSource, uuid: string, r: ResultadoPedido): Promise<void> {
+  const isPg = ds.options.type === 'postgres';
+  if (r.estado !== 'APLICADO' && r.estado !== 'RECHAZADO') throw new Error('Resultado inválido');
+  await ds.query(
+    `UPDATE "pedido_remoto" SET "estado" = ${ph(ds, 1)}, "vale_id" = ${ph(ds, 2)}, "motivo" = ${ph(ds, 3)}, "resuelto_en" = ${isPg ? 'now()' : "datetime('now')"} WHERE "uuid" = ${ph(ds, 4)} AND "estado" IN ('TOMADO','PENDIENTE','APLICADO','RECHAZADO')`,
+    [r.estado, r.estado === 'APLICADO' ? r.valeId : null, r.estado === 'RECHAZADO' ? r.motivo : null, uuid],
+  );
+}
+
+export async function listarPedidos(ds: DataSource, usuarioId?: number): Promise<any[]> {
+  return usuarioId
+    ? ds.query(`SELECT * FROM "pedido_remoto" WHERE "pedido_por_usuario_id" = ${ph(ds, 1)} ORDER BY "creado_en" DESC LIMIT 100`, [usuarioId])
+    : ds.query(`SELECT * FROM "pedido_remoto" ORDER BY "creado_en" DESC LIMIT 100`);
+}

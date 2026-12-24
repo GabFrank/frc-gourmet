@@ -1,0 +1,29 @@
+# Job para sumar al final de .github/workflows/release.yml (jobs:). No va en este PR: el token del bot no puede cambiar workflows (403).
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 3. Imagen de Gourmet Nube (PLAN-nube-fase0.md, 3.5): la misma versión que la release,
+  #    para que la nube se actualice antes que el local. No bloquea a los instaladores.
+  # ──────────────────────────────────────────────────────────────────────────
+  nube-imagen:
+    name: Imagen Docker de Gourmet Nube
+    needs: release
+    if: needs.release.outputs.new_release_published == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.new_release_git_tag }}
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/nube/Dockerfile
+          push: true
+          tags: ghcr.io/gabfrank/frc-gourmet-nube:${{ needs.release.outputs.new_release_version }}

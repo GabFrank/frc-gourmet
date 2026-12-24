@@ -42,6 +42,9 @@ export class DatabaseService {
     if (isPostgres) {
       console.log(`[DB] Backend: postgres @ ${override?.host}:${override?.port}/${override?.database}`);
       this.dataSource = await createDataSource(userDataPath, override);
+      // Nube fase 0: la copia del local es de solo lectura (rol sin escritura).
+      // Ni migraciones ni índices: el esquema lo trae el pg_dump del local.
+      if (process.env['FRC_MODO'] === 'cloud-readonly') return this.dataSource;
       if (hasMigrations) await this.runPendingMigrations(this.dataSource);
       // Índices que una migración no puede garantizar porque dependen de que los
       // datos estén limpios. Nunca lanza; ver `indices-opcionales.ts`.

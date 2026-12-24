@@ -106,6 +106,7 @@ import { ForceChangePasswordDialogComponent } from 'src/app/auth/force-change-pa
 import { PrinterSettingsComponent } from 'src/app/components/printer-settings/printer-settings.component';
 import { SectoresImpresorasSettingsComponent } from 'src/app/components/sectores-impresoras-settings/sectores-impresoras-settings.component';
 import { ListTicketDisenosComponent } from 'src/app/pages/configuracion/disenador-tickets/list-ticket-disenos/list-ticket-disenos.component';
+import { NubeValesComponent } from 'src/app/pages/rrhh/vales/nube-vales.component';
 import { RedConveniosComponent } from 'src/app/pages/financiero/red-convenios/red-convenios.component';
 
 /**
@@ -454,6 +455,9 @@ export const MENU_TREE: MenuNode[] = [
           { id: 'vales', label: 'Vales', icon: 'receipt_long', permiso: 'RRHH_VALE_CREAR',
             keywords: ['vales', 'adelantos'],
             action: { component: ListValesComponent, title: 'Vales', tabId: 'vales-tab', data: NAV } },
+          { id: 'vales-nube', label: 'Vales desde la nube', icon: 'cloud_sync', permiso: 'RRHH_VALE_CREAR',
+            keywords: ['vales', 'nube', 'remoto'],
+            action: { component: NubeValesComponent, title: 'Vales desde la nube', tabId: 'vales-nube-tab', data: NAV } },
           { id: 'prestamos-func', label: 'Préstamos', icon: 'account_balance', permiso: 'RRHH_PRESTAMO_OTORGAR',
             keywords: ['prestamos', 'creditos'],
             action: { component: ListPrestamosFuncionariosComponent, title: 'Prestamos a funcionarios', tabId: 'prestamos-func-tab', data: NAV } },

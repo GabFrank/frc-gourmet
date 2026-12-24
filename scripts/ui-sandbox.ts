@@ -79,6 +79,35 @@ async function main() {
   let currentUser: any = admin;
   registerAllAppHandlers({ dataSource, getCurrentUser: () => currentUser, setCurrentUser: (u: any) => { currentUser = u; } });
 
+  // Nube fase 0: con FRC_MODO=cloud-readonly simula el nodo de la nube (bandeja SQLite aparte,
+  // copia_hora de ejemplo y un pedido ya aplicado). Sin eso, deja un vale remoto pendiente en el local.
+  if (process.env['FRC_MODO'] === 'cloud-readonly') {
+    const nube = require('../electron/server/nube-routes');
+    const bandejaFile = path.resolve(__dirname, '../.tmp/ui-sandbox-bandeja.db');
+    if (fs.existsSync(bandejaFile)) fs.unlinkSync(bandejaFile);
+    const b = new DataSource({ type: 'sqlite', database: bandejaFile });
+    await b.initialize();
+    const bandeja = require('../electron/services/nube/bandeja.service');
+    await bandeja.asegurarEsquemaBandeja(b);
+    await bandeja.ponerBandejaAbierta(b, true);
+    await b.query(`INSERT INTO nube_estado (clave, valor) VALUES ('copia_hora', '2026-12-24 19:20')`);
+    nube.usarBandeja(b);
+    nube.registrarHandlersNube(dataSource, () => currentUser);
+  } else {
+    const f = await dataSource.query(`SELECT id FROM funcionarios ORDER BY id LIMIT 1`).catch(() => []);
+    const m = await dataSource.query(`SELECT id FROM monedas ORDER BY principal DESC, id LIMIT 1`).catch(() => []);
+    const v = f[0] && m[0]
+      ? [await require('../electron/handlers/vales.handler').crearVale(dataSource.manager, {
+        funcionarioId: f[0].id, monedaId: m[0].id, monto: 150000, descripcion: 'adelanto · pedido remoto por admin' }, 1)]
+      : [];
+    if (v[0]) {
+      await dataSource.query(
+        `INSERT OR IGNORE INTO pedido_remoto_aplicado (uuid, tipo, estado, vale_id, pedido_por_usuario_id) VALUES ('00000000-0000-4000-8000-000000000001','VALE','APLICADO',?,1)`,
+        [v[0].id],
+      );
+    }
+  }
+
   const fastify = Fastify({ logger: { level: 'warn' } });
   await fastify.register(cors, { origin: true, credentials: true });
   await fastify.register(rateLimit, { max: 5000, timeWindow: '1 minute' });

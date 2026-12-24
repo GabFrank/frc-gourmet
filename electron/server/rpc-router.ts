@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import { invokeHandlerWithContext } from '../utils/handler-registry';
 import { withRequestUser } from '../utils/auth.utils';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
+import { modoNubeLectura, permitidoEnNube } from './nube-lectura';
 
 /**
  * Endpoint generico que delega a `handlerRegistry`. Hace de pegamento entre
@@ -138,6 +139,11 @@ export function registerRpcRoute(fastify: FastifyInstance, dataSource?: DataSour
     if (canalBloqueado(method)) {
       reply.code(403);
       return { error: 'channel_bloqueado_para_http' };
+    }
+
+    if (modoNubeLectura() && !permitidoEnNube(method)) {
+      reply.code(403);
+      return { error: 'NUBE DE SOLO LECTURA: esta operación se hace en el local' };
     }
 
     try {
