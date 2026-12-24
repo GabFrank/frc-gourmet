@@ -144,7 +144,7 @@ El conteo del borrador (23) eran entidades encontradas a mano. El escáner de `t
 - `TRUST_PROXY=true` solo es seguro porque no hay puertos publicados.
 - Los topes de vales (por funcionario y por usuario por día) solo están probados en SQLite.
 - Alguien con Access pero sin cuenta de Gourmet ve solo la pantalla de login (los RPC dan 401/403).
-- Dos pedidos de vale a la vez para el mismo funcionario: el tope se valida en el local, en la transacción que crea el vale; el uuid evita duplicados.
+- Dos pedidos de vale a la vez para el mismo funcionario: en la nube, `SKIP LOCKED` evita que dos workers tomen el mismo; en el local se aplican de a uno (cola en el proceso), así los topes diarios se leen sin carrera, y el uuid (PK de `pedido_remoto_aplicado`) evita duplicados. Si algún día hubiera dos procesos locales con worker, los topes podrían pasarse por un vale: se anota, hoy hay uno solo.
 
 ## 17. Decisiones abiertas para Gabriel
 1. Aceptar el riesgo residual (15) o pedir sacar las sesiones del grupo `docker` / VM propia.
