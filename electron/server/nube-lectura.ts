@@ -56,3 +56,26 @@ export function esLecturaNube(method: string): boolean {
 export function permitidoEnNube(method: string): boolean {
   return esLecturaNube(method) || PREFIJOS_BANDEJA.some((p) => method.startsWith(p));
 }
+
+/**
+ * Errores de base en el nodo de la nube, traducidos para la pantalla (plan 3.5): la imagen
+ * puede ser más nueva que la copia (el local todavía no instaló la versión) y una pantalla
+ * pide una columna o tabla que la copia no tiene; o algo intenta escribir en la copia.
+ * Devuelve null si no es uno de esos casos (sigue el 500 de siempre).
+ */
+export function traducirErrorNube(err: any): { status: number; error: string } | null {
+  const code = String(err?.driverError?.code ?? err?.code ?? '');
+  if (['42703', '42P01', '42883', '42704'].includes(code)) {
+    return {
+      status: 409,
+      error: 'ESTA PANTALLA NECESITA DATOS DE UNA VERSIÓN MÁS NUEVA QUE LA DEL LOCAL: SE VA A VER CUANDO EL LOCAL SE ACTUALICE',
+    };
+  }
+  if (['25006', '42501'].includes(code)) {
+    return { status: 403, error: 'NUBE DE SOLO LECTURA: esta operación se hace en el local' };
+  }
+  if (/DataSource is not initialized|Connection terminated|pool.*(ended|closed)/i.test(String(err?.message ?? ''))) {
+    return { status: 503, error: 'LA NUBE ESTÁ CAMBIANDO DE COPIA, REINTENTE EN UNOS SEGUNDOS' };
+  }
+  return null;
+}

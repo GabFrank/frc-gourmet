@@ -3,7 +3,7 @@ import { DataSource } from 'typeorm';
 import { invokeHandlerWithContext } from '../utils/handler-registry';
 import { withRequestUser } from '../utils/auth.utils';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
-import { modoNubeLectura, permitidoEnNube } from './nube-lectura';
+import { modoNubeLectura, permitidoEnNube, traducirErrorNube } from './nube-lectura';
 
 /**
  * Endpoint generico que delega a `handlerRegistry`. Hace de pegamento entre
@@ -206,6 +206,14 @@ export function registerRpcRoute(fastify: FastifyInstance, dataSource?: DataSour
       if (err?.code === 'UNAUTHORIZED' || /NO AUTENTICADO/.test(msg)) {
         reply.code(401);
         return { error: msg };
+      }
+      if (modoNubeLectura()) {
+        const t = traducirErrorNube(err);
+        if (t) {
+          console.warn(`[rpc][nube] ${method}: ${err?.driverError?.code ?? err?.code ?? ''} ${msg}`);
+          reply.code(t.status);
+          return { error: t.error };
+        }
       }
       console.error(`[rpc] ${method} failed:`, err);
       reply.code(500);

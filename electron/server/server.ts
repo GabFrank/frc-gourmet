@@ -37,6 +37,7 @@ import { registerPublicRoutes } from './public-routes';
 import { registerRedRoutes } from './red-routes';
 import { registerNubeRoutes } from './nube-routes';
 import { modoNubeLectura } from './nube-lectura';
+import { registrarPuertaNube } from './nube-acceso';
 import { registerQrUploadRoutes } from './qr-upload-routes';
 import { registerAuthPlugin } from './auth-middleware';
 import { claveRateLimit } from './rate-limit-key';
@@ -112,10 +113,11 @@ async function buildInstance(
   // CORS — permitir cualquier origen en LAN (clientes desktop con app://, browsers, PWAs).
   // Necesario también para que la PWA cargada desde el dominio (túnel) pueda
   // pegarle al listener HTTPS de LAN (otro origen) cuando detecta la red local.
-  await fastify.register(cors, {
-    origin: true,
-    credentials: true,
-  });
+  // Nube fase 0: en el nodo de la nube solo su propio dominio (NUBE_ORIGEN). Con `origin: true`
+  // y credenciales, cualquier sitio podría usar la cookie de Cloudflare Access del navegador.
+  await fastify.register(cors, modoNubeLectura()
+    ? { origin: (process.env['NUBE_ORIGEN'] || 'https://nube.frc-gourmet.com').split(','), credentials: false }
+    : { origin: true, credentials: true });
 
   // Rate limiting diferenciado — F1+F2+F3 (2026-09)
   // F1: allowList exceptúa rutas no sensibles (assets, health, deep-links SPA)
@@ -155,6 +157,9 @@ async function buildInstance(
     keyGenerator: (request) => claveRateLimit(request as any, jwtSecret),
   });
 
+  // Nube fase 0: Cloudflare Access (JWT) + lista blanca de rutas + cabeceras, antes que toda ruta.
+  if (modoNubeLectura()) registrarPuertaNube(fastify);
+
   // JWT plugin (decora fastify.authenticate)
   await registerAuthPlugin(fastify);
 
@@ -168,6 +173,10 @@ async function buildInstance(
   // Config pública para el cliente (sin auth): la PWA la lee al arrancar para
   // saber qué URL LAN-directa probar (LAN-first con fallback al origen/túnel).
   fastify.get('/api/client-config', async () => ({ lanUrl: opts.lanUrl || null }));
+
+  // Nube fase 0: rutas del worker del local (token de dispositivo) y hooks del login de la
+  // nube (freno por usuario y auditoría). Antes de las rutas de auth. Solo en el nodo de la nube.
+  if (modoNubeLectura()) registerNubeRoutes(fastify);
 
   // Auth (login + refresh, no requieren JWT previo)
   registerAuthRoutes(fastify, opts.dataSource);
@@ -198,8 +207,6 @@ async function buildInstance(
   // Con la red apagada responde 404 y no hace nada.
   registerRedRoutes(fastify, opts.dataSource);
 
-  // Nube fase 0: rutas del worker del local (token de dispositivo). Solo en el nodo de la nube.
-  if (modoNubeLectura()) registerNubeRoutes(fastify);
 
   // Imágenes de producto públicas para la carta online (`app://producto-images/X`
   // → `/pub/producto-image/X`). Sólo fotos de menú (no sensible). @fastify/static
@@ -322,9 +329,13 @@ export async function startServer(opts: ServerOptions): Promise<FastifyInstance>
 
   // Pago online de la tienda (PLAN-tienda-online F4): el job de confirmación vive en el
   // mismo proceso que atiende la tienda. Corre aunque el pago esté apagado (pagos en curso).
-  iniciarJobPagosOnline(opts.dataSource, (id) => materializarTrasPago(opts.dataSource, id));
-  // Avisos del pedido al cliente por WhatsApp (PLAN-tienda-avisos-whatsapp).
-  iniciarJobAvisosPedidos(opts.dataSource);
+  // Nube fase 0: en el nodo de la nube NO corren (confirmaría pagos y mandaría avisos de
+  // WhatsApp duplicados desde una copia vieja). Lo prueba test:nube-puerta.
+  if (!modoNubeLectura()) {
+    iniciarJobPagosOnline(opts.dataSource, (id) => materializarTrasPago(opts.dataSource, id));
+    // Avisos del pedido al cliente por WhatsApp (PLAN-tienda-avisos-whatsapp).
+    iniciarJobAvisosPedidos(opts.dataSource);
+  }
 
   // Listener HTTPS (opcional) — LAN-directo con cert válido (latencia baja).
   if (opts.certPath && opts.keyPath && existsSync(opts.certPath) && existsSync(opts.keyPath)) {

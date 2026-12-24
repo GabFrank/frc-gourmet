@@ -45,3 +45,15 @@ export const NO_SENSIBLES: [string, string, string][] = [
   ['documentos_compra_importados', 'tokens_prompt', 'conteo de tokens de IA'],
   ['documentos_compra_importados', 'tokens_completion', 'conteo de tokens de IA'],
 ];
+
+/**
+ * Contenido de deploy/nube/exclusiones.txt, que lee copiar.sh («tabla X» / «columna t.c»).
+ * test:nube-init falla si el archivo no coincide con estas listas.
+ */
+export function textoExclusiones(): string {
+  return [
+    '# Generado desde electron/services/nube/copia-exclusiones.ts (textoExclusiones). No editar a mano.',
+    ...EXCLUIR_TABLAS.map((t) => `tabla ${t}`),
+    ...LIMPIAR_COLUMNAS.map(([t, c]) => `columna ${t}.${c}`),
+  ].join('\n') + '\n';
+}

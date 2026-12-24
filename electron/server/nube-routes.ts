@@ -22,11 +22,13 @@ import {
   registrarResultado, tomarPendientes,
 } from '../services/nube/bandeja.service';
 import { PERMISO_PEDIDO_REMOTO, ResultadoPedido } from '../services/nube/pedidos-remotos.service';
+import { FrenoLogin } from '../services/nube/sesiones-nube';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COPIAS = new Set(['copia_a', 'copia_b']);
 
 let bandejaDs: DataSource | null = null;
+export const frenoLogin = new FrenoLogin();
 
 export function usarBandeja(ds: DataSource | null): void {
   bandejaDs = ds;
@@ -72,12 +74,24 @@ export function resultadoValido(body: any): ResultadoPedido | null {
 export function registerNubeRoutes(fastify: FastifyInstance): void {
   const opciones = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } };
 
-  // Auditoría de cada intento de login en la nube (plan 3.3). Solo el usuario, nunca la clave.
+  // Freno por usuario: 5 fallos en 15 min bloquean ese usuario (además del límite por IP).
+  fastify.addHook('preHandler', async (request, reply) => {
+    if (request.method !== 'POST' || request.url.split('?')[0] !== '/api/auth/login') return;
+    if (frenoLogin.bloqueado((request.body as any)?.nickname)) {
+      return reply.code(429).send({ error: 'DEMASIADOS INTENTOS: ESPERE 15 MINUTOS' });
+    }
+  });
+
+  // Auditoría de cada intento de login en la nube (plan 3.3). Solo el usuario y el email de
+  // Access, nunca la clave.
   fastify.addHook('onResponse', async (request, reply) => {
-    if (request.method !== 'POST' || !request.url.startsWith('/api/auth/login')) return;
-    if (!bandejaDs?.isInitialized) return;
+    if (request.method !== 'POST' || request.url.split('?')[0] !== '/api/auth/login') return;
     const nickname = String((request.body as any)?.nickname ?? '').slice(0, 60);
-    await auditar(bandejaDs, reply.statusCode < 400 ? 'LOGIN_OK' : 'LOGIN_FALLIDO', null, { nickname, ip: request.ip, status: reply.statusCode });
+    if (reply.statusCode === 401) frenoLogin.fallo(nickname);
+    else if (reply.statusCode < 400) frenoLogin.exito(nickname);
+    if (!bandejaDs?.isInitialized) return;
+    const email = (request as any).accesoNube?.email ?? null;
+    await auditar(bandejaDs, reply.statusCode < 400 ? 'LOGIN_OK' : 'LOGIN_FALLIDO', null, { nickname, email, ip: request.ip, status: reply.statusCode });
   });
 
   fastify.get('/api/nube/pedidos/pendientes', opciones, async (request, reply) => {
@@ -95,7 +109,9 @@ export function registerNubeRoutes(fastify: FastifyInstance): void {
     const r = resultadoValido(request.body);
     if (!r) return reply.code(400).send({ error: 'Resultado inválido' });
     try {
-      await registrarResultado(bandeja(), request.params.uuid, r);
+      if (!(await registrarResultado(bandeja(), request.params.uuid, r))) {
+        return reply.code(409).send({ error: 'el resultado choca con lo registrado' });
+      }
       return reply.send({ ok: true });
     } catch (e: any) {
       return reply.code(503).send({ error: e?.message ?? 'Bandeja no disponible' });
@@ -116,6 +132,28 @@ export async function seguirCopiaActiva(copia: DataSource, bandejaDs: DataSource
   await copia.initialize();
   console.log(`[nube] copia activa: ${nueva}`);
   return nueva;
+}
+
+/**
+ * La última migración que conoce esta imagen (el número del final del nombre de la clase). Se
+ * anota en nube_estado.migracion_imagen al arrancar: copiar.sh no activa una copia más nueva.
+ */
+export function ultimaMigracionImagen(copia: DataSource): number {
+  let max = 0;
+  for (const m of copia.migrations ?? []) {
+    const n = Number(/(\d{13})$/.exec(String((m as any).name ?? m.constructor?.name ?? ''))?.[1] ?? 0);
+    if (n > max) max = n;
+  }
+  return max;
+}
+
+export async function anotarVersionImagen(copia: DataSource, b: DataSource): Promise<number> {
+  const ts = ultimaMigracionImagen(copia);
+  if (ts > 0) {
+    await b.query(`DELETE FROM "nube_estado" WHERE "clave" = 'migracion_imagen'`);
+    await b.query(`INSERT INTO "nube_estado" ("clave","valor") VALUES ('migracion_imagen', $1)`, [String(ts)]);
+  }
+  return ts;
 }
 
 let timerCopia: NodeJS.Timeout | null = null;

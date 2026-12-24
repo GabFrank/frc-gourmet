@@ -11,6 +11,9 @@ import {
   revokeAllForUser,
 } from '../utils/refresh-token.utils';
 import { invokeHandler } from '../utils/handler-registry';
+import { modoNubeLectura } from './nube-lectura';
+import { bandeja } from './nube-routes';
+import { emitirSesionNube, revocarSesionNube, revocarSesionesUsuarioNube, rotarSesionNube } from '../services/nube/sesiones-nube';
 
 interface LoginBody {
   nickname: string;
@@ -96,6 +99,20 @@ export function registerAuthRoutes(fastify: FastifyInstance, dataSource: DataSou
     // Generar refresh token (30d default)
     const ip = request.ip;
     const userAgent = request.headers['user-agent'] || deviceInfo?.userAgent || '';
+    // Nube fase 0: la copia es de solo lectura. La sesión va a la bandeja de la nube y la
+    // auditoría del login a nube_auditoria (nube-routes.ts); no se escribe nada en la copia.
+    if (modoNubeLectura()) {
+      const sesion = await emitirSesionNube(bandeja(), usuario.id, { ip, userAgent });
+      return {
+        success: true,
+        usuario: { id: usuario.id, nickname: usuario.nickname, persona: usuario.persona, mustChangePassword: usuario.mustChangePassword === true },
+        accessToken,
+        refreshToken: sesion.token,
+        refreshTokenExpiresAt: sesion.expiresAt.toISOString(),
+        sessionId: null,
+      };
+    }
+
     const refresh = await issueRefreshToken(dataSource, usuario, { ip, userAgent });
 
     // Crear LoginSession (para audit)
@@ -152,6 +169,17 @@ export function registerAuthRoutes(fastify: FastifyInstance, dataSource: DataSou
     const { refreshToken, deviceId } = request.body;
     const ip = request.ip;
     const userAgent = request.headers['user-agent'] || '';
+    if (modoNubeLectura()) {
+      const sesion = await rotarSesionNube(bandeja(), refreshToken, { ip, userAgent });
+      const u = sesion ? await dataSource.getRepository(Usuario).findOne({ where: { id: sesion.usuarioId } }) : null;
+      if (!sesion || !u || !u.activo) {
+        if (sesion) await revocarSesionesUsuarioNube(bandeja(), sesion.usuarioId);
+        reply.code(401);
+        return { error: 'refresh_invalido_o_expirado' };
+      }
+      const accessNube = await reply.jwtSign({ id: u.id, nickname: u.nickname, device_id: null });
+      return { accessToken: accessNube, refreshToken: sesion.token, refreshTokenExpiresAt: sesion.expiresAt.toISOString() };
+    }
     const rotated = await rotateRefreshToken(dataSource, refreshToken, { ip, userAgent });
     if (!rotated) {
       reply.code(401);
@@ -202,7 +230,8 @@ export function registerAuthRoutes(fastify: FastifyInstance, dataSource: DataSou
   // ============== LOGOUT ==============
   fastify.post<{ Body: { refreshToken?: string } }>('/api/auth/logout', async (request) => {
     const t = request.body?.refreshToken;
-    if (t) await revokeRefreshToken(dataSource, t);
+    if (t && modoNubeLectura()) await revocarSesionNube(bandeja(), t);
+    else if (t) await revokeRefreshToken(dataSource, t);
     return { success: true };
   });
 

@@ -26,7 +26,7 @@ import { startServer, stopServer } from './electron/server/server';
 import { startRedConveniosWorker } from './electron/services/red/red-convenios.worker';
 import { startPedidosRemotosWorker } from './electron/services/nube/pedidos-remotos.worker';
 import { modoNubeLectura } from './electron/server/nube-lectura';
-import { iniciarBandeja, registrarHandlersNube, startSeguirCopia } from './electron/server/nube-routes';
+import { anotarVersionImagen, iniciarBandeja, registrarHandlersNube, startSeguirCopia } from './electron/server/nube-routes';
 import { registerAllAppHandlers } from './electron/utils/register-all-handlers';
 import { iniciarRuntimeMusica } from './electron/services/musica-runtime.service';
 import { startAcreditacionesScheduler } from './electron/handlers/banking.handler';
@@ -186,7 +186,8 @@ function initializeDatabase() {
       if (nubeLectura) {
         // Bandeja de pedidos (base aparte) y puntero de la copia activa A/B.
         iniciarBandeja()
-          .then(() => {
+          .then(async (b) => {
+            await anotarVersionImagen(dataSource, b).catch((e: any) => console.error('[nube] versión de la imagen:', e?.message ?? e));
             registrarHandlersNube(dataSource, getCurrentUser);
             startSeguirCopia(dataSource);
           })
@@ -1062,6 +1063,9 @@ app.on('ready', () => {
   registerClientRefreshTokenHandlers();
 
   initializeDatabase();
+  // Nube fase 0: el nodo de la nube no abre ventana (ni splash, ni tray, ni auto-updater):
+  // sirve solo por HTTP. Sin renderer no hay contenido que aislar con el sandbox de Chromium.
+  if (modoNubeLectura()) return;
   createWindow();
 
   // FASE 1: Crear tray icon (solo en mode=server — Opción A)
