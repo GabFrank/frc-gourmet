@@ -48,6 +48,8 @@ services:
 
   gourmet:
     <<: *endurecido
+    # tini como PID 1: xvfb-run no puede serlo (ver deploy/nube/entrypoint.sh).
+    init: true
     image: ghcr.io/gabfrank/frc-gourmet-nube:${GOURMET_VERSION:?versión de la release}
     user: '1001:1001'
     group_add: ['1500']

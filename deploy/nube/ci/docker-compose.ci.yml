@@ -81,6 +81,8 @@ services:
 
   gourmet:
     <<: *endurecido
+    # tini como PID 1: xvfb-run no puede serlo (ver deploy/nube/entrypoint.sh).
+    init: true
     image: ${IMAGEN:-frc-nube:ci}
     user: '1001:1001'
     depends_on:
