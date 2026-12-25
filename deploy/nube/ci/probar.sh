@@ -42,7 +42,9 @@ DC=(docker compose -f "$AQUI/docker-compose.ci.yml" -p "$COMPOSE_PROJECT_NAME")
 pasaron=0
 fallaron=0
 ok() { pasaron=$((pasaron + 1)); echo "  ✓ $1"; }
-mal() { fallaron=$((fallaron + 1)); echo "  ✗ $1" >&2; }
+# En GitHub Actions cada falla sale además como anotación (se lee por la API sin bajar el log).
+anotar() { [ -n "${GITHUB_ACTIONS:-}" ] || return 0; local t; t=$(printf '%s' "$2" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g'); echo "::error title=$1::$t"; }
+mal() { fallaron=$((fallaron + 1)); echo "  ✗ $1" >&2; anotar "probar.sh" "$1"; }
 check() { # check "nombre" "obtenido" "esperado"
   if [ "$2" = "$3" ]; then ok "$1"; else mal "$1 (obtuve «$2», esperaba «$3»)"; fi
 }
@@ -54,6 +56,9 @@ limpiar() {
   if [ $rc -ne 0 ] || [ $fallaron -ne 0 ]; then
     echo; echo "== Logs (algo falló)"
     "${DC[@]}" logs --no-color --tail=200 gourmet cf-falso postgres 2>&1 | sed 's/^/    /' || true
+    for s in gourmet cf-falso postgres local; do
+      anotar "logs $s" "$("${DC[@]}" logs --no-color --tail=60 "$s" 2>&1 | cut -c1-300 || true)"
+    done
   fi
   if [ "$MANTENER" = "1" ]; then
     echo "MANTENER=1: quedan el proyecto $COMPOSE_PROJECT_NAME y $DIR_TMP (bajar con: ${DC[*]} --profile tareas down -v)"
@@ -121,7 +126,7 @@ done
 ok "secretos hex de prueba, CA, certificado de prueba.cloudflareaccess.com y JWT"
 
 paso "2. Postgres de la nube y Postgres «local» de ejemplo"
-"${DC[@]}" up -d --wait postgres local cf-falso
+"${DC[@]}" up -d --wait --wait-timeout 180 postgres local cf-falso
 "${DC[@]}" exec -T local psql -U postgres -X -q -d gourmet_local -v copia_clave="$COPIA_CLAVE" -f - < "$AQUI/local-ejemplo.sql"
 check "local: ventas con filas" "$(pl 'SELECT count(*) > 0 FROM ventas')" "t"
 check "local: tablas excluidas con filas" "$(pl 'SELECT (SELECT count(*) FROM refresh_tokens) > 0 AND (SELECT count(*) FROM device_auth_codes) > 0')" "t"
