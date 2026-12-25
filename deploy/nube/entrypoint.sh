@@ -37,4 +37,5 @@ export FRC_USER_DATA=/data
 # --no-sandbox: en modo nube no se abre ninguna ventana (main.ts), así que no hay renderer con
 # contenido que aislar; el aislamiento lo dan el contenedor (read_only, cap_drop ALL,
 # no-new-privileges, uid 1001) y la red frc-nube.
+echo "[entrypoint] arrancando Gourmet nube en el puerto ${FRC_PUERTO:-7070}" >&2
 exec xvfb-run -a /app/node_modules/electron/dist/electron /app --no-sandbox --disable-gpu --disable-dev-shm-usage

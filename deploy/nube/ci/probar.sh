@@ -61,7 +61,9 @@ limpiar() {
     g=$("${DC[@]}" ps -aq gourmet 2>/dev/null | head -1 || true)
     if [ -n "$g" ]; then
       anotar "gourmet estado" "$(docker inspect -f 'running={{.State.Running}} exit={{.State.ExitCode}} health={{if .State.Health}}{{.State.Health.Status}} {{json .State.Health.Log}}{{end}}' "$g" 2>&1 | cut -c1-3000 || true)"
-      anotar "logs gourmet" "$("${DC[@]}" logs --no-color --tail=40 gourmet 2>&1 | cut -c1-250 || true)"
+      anotar "logs gourmet" "$("${DC[@]}" logs --no-color --tail=40 gourmet 2>&1 | cut -c1-250 || true) (fin de logs)"
+      # Si la salida estándar viene vacía: los procesos vivos y el main.log de la app (userData = /data).
+      anotar "gourmet adentro" "$(docker exec "$g" bash -c 'for c in /proc/[0-9]*/cmdline; do printf "%s: " "${c%/cmdline}"; tr "\0" " " < "$c" | cut -c1-160; echo; done; ls -la /data /data/logs 2>&1; tail -n 40 /data/logs/main.log 2>&1; find /tmp -maxdepth 3 -name main.log -exec tail -n 30 {} \; 2>&1' 2>&1 | cut -c1-250 || true)"
     fi
     for s in cf-falso postgres; do
       anotar "logs $s" "$("${DC[@]}" logs --no-color --tail=20 "$s" 2>&1 | cut -c1-200 || true)"
