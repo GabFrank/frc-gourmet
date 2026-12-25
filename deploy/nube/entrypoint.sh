@@ -38,4 +38,10 @@ export FRC_USER_DATA=/data
 # contenido que aislar; el aislamiento lo dan el contenedor (read_only, cap_drop ALL,
 # no-new-privileges, uid 1001) y la red frc-nube.
 echo "[entrypoint] arrancando Gourmet nube en el puerto ${FRC_PUERTO:-7070}" >&2
-exec xvfb-run -a /app/node_modules/electron/dist/electron /app --no-sandbox --disable-gpu --disable-dev-shm-usage
+# Sin xvfb-run: como PID 1 del contenedor se queda esperando la señal de Xvfb y nunca lanza la app
+# (visto en la prueba de CI del 25/12). Xvfb a mano, se espera su socket y se lanza Electron.
+Xvfb :99 -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 &
+for _ in $(seq 1 40); do [ -S /tmp/.X11-unix/X99 ] && break; sleep 0.5; done
+[ -S /tmp/.X11-unix/X99 ] || { echo "Xvfb no arrancó en 20 s" >&2; exit 4; }
+export DISPLAY=:99
+exec /app/node_modules/electron/dist/electron /app --no-sandbox --disable-gpu --disable-dev-shm-usage
