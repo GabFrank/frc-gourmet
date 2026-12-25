@@ -15,11 +15,13 @@ COPY package.json package-lock.json ./
 RUN npm ci --legacy-peer-deps --omit=optional --no-audit --no-fund
 COPY . .
 RUN npm run electron:serve-tsc && npx ng build --configuration production --base-href ./
+# main.js carga ./src/**/*.js (tsc los deja junto a los .ts): de src solo se borran los .ts.
 # Electron es devDependency: se aparta, se podan las dependencias de desarrollo y se vuelve a poner.
 RUN mv node_modules/electron /tmp/electron \
     && npm prune --omit=dev --legacy-peer-deps --no-audit --no-fund \
     && mv /tmp/electron node_modules/electron \
-    && rm -rf src projects e2e scripts docs .git .github node_modules/.cache
+    && find src -name '*.ts' -delete \
+    && rm -rf projects e2e scripts docs .git .github node_modules/.cache
 
 FROM debian:12.8-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
