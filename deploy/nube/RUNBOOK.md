@@ -94,3 +94,26 @@ systemctl enable --now frc-nube.service frc-nube-copia.timer
 3. **Borrado seguro de datos personales**: `umount /var/lib/frc-nube && cryptsetup luksErase -q /var/lib/frc-nube.img` (destruye las llaves: lo cifrado queda ilegible) y `cryptsetup close frc-nube; rm -f /var/lib/frc-nube.img`. Con gocryptfs: desmontar y `shred -u` del `gocryptfs.conf` y borrar `/var/lib/frc-nube.enc`. `shred -u` de `/etc/frc-nube/secretos/*` y de los `.env`.
 4. Revocar: el PAT de ghcr, el service token y el túnel en Cloudflare, `DROP ROLE nube_copia` en el local (con passkey), la línea de `pg_hba.conf` y la ACL de Headscale.
 5. El local no cambia: los vales ya creados son SOLICITADOS normales.
+
+---
+
+## 11. Ensayo sin root en la VM de Loom (NO es la instalación)
+Sirve para ver los contenedores andando en la VM **antes** del tramo A, sin tocar nada de la instalación final. Es la misma prueba que corre la CI en cada PR (workflow `nube-contenedores`, script `deploy/nube/ci/probar.sh`). **No ejecutarlo sin el OK de Gabriel**; no lo dispara el merge.
+
+Reglas del ensayo:
+- **Sin sudo ni root:** lo corre una sesión que ya está en el grupo `docker` (Mr iMac o la sesión de la VM). No toca `/etc/frc-nube`, `/var/lib/frc-nube`, systemd ni el volumen cifrado.
+- **Carpetas temporales:** todo va a `DIR_TMP` (por defecto `mktemp -d`); al terminar se borra.
+- **Proyecto compose con otro nombre y red propia:** `COMPOSE_PROJECT_NAME=frc-nube-ensayo` (nunca `frc-nube`), con la red y los volúmenes de `deploy/nube/ci/docker-compose.ci.yml`; no publica puertos ni se une a la red `frc-nube`.
+- **Sin Cloudflare:** no hay cloudflared ni túnel; `cf-falso` hace de Access con una llave RSA de prueba generada en el momento.
+- **Sin datos reales:** la base «local» es `deploy/nube/ci/local-ejemplo.sql` (datos inventados); no se conecta al Postgres de Don Franco. Los secretos son de prueba (`openssl rand -hex 24`) y mueren con `DIR_TMP`.
+
+Pasos (desde una copia del repo en el tag o la rama a probar):
+```
+df -h /                       # si quedan menos de 8 GB libres, no construir: usar una imagen ya publicada
+export COMPOSE_PROJECT_NAME=frc-nube-ensayo
+# Con imagen publicada (recomendado, la VM está al 84 % de disco):
+IMAGEN=ghcr.io/gabfrank/frc-gourmet-nube:<versión> CONSTRUIR=0 deploy/nube/ci/probar.sh
+# o, si hay disco, construyéndola: deploy/nube/ci/probar.sh
+```
+Qué verifica: imagen, `init.sh` dos veces, copia A/B con tablas excluidas vacías y columnas sensibles en NULL, bloqueo de una copia con migración más nueva, healthcheck, y la puerta de Access (sin JWT, otra llave, vencido, aud o iss distinto, kid desconocido → 403; persona → 200; service token fuera de `/api/nube/pedidos` → 403). Sale con 0 si pasa todo; al final hace `docker compose down -v` y borra `DIR_TMP` (con `MANTENER=1` deja todo para mirar y avisa cómo bajarlo).
+Después del ensayo: `docker ps -a --filter label=com.docker.compose.project=frc-nube-ensayo` tiene que salir vacío.
