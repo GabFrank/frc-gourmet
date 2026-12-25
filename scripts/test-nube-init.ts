@@ -60,8 +60,9 @@ async function main() {
   fs.mkdirSync(trabajo, { mode: 0o700 });
   const poner = (n: string, v: string) => fs.writeFileSync(path.join(sec, n), v + '\n', { mode: 0o600 });
   poner('pg_superclave', 'x');
-  poner('lectura_clave', 'lectura-' + Date.now());
-  poner('app_clave', 'app-' + Date.now());
+  const hex = () => require('crypto').randomBytes(24).toString('hex');
+  poner('lectura_clave', hex());
+  poner('app_clave', hex());
   poner('local_dsn', `postgresql://postgres@${PGH}:5432/${ORIGEN}`);
   const env = { ...process.env, SECRETOS: sec, TRABAJO: trabajo, NUBE_PG_HOST: PGH, EXCLUSIONES: path.join(RAIZ, 'deploy/nube/exclusiones.txt'), TZ: 'America/Asuncion' };
   const correr = (script: string) => spawnSync('bash', [path.join(RAIZ, 'deploy/nube', script)], { env, encoding: 'utf8', timeout: 240_000 });
