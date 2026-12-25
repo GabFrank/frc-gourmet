@@ -21,7 +21,9 @@ import * as path from 'path';
 import { createSign, generateKeyPairSync, createHmac, KeyObject } from 'crypto';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
-import { registrarPuertaNube, rutaPermitidaEnNube, verificarJwtAccess } from '../electron/server/nube-acceso';
+import rateLimit from '@fastify/rate-limit';
+import { ipDe, registrarPuertaNube, rutaPermitidaEnNube, verificarJwtAccess } from '../electron/server/nube-acceso';
+import { claveRateLimit } from '../electron/server/rate-limit-key';
 
 let passed = 0;
 let failed = 0;
@@ -124,12 +126,39 @@ async function main() {
   await app2.ready();
   check('sin equipo/aud → 503', (await app2.inject({ method: 'GET', url: '/', headers: { 'cf-access-jwt-assertion': P } })).statusCode === 503);
 
+  console.log('G) IP real del cliente y límite del login (auditoría 25/12)');
+  // Aunque alguien prenda trustProxy, la IP de la nube nunca sale de X-Forwarded-For.
+  const app3 = Fastify({ trustProxy: true });
+  registrarPuertaNube(app3, { aud: AUD, equipo: EQUIPO, buscarLlave });
+  await app3.register(rateLimit, { max: 3, timeWindow: '1 minute', keyGenerator: (req) => claveRateLimit(req as any, 'secreto-prueba') });
+  app3.get('/api/health', ok);
+  app3.get('/api/version', async (req) => ({ ip: ipDe(req as any) }));
+  app3.post('/api/auth/login', ok);
+  await app3.ready();
+  const ip3 = async (headers: any) => { const rr = await app3.inject({ method: "GET", url: "/api/version", remoteAddress: "172.18.0.5", headers: { "cf-access-jwt-assertion": P, ...headers } }); if (rr.statusCode !== 200) console.log(rr.statusCode, rr.body); return JSON.parse(rr.body).ip; };
+  check('con Access: la IP es Cf-Connecting-IP', (await ip3({ 'cf-connecting-ip': '181.120.1.2', 'x-forwarded-for': '9.9.9.9' })) === '181.120.1.2');
+  check('X-Forwarded-For inventado no cambia la IP', (await ip3({ 'x-forwarded-for': '9.9.9.9' })) === '172.18.0.5');
+  check('Cf-Connecting-IP que no es una IP se ignora', (await ip3({ 'cf-connecting-ip': 'x; drop' })) === '172.18.0.5');
+  const login = (cf: string, xff: string) => app3.inject({ method: 'POST', url: '/api/auth/login', remoteAddress: '172.18.0.5', payload: {},
+    headers: { 'cf-access-jwt-assertion': P, 'cf-connecting-ip': cf, 'x-forwarded-for': xff } });
+  const codigos: number[] = [];
+  for (let i = 0; i < 4; i++) codigos.push((await login('181.120.5.5', `10.0.0.${i}`)).statusCode);
+  check('cambiar X-Forwarded-For no esquiva el límite del login (4.º → 429)', codigos.join() === '200,200,200,429', codigos);
+  check('otra IP real tiene su propio límite', (await login('181.120.9.9', '10.0.0.1')).statusCode === 200);
+  const hcXff = await app3.inject({ method: 'GET', url: '/api/health', remoteAddress: '10.0.0.9', headers: { 'x-forwarded-for': '127.0.0.1' } });
+  check('healthcheck no se fuerza con X-Forwarded-For: 127.0.0.1 → 403', hcXff.statusCode === 403, hcXff.statusCode);
+  const hcXff2 = await app3.inject({ method: 'GET', url: '/api/health', remoteAddress: '127.0.0.1', headers: { 'x-forwarded-for': '1.2.3.4' } });
+  check('health local con X-Forwarded-For (vino reenviado) → 403', hcXff2.statusCode === 403, hcXff2.statusCode);
+
   console.log('F) en modo nube no arrancan procesos que escriben o mandan cosas');
   const leer = (f: string) => fs.readFileSync(path.resolve(__dirname, '..', f), 'utf8');
   const main = leer('main.ts');
   check('main.ts: sin ventana (ni splash, tray ni auto-updater) en modo nube', /if \(modoNubeLectura\(\)\) return;\s*\n\s*createWindow\(\);/.test(main));
   const server = leer('electron/server/server.ts');
   check('server.ts: pagos online y avisos de WhatsApp apagados en la nube', /if \(!modoNubeLectura\(\)\) \{\s*\n\s*iniciarJobPagosOnline[\s\S]{0,200}iniciarJobAvisosPedidos/.test(server));
+  check('server.ts: trustProxy apagado en la nube', /trustProxy: boolean \| string = modoNubeLectura\(\)\s*\n\s*\? false/.test(server));
+  check('server.ts: la puerta va antes que el límite de pedidos', server.indexOf('registrarPuertaNube(fastify)') > 0 && server.indexOf('registrarPuertaNube(fastify)') < server.indexOf('fastify.register(rateLimit'));
+  check('entrypoint.sh: sin TRUST_PROXY', /unset TRUST_PROXY/.test(leer('deploy/nube/entrypoint.sh')) && !/TRUST_PROXY=\$\{TRUST_PROXY/.test(leer('deploy/nube/entrypoint.sh')));
   check('server.ts: la puerta va antes que las rutas', server.indexOf('registrarPuertaNube(fastify)') > 0 && server.indexOf('registrarPuertaNube(fastify)') < server.indexOf('registerAuthRoutes(fastify'));
   check('ventas.handler: el reintento de comandas no corre en la nube', /if \(!modoNubeLectura\(\)\) startRetryComandaWorker/.test(leer('electron/handlers/ventas.handler.ts')));
 

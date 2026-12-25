@@ -20,6 +20,7 @@
  * NUBE_CF_ACCESS_AUD. Si falta alguna, la puerta rechaza todo (falla cerrada).
  */
 import { createPublicKey, createVerify, KeyObject } from 'crypto';
+import { isIP } from 'net';
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 export interface ClaimsAccess {
@@ -118,10 +119,34 @@ export function rutaPermitidaEnNube(method: string, path: string): boolean {
   return false;
 }
 
-export function esHealthcheckInterno(request: { ip: string; url: string; headers: Record<string, unknown> }): boolean {
+/** IP del socket (la del que abrió la conexión: en la nube, cloudflared). Nunca sale de cabeceras. */
+function ipSocket(request: { socket?: { remoteAddress?: string } }): string {
+  return request.socket?.remoteAddress ?? '';
+}
+
+export function esHealthcheckInterno(request: { url: string; headers: Record<string, unknown>; socket?: { remoteAddress?: string } }): boolean {
   const path = request.url.split('?')[0];
-  // Sin cabeceras de Cloudflare: viene del propio contenedor, no del túnel.
-  return path === '/api/health' && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(request.ip) && !request.headers['cf-connecting-ip'];
+  // Solo por la IP del socket (X-Forwarded-For no cuenta: en la nube trustProxy está apagado)
+  // y sin cabeceras de Cloudflare: viene del propio contenedor, no del túnel.
+  return path === '/api/health' && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ipSocket(request))
+    && !request.headers['cf-connecting-ip'] && !request.headers['x-forwarded-for'] && !request.headers['cf-access-jwt-assertion'];
+}
+
+/**
+ * IP real del cliente en la nube. Cf-Connecting-IP la pone el borde de Cloudflare (pisa la
+ * que mande el cliente), pero solo se le cree si el pedido YA pasó la puerta de Access: si
+ * alguien llega al contenedor por otro camino, no pasa la puerta y no puede elegir su IP.
+ * Si no, la del socket. X-Forwarded-For no se usa nunca (se puede inventar).
+ */
+export function ipClienteNube(request: { headers: Record<string, unknown>; socket?: { remoteAddress?: string }; accesoNube?: unknown }): string {
+  const cf = request.headers['cf-connecting-ip'];
+  if (request.accesoNube && typeof cf === 'string' && isIP(cf.trim())) return cf.trim();
+  return ipSocket(request);
+}
+
+/** IP para auditoría y límites: la de la nube si pasó la puerta; si no, la que calcula Fastify. */
+export function ipDe(request: { ip: string; ipNube?: string }): string {
+  return request.ipNube ?? request.ip;
 }
 
 export function cabecerasSeguridad(reply: FastifyReply, path: string): void {
@@ -164,5 +189,6 @@ export function registrarPuertaNube(fastify: FastifyInstance, opts: OpcionesPuer
     if (esServicio !== esWorker) return reply.code(403).send({ error: 'acceso_denegado' });
     if (!rutaPermitidaEnNube(request.method, path)) return reply.code(404).send({ error: 'no_disponible_en_la_nube' });
     (request as any).accesoNube = { email: r.claims.email ?? null, servicio: esServicio ? r.claims.common_name : null };
+    (request as any).ipNube = ipClienteNube(request as any);
   });
 }

@@ -49,7 +49,7 @@ groupadd -g 1500 frc-nube            # sin miembros humanos
 install -d -o root -g root -m 711 /etc/frc-nube
 install -d -o root -g 1500 -m 750 /etc/frc-nube/secretos
 ```
-Archivos en `/etc/frc-nube/secretos` (root:1500, **0440**, una línea cada uno): `pg_superclave`, `lectura_clave`, `app_clave`, `token_dispositivo` (32+ caracteres, el mismo del llavero del local), `local_dsn` (`postgres://nube_copia:…@<ip-local>:5432/<base>`).
+Archivos en `/etc/frc-nube/secretos` (root:1500, **0440**, una línea cada uno): `pg_superclave`, `lectura_clave`, `app_clave` (estas tres **en hexadecimal**: `openssl rand -hex 24 > /etc/frc-nube/secretos/<nombre>`; `init.sh` y `entrypoint.sh` se niegan a arrancar con un mensaje claro si traen otro carácter —`@ : / % ? #` rompen la URL de la bandeja—), `token_dispositivo` (32+ caracteres, el mismo del llavero del local), `local_dsn` (`postgres://nube_copia:…@<ip-local>:5432/<base>`).
 Archivos root:root **0600**: `/etc/frc-nube/compose.env` (`GOURMET_VERSION`, `NUBE_CF_ACCESS_EQUIPO`, `NUBE_CF_ACCESS_AUD`, `MIGRACION_IMAGEN_TS`) y `/etc/frc-nube/cloudflared.env` (`TUNNEL_TOKEN`).
 Código en `/opt/frc-nube` (root, 0755): `docker-compose.yml`, `copiar.sh`, `exclusiones.txt`, `init/`, `vigilar-disco.sh`, sacados del tag de la release (no de develop).
 

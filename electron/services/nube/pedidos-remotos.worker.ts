@@ -54,7 +54,7 @@ export function transporteHttp(base: string): TransporteNube {
       signal: AbortSignal.timeout(10_000),
     });
     const texto = await res.text();
-    if (!res.ok) throw new Error(`HTTP ${res.status}: ${texto.slice(0, 300)}`);
+    if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}: ${texto.slice(0, 300)}`), { status: res.status });
     return texto ? JSON.parse(texto) : null;
   };
   return {
@@ -70,8 +70,8 @@ export function transporteHttp(base: string): TransporteNube {
  * TOMADO en la nube y vuelve a PENDIENTE a los 5 min; al reintentarlo, el servicio
  * devuelve lo ya aplicado (no crea otro vale).
  */
-export async function pasadaPedidosRemotos(ds: DataSource, transporte: TransporteNube): Promise<{ aplicados: number; rechazados: number; errores: number }> {
-  const out = { aplicados: 0, rechazados: 0, errores: 0 };
+export async function pasadaPedidosRemotos(ds: DataSource, transporte: TransporteNube): Promise<{ aplicados: number; rechazados: number; errores: number; conflictos: number }> {
+  const out = { aplicados: 0, rechazados: 0, errores: 0, conflictos: 0 };
   const pedidos = await transporte.pendientes();
   for (const p of pedidos) {
     try {
@@ -80,6 +80,13 @@ export async function pasadaPedidosRemotos(ds: DataSource, transporte: Transport
       else out.rechazados++;
       await transporte.informar(p.uuid, r);
     } catch (e: any) {
+      // 409: la nube ya tiene otro resultado para ese pedido (y lo dejó en nube_auditoria como
+      // RESULTADO_EN_CONFLICTO). Reintentar no lo cambia: se da por terminado y se registra.
+      if (e?.status === 409) {
+        out.conflictos++;
+        console.warn('[nube-pedidos] la nube rechazó el resultado (409), no se reintenta', p?.uuid);
+        continue;
+      }
       out.errores++;
       console.error('[nube-pedidos] no se pudo aplicar o informar', p?.uuid, e?.message ?? e);
     }
@@ -89,20 +96,32 @@ export async function pasadaPedidosRemotos(ds: DataSource, transporte: Transport
 
 let timer: NodeJS.Timeout | null = null;
 let corriendo = false;
+let fallosSeguidos = 0;
+let proximaPasada = 0;
+
+/** Espera tras N pasadas fallidas seguidas: 30 s, 1, 2, 4, 8 min… hasta 10 min. */
+export function esperaTrasFallos(fallos: number, baseMs = 30_000): number {
+  return fallos <= 0 ? 0 : Math.min(10 * 60_000, baseMs * 2 ** (fallos - 1));
+}
 
 /** Arranca el worker (cada 30 s). Idempotente. Con el interruptor apagado, cada pasada no hace nada. */
 export function startPedidosRemotosWorker(ds: DataSource, intervaloMs = 30_000): void {
   if (timer) return;
   const pasada = async () => {
-    if (corriendo) return;
+    if (corriendo || Date.now() < proximaPasada) return;
     corriendo = true;
     try {
       if (!(await getConfigBoolean(ds, CLAVE_ACTIVO, false))) return;
       const url = await getConfig(ds, CLAVE_URL);
       if (!url) return;
       await pasadaPedidosRemotos(ds, transporteHttp(url));
+      fallosSeguidos = 0;
+      proximaPasada = 0;
     } catch (e: any) {
-      console.error('[nube-pedidos] error en la pasada:', e?.message ?? e);
+      // Nube caída o sin credenciales: no golpear cada 30 s.
+      fallosSeguidos++;
+      proximaPasada = Date.now() + esperaTrasFallos(fallosSeguidos, intervaloMs);
+      console.error(`[nube-pedidos] error en la pasada (${fallosSeguidos} seguidas):`, e?.message ?? e);
     } finally {
       corriendo = false;
     }

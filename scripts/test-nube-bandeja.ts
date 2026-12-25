@@ -12,7 +12,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { DataSource } from 'typeorm';
 import {
-  asegurarEsquemaBandeja, crearPedidoVale, listarPedidos, ponerBandejaAbierta, registrarResultado, tomarPendientes,
+  MAX_INTENTOS, asegurarEsquemaBandeja, crearPedidoVale, listarPedidos, ponerBandejaAbierta, registrarResultado, tomarPendientes,
 } from '../electron/services/nube/bandeja.service';
 
 let passed = 0;
@@ -96,6 +96,25 @@ async function main() {
   await tomarPendientes(ds);
   const lat = await ds.query(`SELECT valor FROM nube_estado WHERE clave='latido_local'`);
   check('tomar pendientes deja el latido del local', lat.length === 1 && !Number.isNaN(Date.parse(lat[0].valor)), lat);
+
+  console.log('\n[H] Backoff y tope de reintentos (auditoría 25/12)');
+  await ds.query(`DELETE FROM pedido_remoto`);
+  const h1 = await crearPedidoVale(ds, 8, payload);
+  await tomarPendientes(ds); // intento 1
+  await ds.query(`UPDATE pedido_remoto SET intentos = 2, tomado_en = datetime('now', '-7 minutes') WHERE uuid = ?`, [h1]);
+  check('con 2 intentos, a los 7 min todavía no vuelve (espera 10)', (await tomarPendientes(ds)).every((p) => p.uuid !== h1));
+  await ds.query(`UPDATE pedido_remoto SET tomado_en = datetime('now', '-11 minutes') WHERE uuid = ?`, [h1]);
+  check('a los 11 min vuelve a entregarse', (await tomarPendientes(ds)).some((p) => p.uuid === h1));
+  await ds.query(`UPDATE pedido_remoto SET intentos = ${MAX_INTENTOS}, tomado_en = datetime('now', '-59 minutes') WHERE uuid = ?`, [h1]);
+  await tomarPendientes(ds);
+  check('en el tope, antes de los 60 min sigue TOMADO', (await listarPedidos(ds, 8))[0].estado === 'TOMADO');
+  await ds.query(`UPDATE pedido_remoto SET tomado_en = datetime('now', '-61 minutes') WHERE uuid = ?`, [h1]);
+  const th = await tomarPendientes(ds);
+  const fh = (await listarPedidos(ds, 8))[0];
+  check('agotado: queda SIN_CONFIRMAR y no se entrega más', fh.estado === 'SIN_CONFIRMAR' && th.every((p) => p.uuid !== h1) && /no confirmó/.test(fh.motivo), fh);
+  const aud = await ds.query(`SELECT * FROM nube_auditoria WHERE evento = 'PEDIDO_SIN_CONFIRMAR'`);
+  check('queda en nube_auditoria', aud.length === 1 && JSON.parse(aud[0].detalle).uuid === h1, aud);
+  check('si el local avisa tarde, SIN_CONFIRMAR → APLICADO se registra', await registrarResultado(ds, h1, { estado: 'APLICADO', valeId: 77, yaAplicado: true }));
 
   await ds.destroy();
   console.log(`\n[nube-bandeja] Resultado: ${passed} OK, ${failed} FALLARON.`);

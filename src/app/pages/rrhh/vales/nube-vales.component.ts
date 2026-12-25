@@ -22,6 +22,7 @@ const ESTADO_PEDIDO: Record<string, string> = {
   APLICADO: 'Cargado en el local (solicitado)',
   RECHAZADO: 'Rechazado por el local',
   CANCELADO: 'Cancelado',
+  SIN_CONFIRMAR: 'Sin confirmar: el local no respondió. Revisalo con RRHH antes de pedirlo de nuevo',
 };
 
 @Component({
@@ -120,7 +121,7 @@ const ESTADO_PEDIDO: Record<string, string> = {
     .tabla th, .tabla td { text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(128,128,128,.25); }
     .chip { padding: 2px 8px; border-radius: 10px; font-size: 12px; background: rgba(128,128,128,.2); }
     .chip.APLICADO { background: rgba(76,175,80,.25); }
-    .chip.RECHAZADO, .chip.CANCELADO { background: rgba(244,67,54,.25); }
+    .chip.RECHAZADO, .chip.CANCELADO, .chip.SIN_CONFIRMAR { background: rgba(244,67,54,.25); }
   `],
 })
 export class NubeValesComponent implements OnInit {

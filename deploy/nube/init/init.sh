@@ -6,6 +6,11 @@
 set -euo pipefail
 S=${SECRETOS:-/run/secrets}
 leer() { [ -s "$S/$1" ] || { echo "falta el secreto $1" >&2; exit 2; }; tr -d '\n' < "$S/$1"; }
+# Claves de los roles en hexadecimal (openssl rand -hex 24): van en URLs y en psql -v.
+for c in lectura_clave app_clave; do
+  v=$(leer "$c")
+  [[ "$v" =~ ^[0-9a-fA-F]{32,}$ ]] || { echo "el secreto $c tiene que ser hexadecimal de 32+ caracteres: generalo con «openssl rand -hex 24»" >&2; exit 3; }
+done
 
 export PGHOST=${NUBE_PG_HOST:-postgres} PGPORT=${NUBE_PG_PORT:-5432} PGUSER=${NUBE_PG_SUPERUSUARIO:-postgres}
 PGPASSWORD=$(leer pg_superclave); export PGPASSWORD

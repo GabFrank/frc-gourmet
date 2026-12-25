@@ -92,8 +92,12 @@ async function yaAplicado(ds: DataSource, uuid: string): Promise<ResultadoPedido
 
 // Los pedidos se aplican de a uno en este proceso: los topes diarios se leen y se
 // escriben sin carrera, y en SQLite (una sola conexión) dos transacciones a la vez
-// se pisarían. Entre procesos distintos, la PK del uuid sigue siendo la barrera.
+// se pisarían. Entre procesos distintos, la PK del uuid es la barrera del mismo pedido y, en
+// Postgres, los advisory locks de los topes (abajo) la de dos pedidos distintos.
 let cola: Promise<unknown> = Promise.resolve();
+/** Claves de pg_advisory_xact_lock para los topes (primer entero; el segundo es el id). */
+const LOCK_TOPE_FUNCIONARIO = 7301;
+const LOCK_TOPE_USUARIO = 7302;
 
 export function aplicarPedidoVale(
   ds: DataSource,
@@ -147,24 +151,38 @@ async function aplicarUno(
   // Topes.
   if (d.monto > topes.montoMaximo) return rechazar(`el monto pasa el tope por vale (${topes.montoMaximo})`);
   const [desde, hasta] = limitesHoy();
-  const [{ total }] = await ds.query(
-    `SELECT COALESCE(SUM(v."monto"),0) AS total FROM "pedido_remoto_aplicado" p JOIN "vales" v ON v."id" = p."vale_id"
-     WHERE p."estado" = 'APLICADO' AND v."funcionario_id" = ${ph(1)} AND p."aplicado_en" >= ${ph(2)} AND p."aplicado_en" < ${ph(3)}`,
-    [d.funcionarioId, desde, hasta],
-  );
-  if (Number(total) + d.monto > topes.maximoFuncionarioDia) {
-    return rechazar(`el funcionario pasa el tope diario de vales remotos (${topes.maximoFuncionarioDia})`);
-  }
-  const [{ n }] = await ds.query(
-    `SELECT COUNT(*) AS n FROM "pedido_remoto_aplicado" WHERE "pedido_por_usuario_id" = ${ph(1)} AND "aplicado_en" >= ${ph(2)} AND "aplicado_en" < ${ph(3)}`,
-    [usuario.id, desde, hasta],
-  );
-  if (Number(n) >= topes.pedidosUsuarioDia) {
-    return rechazar(`el usuario llegó al máximo de pedidos remotos del día (${topes.pedidosUsuarioDia})`);
-  }
+  const pasaTopes = async (q: { query: (sql: string, p?: any[]) => Promise<any> }): Promise<string | null> => {
+    const [{ total }] = await q.query(
+      `SELECT COALESCE(SUM(v."monto"),0) AS total FROM "pedido_remoto_aplicado" p JOIN "vales" v ON v."id" = p."vale_id"
+       WHERE p."estado" = 'APLICADO' AND v."funcionario_id" = ${ph(1)} AND p."aplicado_en" >= ${ph(2)} AND p."aplicado_en" < ${ph(3)}`,
+      [d.funcionarioId, desde, hasta],
+    );
+    if (Number(total) + d.monto > topes.maximoFuncionarioDia) {
+      return `el funcionario pasa el tope diario de vales remotos (${topes.maximoFuncionarioDia})`;
+    }
+    const [{ n }] = await q.query(
+      `SELECT COUNT(*) AS n FROM "pedido_remoto_aplicado" WHERE "pedido_por_usuario_id" = ${ph(1)} AND "aplicado_en" >= ${ph(2)} AND "aplicado_en" < ${ph(3)}`,
+      [usuario.id, desde, hasta],
+    );
+    if (Number(n) >= topes.pedidosUsuarioDia) {
+      return `el usuario llegó al máximo de pedidos remotos del día (${topes.pedidosUsuarioDia})`;
+    }
+    return null;
+  };
+  const motivoTope = await pasaTopes(ds);
+  if (motivoTope) return rechazar(motivoTope);
 
   try {
-    return await ds.transaction(async (manager) => {
+    const r = await ds.transaction(async (manager) => {
+      if (isPg) {
+        // Entre procesos (dos servidores contra la misma base) la cola de arriba no alcanza:
+        // se bloquea el funcionario y el usuario hasta el commit y se vuelven a mirar los topes.
+        // Siempre en el mismo orden (funcionario, usuario), así no hay abrazo mortal.
+        await manager.query(`SELECT pg_advisory_xact_lock(${LOCK_TOPE_FUNCIONARIO}, $1)`, [d.funcionarioId]);
+        await manager.query(`SELECT pg_advisory_xact_lock(${LOCK_TOPE_USUARIO}, $1)`, [usuario.id]);
+        const motivo = await pasaTopes(manager);
+        if (motivo) return { rechazo: motivo };
+      }
       // Primero el registro: si otro intento ya lo insertó, la PK corta acá.
       await manager.query(
         `INSERT INTO "pedido_remoto_aplicado" ("uuid","tipo","estado","pedido_por_usuario_id","aplicado_en") VALUES (${ph(1)},${ph(2)},${ph(3)},${ph(4)},${ph(5)})`,
@@ -180,6 +198,7 @@ async function aplicarUno(
       );
       return { estado: 'APLICADO', valeId: vale.id, yaAplicado: false } as ResultadoPedido;
     });
+    return 'rechazo' in r ? rechazar(r.rechazo) : r;
   } catch (e) {
     // Choque de PK: otro intento lo está aplicando. Se espera a que confirme y se
     // devuelve lo guardado (hasta ~3 s; si no aparece, el error sigue y el worker

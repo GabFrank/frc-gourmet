@@ -98,8 +98,12 @@ async function buildInstance(
   // Config por env TRUST_PROXY: 'true'/'1' (confía en todos), o IP/CIDR/lista del
   // proxy. Sin setear → false (usa el IP del socket).
   const tpEnv = (process.env['TRUST_PROXY'] || '').trim();
-  const trustProxy: boolean | string =
-    tpEnv === '' ? false : (tpEnv === 'true' || tpEnv === '1') ? true : tpEnv;
+  // Nube fase 0: nunca se confía en X-Forwarded-For (se puede inventar y esquivar el límite del
+  // login); la IP real sale de Cf-Connecting-IP después de la puerta de Access (ipClienteNube).
+  if (modoNubeLectura() && tpEnv) console.warn('[nube] TRUST_PROXY se ignora en la nube');
+  const trustProxy: boolean | string = modoNubeLectura()
+    ? false
+    : tpEnv === '' ? false : (tpEnv === 'true' || tpEnv === '1') ? true : tpEnv;
 
   const fastify = Fastify({
     logger: {
@@ -129,6 +133,9 @@ async function buildInstance(
   // F3: keyGenerator separa buckets: device_id/user para staff, IP para anónimos
   // #343: el keyGenerator verifica la firma del token con el mismo secreto del plugin JWT.
   const jwtSecret = await getJwtSecret();
+  // Nube fase 0: Cloudflare Access (JWT) + lista blanca de rutas + cabeceras, antes que toda ruta
+  // y antes que el límite de pedidos, para que el límite cuente por la IP real (ipNube).
+  if (modoNubeLectura()) registrarPuertaNube(fastify);
   await fastify.register(rateLimit, {
     max: (request) => {
       const path = request.url.split('?')[0];
@@ -156,9 +163,6 @@ async function buildInstance(
     },
     keyGenerator: (request) => claveRateLimit(request as any, jwtSecret),
   });
-
-  // Nube fase 0: Cloudflare Access (JWT) + lista blanca de rutas + cabeceras, antes que toda ruta.
-  if (modoNubeLectura()) registrarPuertaNube(fastify);
 
   // JWT plugin (decora fastify.authenticate)
   await registerAuthPlugin(fastify);

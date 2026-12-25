@@ -134,21 +134,31 @@ El conteo del borrador (23) eran entidades encontradas a mano. El escáner de `t
 ## 16. Pasada adversarial sobre los 46 archivos (24/12)
 **Arreglado en esta vuelta:** comandas, pagos y avisos de WhatsApp que arrancaban también en la nube (ahora no corren schedulers ni seeds en `cloud-readonly`); el login escribía en la copia (sesiones a la bandeja); carrera al escribir `nube_estado` (upsert); doble entrega en `tomarPendientes` (`FOR UPDATE SKIP LOCKED`, probado con dos workers a la vez); un resultado repetido pisaba un APLICADO (transiciones cerradas); CORS reflejaba cualquier origen con credenciales (en la nube solo `NUBE_ORIGEN`, sin credenciales); rutas públicas, de dispositivos, de reset de clave y de red abiertas en la nube (cerradas); `export-*` de reportes de RRHH sin permiso (solo con `NUBE_ACCESO`, ver 15.5); zona horaria fija `America/Asuncion` en contenedores y Postgres; bloqueo de login por usuario (5 fallos → 429).
 **Abierto (anotado, no frena la fase 0):**
-- Límite de tasa del login: el bucket anónimo es por IP y detrás de cloudflared todas las personas comparten la del contenedor si no se toma `cf-connecting-ip`; alguien con Access podría agotar los 30/min de todos. Mitigado por Access (pocos emails) y el bloqueo por usuario.
+- ~~Límite de tasa del login por IP compartida~~ → cerrado el 25/12 (18.3).
 - `mustChangePassword`: en la nube no se puede cambiar la clave; los 7 de cocina que nunca entraron no pueden usar la nube hasta cambiarla en el local.
 - El cambio de copia A/B corta las consultas en vuelo (503 de unos segundos).
-- El worker del local no trata un 409 de la nube como resuelto: reintenta hasta el tope.
-- Los permisos `nube-*` se leen de la copia (hasta 10 min de atraso); el local los revalida en vivo al aplicar el vale.
+- ~~El worker del local no trata un 409 como resuelto~~ → cerrado el 25/12 (18.4).
+- Los permisos `nube-*` se leen de la copia (hasta 10 min de atraso): **se acepta** para la fase 0 (18.5).
 - `/api/files/:id`: no hay archivos en `/data`, devuelve 404.
 - El secreto JWT de la nube se genera en `/data` (volumen cifrado), no en los secretos.
-- `TRUST_PROXY=true` solo es seguro porque no hay puertos publicados.
-- Los topes de vales (por funcionario y por usuario por día) solo están probados en SQLite.
+- ~~`TRUST_PROXY=true`~~ → en la nube ya no se usa (18.3).
+- ~~Topes de vales solo probados en SQLite~~ → probados en Postgres en la CI (18.2).
 - Alguien con Access pero sin cuenta de Gourmet ve solo la pantalla de login (los RPC dan 401/403).
-- Dos pedidos de vale a la vez para el mismo funcionario: en la nube, `SKIP LOCKED` evita que dos workers tomen el mismo; en el local se aplican de a uno (cola en el proceso), así los topes diarios se leen sin carrera, y el uuid (PK de `pedido_remoto_aplicado`) evita duplicados. Si algún día hubiera dos procesos locales con worker, los topes podrían pasarse por un vale: se anota, hoy hay uno solo.
+- Dos pedidos de vale a la vez para el mismo funcionario: en la nube, `SKIP LOCKED` evita que dos workers tomen el mismo; en el local se aplican de a uno (cola en el proceso), así los topes diarios se leen sin carrera, y el uuid (PK de `pedido_remoto_aplicado`) evita duplicados. Desde el 25/12, en Postgres los topes se vuelven a leer dentro de la transacción con `pg_advisory_xact_lock` por funcionario y por usuario: aunque hubiera dos procesos locales, no se pasan (18.2).
 
-## 17. Decisiones abiertas para Gabriel
-1. Aceptar el riesgo residual (15) o pedir sacar las sesiones del grupo `docker` / VM propia.
-2. Quién hace el tramo A (root) además de Gabriel.
-3. PAT clásico `read:packages` para ghcr (o volver público el paquete de la imagen, que no trae datos).
-4. Lista de emails de Access y a qué usuarios de Gourmet se les da `NUBE_ACCESO`.
-5. Sumar el job `nube-imagen` a `release.yml` (el bot no puede tocar workflows).
+## 17. Decisiones de Gabriel
+**Decidido el 25/12/2026** (chat con la sesión de la VM):
+1. **Riesgo residual (15): aceptado para la fase 0.** Antes de la fase 1 se decide si la nube pasa a una VM propia (sería un gasto nuevo: se le consulta).
+2. **Imagen:** paquete **privado** en ghcr; en la VM, PAT **clásico** de solo `read:packages`, con vencimiento, guardado solo para root (`/root/.docker/config.json`, 0600).
+3. **Tramo A (root): lo hace Gabriel** con la llave de root. *Pendiente de aclarar:* si es para una prueba o para la instalación final (no está resuelto).
+
+**Sin decidir todavía:**
+4. Sumar el job `nube-imagen` a `release.yml` (el token del bot no puede tocar workflows).
+5. Lista de emails de Access y a qué usuarios de Gourmet se les da `NUBE_ACCESO`.
+
+## 18. Auditoría del 25/12 — huecos cerrados
+1. **Prueba con contenedores en la CI.** CI_PLACEHOLDER
+2. **Topes de vales en Postgres** (`npm run test:nube-topes-pg`, paso nuevo del job `migrate-postgres` de la CI): tope por funcionario y por usuario, borde de medianoche en hora de Asunción con el servidor en UTC, pedidos a la vez en el mismo proceso y **desde dos conexiones distintas**. Esta última mostró que entre dos procesos se podían aplicar 2 vales de 300.000 contra un tope de 500.000: ahora, en Postgres, se toman `pg_advisory_xact_lock(7301, funcionario)` y `(7302, usuario)` dentro de la transacción del vale y se vuelven a leer los topes (17 OK). El tope por usuario cuenta todos los pedidos del día, también los rechazados (es un tope de intentos, a propósito).
+3. **IP real del cliente.** En la nube `trustProxy` queda **apagado siempre** (se ignora `TRUST_PROXY`; `entrypoint.sh` ya no lo pone): `X-Forwarded-For` no se usa nunca. La IP real sale de `Cf-Connecting-IP` **solo si el pedido ya pasó la puerta de Access** (`ipClienteNube`); si no es una IP válida, la del socket. La puerta ahora va **antes** del límite de pedidos, así el límite del login cuenta por la IP real (`claveRateLimit` usa `ipNube`), igual que la auditoría y las sesiones. `esHealthcheckInterno` mira solo la IP del socket y rechaza si viene con `X-Forwarded-For`, `Cf-Connecting-IP` o JWT. Prueba (`test:nube-puerta`, sección G, con `trustProxy: true` a propósito): un XFF inventado no cambia la IP ni esquiva el 429; otra IP real tiene su propio cupo; XFF `127.0.0.1` no abre el healthcheck.
+4. **Reintentos.** En la bandeja, un pedido TOMADO sin resultado vuelve a entregarse con backoff (5, 10, 20, 40, 60 min) y, pasados **5 intentos**, queda `SIN_CONFIRMAR` con su motivo y el evento `PEDIDO_SIN_CONFIRMAR` en `nube_auditoria`. El usuario ve «Sin confirmar: el local no respondió. Revisalo con RRHH antes de pedirlo de nuevo» (el vale puede haberse creado). Si el local avisa tarde, `SIN_CONFIRMAR → APLICADO/RECHAZADO` se registra. El worker del local trata el **409** como terminado (no reintenta: la nube ya lo dejó como `RESULTADO_EN_CONFLICTO` en `nube_auditoria`) y, si la pasada entera falla (nube caída), espera 30 s, 1, 2, 4… hasta 10 min. Claves de los roles: **hexadecimal** (`openssl rand -hex 24`); `init.sh` y `entrypoint.sh` no arrancan, con mensaje claro, si traen otro carácter o menos de 32. Pruebas: `test:nube-bandeja` (H) y `test:nube-pedidos-vale`.
+5. **Permisos con hasta 10 min de atraso (usuario dado de baja): se acepta para la fase 0.** Por qué: lo único que escribe es el pedido de vale, y el local, al aplicarlo, vuelve a verificar **en vivo** que el usuario esté activo y tenga `PEDIDO_REMOTO_VALE` y `RRHH_VALE_CREAR` (y que el funcionario esté activo): un dado de baja no saca ningún vale. Lo que sí puede, en esa ventana, es **seguir viendo** la copia de solo lectura. Para cortarlo al instante: sacarle el email en Cloudflare Access (la puerta verifica el JWT en cada pedido). Cerrarlo del todo (que el local publique en la bandeja, en cada pasada, los usuarios activos con `NUBE_ACCESO` y la nube lo mire en cada RPC) se propone para la fase 1.

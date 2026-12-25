@@ -22,7 +22,7 @@ import { getDataSourceOptions } from '../src/app/database/database.config';
 import { invokeHandlerWithContext } from '../electron/utils/handler-registry';
 import { registerValesHandlers } from '../electron/handlers/vales.handler';
 import { aplicarPedidoVale, PedidoRemotoVale, VERSION_ESQUEMA_PEDIDO } from '../electron/services/nube/pedidos-remotos.service';
-import { pasadaPedidosRemotos, validarUrlNube } from '../electron/services/nube/pedidos-remotos.worker';
+import { esperaTrasFallos, pasadaPedidosRemotos, validarUrlNube } from '../electron/services/nube/pedidos-remotos.worker';
 
 let passed = 0;
 let failed = 0;
@@ -165,6 +165,10 @@ async function main() {
   const g2 = await pasadaPedidosRemotos(ds, transporte);
   check('reintento: informa APLICADO', g2.aplicados === 1 && informados.length === 1 && informados[0].r.estado === 'APLICADO', g2);
   check('un solo vale entre las dos pasadas', (await contarVales()) === antesG + 1);
+  const t409 = { pendientes: async () => [pG], informar: async () => { throw Object.assign(new Error('HTTP 409'), { status: 409 }); } };
+  const g3 = await pasadaPedidosRemotos(ds, t409);
+  check('409 de la nube: conflicto, no error ni vale nuevo', g3.conflictos === 1 && g3.errores === 0 && (await contarVales()) === antesG + 1, g3);
+  check('backoff del worker: 0, 30 s, 1 min… tope 10 min', esperaTrasFallos(0) === 0 && esperaTrasFallos(1) === 30_000 && esperaTrasFallos(2) === 60_000 && esperaTrasFallos(20) === 600_000);
   check('validarUrlNube exige https', (() => { try { validarUrlNube('http://x'); return false; } catch { return true; } })());
 
   await ds.destroy();

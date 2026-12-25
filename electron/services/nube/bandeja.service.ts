@@ -13,6 +13,10 @@ import { PedidoRemotoVale, ResultadoPedido, VERSION_ESQUEMA_PEDIDO } from './ped
  */
 
 export const MINUTOS_TOMADO = 5;
+/** Tope de entregas de un pedido al local. Pasado el tope queda SIN_CONFIRMAR (auditado). */
+export const MAX_INTENTOS = 5;
+/** Espera máxima entre reintentos (backoff 5, 10, 20, 40, 60 min). */
+export const MINUTOS_TOMADO_MAX = 60;
 
 export async function asegurarEsquemaBandeja(ds: DataSource): Promise<void> {
   const isPg = ds.options.type === 'postgres';
@@ -133,9 +137,22 @@ export async function crearPedidoVale(ds: DataSource, usuarioId: number, payload
 export async function tomarPendientes(ds: DataSource, limite = 20): Promise<PedidoRemotoVale[]> {
   const isPg = ds.options.type === 'postgres';
   const lim = Math.max(1, Math.min(100, limite | 0));
+  // Backoff: el pedido TOMADO sin resultado vuelve a entregarse a los 5, 10, 20, 40 y 60 min.
   const vencido = isPg
-    ? `"tomado_en" < now() - interval '${MINUTOS_TOMADO} minutes'`
-    : `"tomado_en" < datetime('now', '-${MINUTOS_TOMADO} minutes')`;
+    ? `"tomado_en" < now() - make_interval(mins => LEAST(${MINUTOS_TOMADO_MAX}, ${MINUTOS_TOMADO} * power(2, GREATEST("intentos" - 1, 0))::int))`
+    : `"tomado_en" < datetime('now', '-' || min(${MINUTOS_TOMADO_MAX}, ${MINUTOS_TOMADO} * (1 << max("intentos" - 1, 0))) || ' minutes')`;
+  // Tope: después de MAX_INTENTOS entregas sin resultado, SIN_CONFIRMAR. El local puede haberlo
+  // aplicado sin poder avisar: el usuario ve que tiene que revisarlo con RRHH antes de repetirlo.
+  const agotados = await ds.query(
+    `SELECT "uuid", "pedido_por_usuario_id", "intentos" FROM "pedido_remoto" WHERE "estado" = 'TOMADO' AND "intentos" >= ${MAX_INTENTOS} AND ${vencido}`,
+  );
+  for (const a of agotados) {
+    await ds.query(
+      `UPDATE "pedido_remoto" SET "estado" = 'SIN_CONFIRMAR', "motivo" = ${ph(ds, 1)}, "resuelto_en" = ${isPg ? 'now()' : "datetime('now')"} WHERE "uuid" = ${ph(ds, 2)} AND "estado" = 'TOMADO'`,
+      [`El local no confirmó después de ${MAX_INTENTOS} intentos`, a.uuid],
+    );
+    await auditar(ds, 'PEDIDO_SIN_CONFIRMAR', Number(a.pedido_por_usuario_id) || null, { uuid: a.uuid, intentos: Number(a.intentos) });
+  }
   await ds.query(`UPDATE "pedido_remoto" SET "estado" = 'PENDIENTE' WHERE "estado" = 'TOMADO' AND ${vencido}`);
   let rows: any[];
   if (isPg) {
@@ -179,7 +196,8 @@ export async function registrarResultado(ds: DataSource, uuid: string, r: Result
   const { estado: est, vale_id } = actual[0];
   const valeId = r.estado === 'APLICADO' ? r.valeId : null;
   if (est === r.estado && (r.estado === 'RECHAZADO' || Number(vale_id) === valeId)) return true; // repetido
-  const desde = r.estado === 'APLICADO' ? ['TOMADO', 'PENDIENTE', 'CANCELADO'] : ['TOMADO', 'PENDIENTE'];
+  // SIN_CONFIRMAR no es la verdad: si el local avisa tarde, vale lo que dice el local.
+  const desde = r.estado === 'APLICADO' ? ['TOMADO', 'PENDIENTE', 'CANCELADO', 'SIN_CONFIRMAR'] : ['TOMADO', 'PENDIENTE', 'SIN_CONFIRMAR'];
   if (!desde.includes(est)) {
     await auditar(ds, 'RESULTADO_EN_CONFLICTO', null, { uuid, registrado: est, recibido: r.estado });
     return false;

@@ -23,6 +23,7 @@ import {
 } from '../services/nube/bandeja.service';
 import { PERMISO_PEDIDO_REMOTO, ResultadoPedido } from '../services/nube/pedidos-remotos.service';
 import { FrenoLogin } from '../services/nube/sesiones-nube';
+import { ipDe } from './nube-acceso';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COPIAS = new Set(['copia_a', 'copia_b']);
@@ -91,7 +92,7 @@ export function registerNubeRoutes(fastify: FastifyInstance): void {
     else if (reply.statusCode < 400) frenoLogin.exito(nickname);
     if (!bandejaDs?.isInitialized) return;
     const email = (request as any).accesoNube?.email ?? null;
-    await auditar(bandejaDs, reply.statusCode < 400 ? 'LOGIN_OK' : 'LOGIN_FALLIDO', null, { nickname, email, ip: request.ip, status: reply.statusCode });
+    await auditar(bandejaDs, reply.statusCode < 400 ? 'LOGIN_OK' : 'LOGIN_FALLIDO', null, { nickname, email, ip: ipDe(request as any), status: reply.statusCode });
   });
 
   fastify.get('/api/nube/pedidos/pendientes', opciones, async (request, reply) => {

@@ -14,6 +14,7 @@ import { invokeHandler } from '../utils/handler-registry';
 import { modoNubeLectura, PERMISO_NUBE_ACCESO } from './nube-lectura';
 import { getUserPermissionCodes } from '../utils/auth.utils';
 import { bandeja } from './nube-routes';
+import { ipDe } from './nube-acceso';
 import { emitirSesionNube, revocarSesionNube, revocarSesionesUsuarioNube, rotarSesionNube } from '../services/nube/sesiones-nube';
 
 interface LoginBody {
@@ -98,7 +99,7 @@ export function registerAuthRoutes(fastify: FastifyInstance, dataSource: DataSou
     });
 
     // Generar refresh token (30d default)
-    const ip = request.ip;
+    const ip = ipDe(request as any);
     const userAgent = request.headers['user-agent'] || deviceInfo?.userAgent || '';
     // Nube fase 0: la copia es de solo lectura. La sesión va a la bandeja de la nube y la
     // auditoría del login a nube_auditoria (nube-routes.ts); no se escribe nada en la copia.
@@ -172,7 +173,7 @@ export function registerAuthRoutes(fastify: FastifyInstance, dataSource: DataSou
     },
   }, async (request, reply) => {
     const { refreshToken, deviceId } = request.body;
-    const ip = request.ip;
+    const ip = ipDe(request as any);
     const userAgent = request.headers['user-agent'] || '';
     if (modoNubeLectura()) {
       const sesion = await rotarSesionNube(bandeja(), refreshToken, { ip, userAgent });

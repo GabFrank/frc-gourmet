@@ -7,16 +7,21 @@
 set -eu
 S=${SECRETOS:-/run/secrets}
 leer() { [ -s "$S/$1" ] || { echo "falta el secreto $1" >&2; exit 2; }; tr -d '\n' < "$S/$1"; }
+# Las claves de los roles van en hexadecimal (openssl rand -hex 24, RUNBOOK): sin @ : / % ? # ni
+# espacios que rompan la URL de la bandeja o el archivo de configuración. Si no, no arranca.
+hex() { v=$(leer "$1"); case "$v" in *[!0-9a-fA-F]*) echo "el secreto $1 tiene caracteres no permitidos: generalo con «openssl rand -hex 24»" >&2; exit 3;; esac; [ ${#v} -ge 32 ] || { echo "el secreto $1 es muy corto (mínimo 32 caracteres hex)" >&2; exit 3; }; printf %s "$v"; }
 [ "${FRC_MODO:-}" = "cloud-readonly" ] || { echo "FRC_MODO tiene que ser cloud-readonly" >&2; exit 1; }
 : "${FRC_PG_HOST:?}" "${NUBE_CF_ACCESS_EQUIPO:?}" "${NUBE_CF_ACCESS_AUD:?}"
 
 FRC_PG_USER=nube_lectura
-FRC_PG_PASSWORD=$(leer lectura_clave)
-NUBE_BANDEJA_URL="postgres://nube_app:$(leer app_clave | sed 's/%/%25/g;s/@/%40/g;s/:/%3A/g;s#/#%2F#g')@${FRC_PG_HOST}:${FRC_PG_PORT:-5432}/nube_bandeja"
+hex lectura_clave >/dev/null; hex app_clave >/dev/null
+FRC_PG_PASSWORD=$(hex lectura_clave)
+NUBE_BANDEJA_URL="postgres://nube_app:$(hex app_clave)@${FRC_PG_HOST}:${FRC_PG_PORT:-5432}/nube_bandeja"
 NUBE_TOKEN_DISPOSITIVO=$(leer token_dispositivo)
 export FRC_PG_USER FRC_PG_PASSWORD NUBE_BANDEJA_URL NUBE_TOKEN_DISPOSITIVO
-# Detrás de cloudflared: la IP real del cliente para el límite del login (la red frc-nube no tiene otra entrada).
-export TRUST_PROXY=${TRUST_PROXY:-true}
+# Sin TRUST_PROXY: en la nube X-Forwarded-For no se usa; la IP real sale de Cf-Connecting-IP
+# solo después de la puerta de Access (electron/server/nube-acceso.ts, ipClienteNube).
+unset TRUST_PROXY
 
 umask 077
 cat > /data/app-settings.json <<JSON
