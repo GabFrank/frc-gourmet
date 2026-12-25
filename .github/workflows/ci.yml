@@ -156,3 +156,16 @@ jobs:
           grep -q "No migrations are pending" /tmp/rerun.log || {
             echo "::warning::no se encontro 'No migrations are pending' — verificar log"
           }
+
+      # Topes diarios de los pedidos remotos de vale (nube fase 0) sobre la base ya
+      # migrada: dia en hora de Asuncion, SUM/COUNT de Postgres y pedidos concurrentes.
+      - name: Nube - topes de pedidos remotos (Postgres)
+        run: npm run test:nube-topes-pg
+        env:
+          TS_NODE_PROJECT: tsconfig.typeorm.json
+          FRC_DB_TYPE: postgres
+          FRC_PG_HOST: localhost
+          FRC_PG_PORT: '5432'
+          FRC_PG_DATABASE: frc_gourmet_ci
+          FRC_PG_USERNAME: postgres
+          FRC_PG_PASSWORD: postgres

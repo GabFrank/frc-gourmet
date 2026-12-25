@@ -68,6 +68,7 @@ import { registerRrhhFuncionariosHandlers } from '../handlers/rrhh-funcionarios.
 import { registerDisciplinaHandlers } from '../handlers/disciplina.handler';
 import { registerDisciplinaVotacionHandlers } from '../handlers/disciplina-votacion.handler';
 import { iniciarDisciplinaScheduler } from '../services/disciplina-scheduler';
+import { modoNubeLectura } from '../server/nube-lectura';
 import { iniciarAprobacionAutomatica } from '../services/liquidacion-auto-aprobacion';
 import { registerDisciplinaPremiosHandlers } from '../handlers/disciplina-premios.handler';
 import { registerDisciplinaCatalogosHandlers } from '../handlers/disciplina-catalogos.handler';
@@ -182,9 +183,10 @@ export function registerAllAppHandlers(opts: RegisterAllOptions): void {
   registerDisciplinaHandlers(dataSource, getCurrentUser); // RRHH: Disciplina y Reconocimiento (faltas → Penalizacion [DR])
   registerDisciplinaVotacionHandlers(dataSource, getCurrentUser); // RRHH: DR votación anónima (agregados cifrados)
   // Votaciones v2: apertura/cierre automáticos (solo con RRHH_SCHEDULER_ACTIVO=1 o DR_SCHEDULER_ACTIVO=true).
-  iniciarDisciplinaScheduler(dataSource).catch((e) => console.warn('[DR scheduler] no arrancó:', e?.message));
+  // Nube fase 0: en el nodo de la nube (copia de solo lectura) no corren los schedulers.
+  if (!modoNubeLectura()) iniciarDisciplinaScheduler(dataSource).catch((e) => console.warn('[DR scheduler] no arrancó:', e?.message));
   // Aprobación automática del día 1: revisa cada 15 min; actúa solo con el interruptor prendido (apagado por defecto).
-  iniciarAprobacionAutomatica(dataSource);
+  if (!modoNubeLectura()) iniciarAprobacionAutomatica(dataSource);
   registerDisciplinaPremiosHandlers(dataSource, getCurrentUser); // RRHH: DR premios → Bono [DR]
   registerDisciplinaCatalogosHandlers(dataSource, getCurrentUser); // RRHH: DR catálogos configurables
   registerDisciplinaPuntosHandlers(dataSource, getCurrentUser); // RRHH: DR errores/puntos y puntaje por criterios
@@ -229,7 +231,7 @@ export function registerAllAppHandlers(opts: RegisterAllOptions): void {
   registerPedidosOnlineConfigHandlers(dataSource, getCurrentUser); // config de tienda online
   registerMesaQrHandlers(dataSource, getCurrentUser); // QR de mesa (MESA_QR autoservicio)
   registerTotemHandlers(dataSource, getCurrentUser); // Tótem de autoatención (canal TOTEM)
-  startTotemExpiryWorker(dataSource);
+  if (!modoNubeLectura()) startTotemExpiryWorker(dataSource);
 
   // Backup & Restore
   registerBackupHandlers(dataSource, getCurrentUser);

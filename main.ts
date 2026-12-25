@@ -24,6 +24,9 @@ import { Usuario } from './src/app/database/entities/personas/usuario.entity';
 import { installHandlerRegistry, handlerRegistryCount } from './electron/utils/handler-registry';
 import { startServer, stopServer } from './electron/server/server';
 import { startRedConveniosWorker } from './electron/services/red/red-convenios.worker';
+import { startPedidosRemotosWorker } from './electron/services/nube/pedidos-remotos.worker';
+import { modoNubeLectura } from './electron/server/nube-lectura';
+import { anotarVersionImagen, iniciarBandeja, registrarHandlersNube, startSeguirCopia } from './electron/server/nube-routes';
 import { registerAllAppHandlers } from './electron/utils/register-all-handlers';
 import { iniciarRuntimeMusica } from './electron/services/musica-runtime.service';
 import { startAcreditacionesScheduler } from './electron/handlers/banking.handler';
@@ -176,15 +179,29 @@ function initializeDatabase() {
       console.log(`[F3] handlerRegistry: ${handlerRegistryCount()} channels registrados (disponibles via IPC + futuro /api/rpc).`);
 
       // Startup migration: populate vendedor_id from created_by for historic ventas
-      dataSource.query(`UPDATE ventas SET vendedor_id = created_by WHERE vendedor_id IS NULL AND created_by IS NOT NULL`)
+      // Nube fase 0 (PLAN-nube-fase0, 3.4): el nodo de la nube sirve una copia de solo
+      // lectura. No corre nada que escriba al arrancar: ni este arreglo, ni seeds, ni
+      // schedulers. La copia ya trae todo del local.
+      const nubeLectura = modoNubeLectura();
+      if (nubeLectura) {
+        // Bandeja de pedidos (base aparte) y puntero de la copia activa A/B.
+        iniciarBandeja()
+          .then(async (b) => {
+            await anotarVersionImagen(dataSource, b).catch((e: any) => console.error('[nube] versión de la imagen:', e?.message ?? e));
+            registrarHandlersNube(dataSource, getCurrentUser);
+            startSeguirCopia(dataSource);
+          })
+          .catch((e: any) => console.error('[nube] no se pudo abrir la bandeja:', e?.message ?? e));
+      }
+      if (!nubeLectura) dataSource.query(`UPDATE ventas SET vendedor_id = created_by WHERE vendedor_id IS NULL AND created_by IS NOT NULL`)
         .catch((e: any) => console.warn('Migration vendedor_id:', e.message));
 
       // Scheduler: procesa acreditaciones POS pendientes cada 5 min (en main process)
-      startAcreditacionesScheduler(dataSource, 5);
+      if (!nubeLectura) startAcreditacionesScheduler(dataSource, 5);
 
       // Seed initial data (idempotent - only inserts if tables are empty)
       // Orden: 1) datos generales 2) permisos+conceptos 3) admin user (necesita permisos ya creados)
-      (async () => {
+      if (!nubeLectura) (async () => {
         try {
           await seedInitialData(dataSource);
           await seedPermissions(dataSource);
@@ -209,7 +226,7 @@ function initializeDatabase() {
       // Funciones y Tareas: el motor corre solo en el proceso dueño de la base (standalone o
       // server), nunca en client. Arranca con el interruptor ft_config.activo apagado por defecto;
       // con varias PC sobre el mismo Postgres coordina con el lock en base (ft_config.motor_lock).
-      if (settings.mode !== 'client') {
+      if (settings.mode !== 'client' && !nubeLectura) {
         startMotorFuncionesTareas(dataSource);
       }
 
@@ -290,23 +307,30 @@ function initializeDatabase() {
           lanUrl: settings.network?.lanUrl,
         }).catch((e) => console.error('[server] Error al arrancar Fastify:', e));
         // Red de convenios (#381): la bandeja de salida corre solo en el servidor. Apagada no hace nada.
-        startRedConveniosWorker(dataSource);
+        // Nube fase 0: trae los vales pedidos desde la nube. Apagado por defecto (NUBE_PEDIDOS_ACTIVO).
+        // En el nodo de la nube (FRC_MODO=cloud-readonly) no corren: ahí no se escribe la copia.
+        if (!nubeLectura) {
+          startRedConveniosWorker(dataSource);
+          startPedidosRemotosWorker(dataSource);
+        }
       } else {
         console.log(`[server] Modo '${settings.mode}', no se arranca Fastify.`);
       }
 
       // Auto-backup scheduler (lee config persistida; idempotente si está deshabilitado)
-      startAutoBackupScheduler(app.getPath('userData'));
-      // Generar notificaciones RRHH al startup y cada 24h
-      generarNotificacionesRrhh().catch((e) => console.error('Error generando notificaciones RRHH:', e));
-      setInterval(() => { generarNotificacionesRrhh().catch((e) => console.error('Error notif RRHH interval:', e)); }, 24 * 60 * 60 * 1000);
+      if (!nubeLectura) {
+        startAutoBackupScheduler(app.getPath('userData'));
+        // Generar notificaciones RRHH al startup y cada 24h
+        generarNotificacionesRrhh().catch((e) => console.error('Error generando notificaciones RRHH:', e));
+        setInterval(() => { generarNotificacionesRrhh().catch((e) => console.error('Error notif RRHH interval:', e)); }, 24 * 60 * 60 * 1000);
+      }
 
       // Musica ambiental: el runtime solo arranca si el modulo esta habilitado.
       // Reacciona por evento (cambio de bloque) con un heartbeat de 2 min; no
       // elige tema por tema. Ver docs/DISENO-OPERATIVO-MUSICA.md 3.3.
       try {
         const settingsMusica = readAppSettings(app.getPath('userData')).musica;
-        if (settingsMusica?.habilitado) {
+        if (settingsMusica?.habilitado && !nubeLectura) {
           iniciarRuntimeMusica(dataSource, app.getPath('userData'));
           console.log('[musica] Runtime iniciado.');
         }
@@ -986,6 +1010,9 @@ if (!gotTheLock) {
 }
 
 // Initialize the database when the app is ready
+// Nube fase 0: en el contenedor la configuración vive en el volumen /data.
+if (modoNubeLectura() && process.env['FRC_USER_DATA']) app.setPath('userData', process.env['FRC_USER_DATA']);
+
 app.on('ready', () => {
   registerAppProtocol();
 
@@ -1036,6 +1063,9 @@ app.on('ready', () => {
   registerClientRefreshTokenHandlers();
 
   initializeDatabase();
+  // Nube fase 0: el nodo de la nube no abre ventana (ni splash, ni tray, ni auto-updater):
+  // sirve solo por HTTP. Sin renderer no hay contenido que aislar con el sandbox de Chromium.
+  if (modoNubeLectura()) return;
   createWindow();
 
   // FASE 1: Crear tray icon (solo en mode=server — Opción A)

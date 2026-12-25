@@ -36,6 +36,9 @@ const SEED_PERMISOS: Array<{ codigo: string; descripcion: string; modulo: string
   // RRHH - Aguinaldo
   { codigo: 'RRHH_AGUINALDO_APROBAR', descripcion: 'Aprobar aguinaldos (desde el mes de aguinaldo)', modulo: 'RRHH' },
   { codigo: 'RRHH_AGUINALDO_PAGAR', descripcion: 'Pagar y anular el pago de aguinaldos', modulo: 'RRHH' },
+  // Nube (PLAN-nube-fase0): pedir vales desde la nube; quedan SOLICITADOS en el local
+  { codigo: 'PEDIDO_REMOTO_VALE', descripcion: 'Pedir vales desde la nube (llegan al local como solicitados)', modulo: 'RRHH' },
+  { codigo: 'NUBE_ACCESO', descripcion: 'Entrar a Gourmet Nube (copia de solo lectura); sin este permiso la nube no deja entrar', modulo: 'SISTEMA' },
   // Red de convenios entre empresas (#381)
   { codigo: 'RED_CONVENIOS_ADMIN', descripcion: 'Red de convenios: empresas par, claves, encender y apagar, compensaciones', modulo: 'FINANCIERO' },
   { codigo: 'RED_CONVENIOS_TESORERIA', descripcion: 'Red de convenios: pagos y cobros de deudas entre empresas', modulo: 'FINANCIERO' },

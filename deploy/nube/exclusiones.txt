@@ -1,0 +1,14 @@
+# Generado desde electron/services/nube/copia-exclusiones.ts (textoExclusiones). No editar a mano.
+tabla refresh_tokens
+tabla device_auth_codes
+tabla password_reset_tokens
+tabla customer_refresh_tokens
+tabla tienda_tarjetas_guardadas
+tabla totems
+tabla red_empresas_par
+tabla formas_pago_online
+tabla tienda_online_config
+tabla configuraciones_notificacion
+columna pdv_mesas.qr_token
+columna cuentas_cliente.password_hash
+columna pedidos_online.seguimiento_token_hash

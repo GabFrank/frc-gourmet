@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager, In } from 'typeorm';
 import { Vale } from '../../src/app/database/entities/rrhh/vale.entity';
 import { ValeEstado } from '../../src/app/database/entities/rrhh/vale-estado.enum';
 import { MotivoVale } from '../../src/app/database/entities/rrhh/motivo-vale.entity';
@@ -22,6 +22,36 @@ import { ensurePermission } from '../utils/auth.utils';
 import { bloquearSiPagoConsolidado } from './pago-consolidado-guard';
 import { PagoOrigenTipo } from '../../src/app/database/entities/financiero/pago-consolidado-enums';
 import { ajustarSaldoCuentaBancaria } from '../utils/saldo-atomico.utils';
+
+/**
+ * Crea un vale SOLICITADO (sin mover caja ni banco). Es el cuerpo de `create-vale`,
+ * separado para que el worker de pedidos remotos de la nube (PLAN-nube-fase0, 3.6)
+ * lo use dentro de su propia transacción. El permiso lo controla quien llama.
+ */
+export async function crearVale(manager: EntityManager, data: any, usuarioId: number | undefined): Promise<Vale> {
+  const repo = manager.getRepository(Vale);
+  const funcionario = await manager.getRepository(Funcionario).findOne({ where: { id: data.funcionarioId } });
+  if (!funcionario) throw new Error(`Funcionario ${data.funcionarioId} no encontrado`);
+  const moneda = await manager.getRepository(Moneda).findOne({ where: { id: data.monedaId } });
+  if (!moneda) throw new Error(`Moneda ${data.monedaId} no encontrada`);
+
+  const entity = repo.create({
+    funcionario,
+    motivo: data.motivoId ? { id: data.motivoId } as any : undefined,
+    monto: data.monto,
+    fecha: parseLocalDate(data.fecha) || new Date(),
+    descripcion: data.descripcion,
+    cajaMayor: data.cajaMayorId ? { id: data.cajaMayorId } as any : undefined,
+    moneda,
+    formaPago: data.formaPagoId ? { id: data.formaPagoId } as any : undefined,
+    estado: ValeEstado.SOLICITADO,
+    esAdelanto: data.esAdelanto === true,
+    comprobanteUrl: data.comprobanteUrl,
+  });
+  // setEntityUserTracking solo usa getRepository: un EntityManager le sirve igual.
+  await setEntityUserTracking(manager as unknown as DataSource, entity, usuarioId, false);
+  return await repo.save(entity);
+}
 
 export function registerValesHandlers(
   dataSource: DataSource,
@@ -113,6 +143,20 @@ export function registerValesHandlers(
     return await qb.getMany();
   });
 
+  // Nube fase 0: vales pedidos desde la nube que siguen SOLICITADOS (control de caja en RRHH).
+  ipcMain.handle('get-vales-remotos-pendientes', async () => {
+    await ensurePermission(dataSource, getCurrentUser, 'RRHH_VALE_CREAR');
+    const ids: { vale_id: number }[] = await dataSource.query(
+      `SELECT "vale_id" FROM "pedido_remoto_aplicado" WHERE "estado" = 'APLICADO' AND "vale_id" IS NOT NULL`,
+    );
+    if (!ids.length) return [];
+    return dataSource.getRepository(Vale).find({
+      where: { id: In(ids.map((r) => Number(r.vale_id))), estado: ValeEstado.SOLICITADO },
+      relations: ['funcionario', 'funcionario.persona', 'moneda'],
+      order: { fecha: 'DESC' },
+    });
+  });
+
   ipcMain.handle('get-vales-pendientes-descuento', async (_e, funcionarioId: number) => {
     const repo = dataSource.getRepository(Vale);
     return await repo.find({
@@ -127,27 +171,7 @@ export function registerValesHandlers(
 
   ipcMain.handle('create-vale', async (_e, data: any) => {
     await ensurePermission(dataSource, getCurrentUser, 'RRHH_VALE_CREAR');
-    const repo = dataSource.getRepository(Vale);
-    const funcionario = await dataSource.getRepository(Funcionario).findOne({ where: { id: data.funcionarioId } });
-    if (!funcionario) throw new Error(`Funcionario ${data.funcionarioId} no encontrado`);
-    const moneda = await dataSource.getRepository(Moneda).findOne({ where: { id: data.monedaId } });
-    if (!moneda) throw new Error(`Moneda ${data.monedaId} no encontrada`);
-
-    const entity = repo.create({
-      funcionario,
-      motivo: data.motivoId ? { id: data.motivoId } as any : undefined,
-      monto: data.monto,
-      fecha: parseLocalDate(data.fecha) || new Date(),
-      descripcion: data.descripcion,
-      cajaMayor: data.cajaMayorId ? { id: data.cajaMayorId } as any : undefined,
-      moneda,
-      formaPago: data.formaPagoId ? { id: data.formaPagoId } as any : undefined,
-      estado: ValeEstado.SOLICITADO,
-      esAdelanto: data.esAdelanto === true,
-      comprobanteUrl: data.comprobanteUrl,
-    });
-    await setEntityUserTracking(dataSource, entity, getCurrentUser()?.id, false);
-    return await repo.save(entity);
+    return crearVale(dataSource.manager, data, getCurrentUser()?.id);
   });
 
   // Crea un vale y lo confirma en una sola transaccion (egreso directo desde Caja Mayor)

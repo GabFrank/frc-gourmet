@@ -1,0 +1,46 @@
+# Job para sumar al final de .github/workflows/release.yml (jobs:). Lo agrega Gabriel a mano:
+# el token del bot no puede cambiar workflows (403). Mientras no esté, NO hay imagen y la nube
+# no se instala (puerta de instalación, plan sección 11).
+#
+# Publica ghcr.io/gabfrank/frc-gourmet-nube:<versión> en un paquete PRIVADO y deja el digest en
+# el resumen del run. La VM la baja con un token de solo lectura de paquetes (RUNBOOK, sección 6):
+# nunca se construye en la VM (disco al 84 %).
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 3. Imagen de Gourmet Nube (PLAN-nube-fase0.md, 3.5): la misma versión que la release.
+  #    No bloquea a los instaladores: si falla, la release del local sale igual.
+  # ──────────────────────────────────────────────────────────────────────────
+  nube-imagen:
+    name: Imagen Docker de Gourmet Nube
+    needs: release
+    if: needs.release.outputs.new_release_published == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.new_release_git_tag }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/nube/Dockerfile
+          push: true
+          provenance: true
+          tags: ghcr.io/gabfrank/frc-gourmet-nube:${{ needs.release.outputs.new_release_version }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/GabFrank/frc-gourmet
+            org.opencontainers.image.version=${{ needs.release.outputs.new_release_version }}
+      - name: Digest al resumen
+        run: |
+          echo "### Gourmet Nube ${{ needs.release.outputs.new_release_version }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "\`ghcr.io/gabfrank/frc-gourmet-nube@${{ steps.build.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"

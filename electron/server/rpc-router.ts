@@ -1,8 +1,9 @@
 import { FastifyInstance } from 'fastify';
 import { DataSource } from 'typeorm';
 import { invokeHandlerWithContext } from '../utils/handler-registry';
-import { withRequestUser } from '../utils/auth.utils';
+import { getUserPermissionCodes, withRequestUser } from '../utils/auth.utils';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
+import { modoNubeLectura, PERMISO_NUBE_ACCESO, permitidoEnNube, traducirErrorNube } from './nube-lectura';
 
 /**
  * Endpoint generico que delega a `handlerRegistry`. Hace de pegamento entre
@@ -140,6 +141,11 @@ export function registerRpcRoute(fastify: FastifyInstance, dataSource?: DataSour
       return { error: 'channel_bloqueado_para_http' };
     }
 
+    if (modoNubeLectura() && !permitidoEnNube(method)) {
+      reply.code(403);
+      return { error: 'NUBE DE SOLO LECTURA: esta operación se hace en el local' };
+    }
+
     try {
       // F5 paso 3: propagar al handler el device_id que vino en el JWT, asi
       // los handlers de creacion (createVenta, etc.) lo persisten sin tener
@@ -181,6 +187,11 @@ export function registerRpcRoute(fastify: FastifyInstance, dataSource?: DataSour
           reply.code(401);
           return { error: 'NO AUTENTICADO: usuario inexistente o inactivo' };
         }
+        // Nube fase 0: solo usuarios con permiso explícito de nube (ver PERMISO_NUBE_ACCESO).
+        if (modoNubeLectura() && !(await getUserPermissionCodes(dataSource, requestUser.id)).has(PERMISO_NUBE_ACCESO)) {
+          reply.code(403);
+          return { error: 'PERMISO REQUERIDO: NUBE_ACCESO' };
+        }
       }
 
       const invoke = () => invokeHandlerWithContext(method, ctx, ...(params || []));
@@ -200,6 +211,14 @@ export function registerRpcRoute(fastify: FastifyInstance, dataSource?: DataSour
       if (err?.code === 'UNAUTHORIZED' || /NO AUTENTICADO/.test(msg)) {
         reply.code(401);
         return { error: msg };
+      }
+      if (modoNubeLectura()) {
+        const t = traducirErrorNube(err);
+        if (t) {
+          console.warn(`[rpc][nube] ${method}: ${err?.driverError?.code ?? err?.code ?? ''} ${msg}`);
+          reply.code(t.status);
+          return { error: t.error };
+        }
       }
       console.error(`[rpc] ${method} failed:`, err);
       reply.code(500);

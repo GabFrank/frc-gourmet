@@ -1,0 +1,54 @@
+name: Nube contenedores
+
+# Nube fase 0: construye la imagen de Gourmet Nube y prueba los contenedores de punta a punta
+# (init, copia, puerta de Cloudflare Access) con secretos de PRUEBA generados en el job.
+# No usa ningún secreto del repo ni publica nada. Todo lo hace deploy/nube/ci/probar.sh,
+# que sirve también para el ensayo manual en una VM con docker.
+
+on:
+  pull_request:
+    paths:
+      - 'deploy/nube/**'
+      - 'electron/server/nube-*'
+      - 'electron/services/nube/**'
+      - '**/Dockerfile'
+      - '.github/workflows/nube-contenedores.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: nube-contenedores-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  contenedores:
+    name: Imagen + init + copia + puerta (docker compose)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      IMAGEN: frc-nube:ci
+      COMPOSE_PROJECT_NAME: frc-nube-ci-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versiones
+        run: |
+          docker version --format 'docker {{.Server.Version}}'
+          docker compose version
+          df -h / | tail -1
+
+      # Lo mismo que el job nube-imagen de la release, pero sin push: queda en el docker local.
+      - name: Construir la imagen (deploy/nube/Dockerfile)
+        run: docker build -f deploy/nube/Dockerfile -t "$IMAGEN" .
+
+      - name: Probar los contenedores
+        run: |
+          export DIR_TMP="$RUNNER_TEMP/frc-nube-ci"
+          CONSTRUIR=0 deploy/nube/ci/probar.sh
+
+      - name: Limpieza de respaldo
+        if: always()
+        run: |
+          DIR_TMP="$RUNNER_TEMP/frc-nube-ci" docker compose -f deploy/nube/ci/docker-compose.ci.yml --profile tareas down -v --remove-orphans || true

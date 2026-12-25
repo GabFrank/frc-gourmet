@@ -99,6 +99,7 @@ import { invalidarCacheJornada } from './dashboard-ventas.handler';
 import { ajustarSaldoCliente } from '../utils/saldo-atomico.utils';
 import { DeudaVentaError, trasEditarVenta, ventaIdDeItem, verificarEdicionVentaConDeuda } from '../utils/deuda-venta.utils';
 import { precioAdicionalEnSabor } from '../utils/tienda-personalizacion-sabor.utils';
+import { modoNubeLectura } from '../server/nube-lectura';
 
 /**
  * M-04: mutex por-venta para serializar procesarStockVenta. El chequeo de
@@ -805,7 +806,8 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
 
   // Arrancar worker de retry de comandas (cada 5s reintenta items con
   // `impreso=false` y al menos un intento previo, en ventas ABIERTAS).
-  startRetryComandaWorker(dataSource);
+  // Nube fase 0: en el nodo de la nube no (imprimiría comandas desde una copia).
+  if (!modoNubeLectura()) startRetryComandaWorker(dataSource);
 
   // --- Métricas de buffet por peso (dashboard) ---
   ipcMain.handle('get-buffet-metricas', async (_event: any, filtros: any = {}) => {
