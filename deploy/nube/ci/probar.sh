@@ -56,8 +56,15 @@ limpiar() {
   if [ $rc -ne 0 ] || [ $fallaron -ne 0 ]; then
     echo; echo "== Logs (algo falló)"
     "${DC[@]}" logs --no-color --tail=200 gourmet cf-falso postgres 2>&1 | sed 's/^/    /' || true
-    for s in gourmet cf-falso postgres local; do
-      anotar "logs $s" "$("${DC[@]}" logs --no-color --tail=60 "$s" 2>&1 | cut -c1-300 || true)"
+    # GitHub muestra hasta 10 anotaciones por step: primero lo que más sirve (gourmet).
+    local g
+    g=$("${DC[@]}" ps -aq gourmet 2>/dev/null | head -1 || true)
+    if [ -n "$g" ]; then
+      anotar "gourmet estado" "$(docker inspect -f 'running={{.State.Running}} exit={{.State.ExitCode}} health={{if .State.Health}}{{.State.Health.Status}} {{json .State.Health.Log}}{{end}}' "$g" 2>&1 | cut -c1-3000 || true)"
+      anotar "logs gourmet" "$("${DC[@]}" logs --no-color --tail=40 gourmet 2>&1 | cut -c1-250 || true)"
+    fi
+    for s in cf-falso postgres; do
+      anotar "logs $s" "$("${DC[@]}" logs --no-color --tail=20 "$s" 2>&1 | cut -c1-200 || true)"
     done
   fi
   if [ "$MANTENER" = "1" ]; then
@@ -167,7 +174,12 @@ check "alerta de primer ciclo" "$(pn nube_bandeja "SELECT valor LIKE 'primer cic
 verificar_copia copia_a
 pl_lectura() { "${DC[@]}" exec -T -e PGPASSWORD="$LECTURA_CLAVE" postgres psql -h 127.0.0.1 -U nube_lectura -X -Atq -d copia_a -c "$1" 2>&1; }
 check "nube_lectura lee la copia" "$(pl_lectura 'SELECT count(*) FROM productos')" "$(pl 'SELECT count(*) FROM productos')"
-if pl_lectura "INSERT INTO productos (nombre, precio) VALUES ('no', 1)" | grep -q 'read-only\|permission denied\|permiso denegado\|solo lectura'; then ok "nube_lectura no escribe"; else mal "nube_lectura pudo escribir"; fi
+# No depende del idioma de los mensajes de Postgres (en español es «sólo lectura», con tilde):
+# el INSERT tiene que dar ERROR y la tabla tiene que quedar igual.
+antes=$(pn copia_a 'SELECT count(*) FROM productos')
+salida=$(pl_lectura "INSERT INTO productos (nombre, precio) VALUES ('no', 1)" || true)
+despues=$(pn copia_a 'SELECT count(*) FROM productos')
+if [ "$antes" = "$despues" ] && printf '%s' "$salida" | grep -q 'ERROR'; then ok "nube_lectura no escribe ($(printf '%s' "$salida" | head -1 | cut -c1-80))"; else mal "nube_lectura pudo escribir (antes $antes, después $despues: $salida)"; fi
 check "nube_lectura no entra a la bandeja" "$("${DC[@]}" exec -T -e PGPASSWORD="$LECTURA_CLAVE" postgres psql -h 127.0.0.1 -U nube_lectura -X -Atq -d nube_bandeja -c 'SELECT 1' >/dev/null 2>&1 && echo entra || echo no)" "no"
 
 paso "5. gourmet (la imagen) apuntado a la copia"
