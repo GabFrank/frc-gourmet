@@ -1,0 +1,122 @@
+# Nube fase 0: compose de PRUEBA (lo maneja deploy/nube/ci/probar.sh; workflow nube-contenedores.yml).
+# Mismo armado que deploy/nube/docker-compose.yml (contenedores endurecidos, secretos por archivo,
+# sin puertos publicados) con estas diferencias:
+# - Sin cloudflared. En su lugar `cf-falso`: un Cloudflare Access de mentira que en la red se llama
+#   prueba.cloudflareaccess.com y sirve el JWKS de una llave de prueba por HTTPS (CA de prueba,
+#   que la app acepta por NODE_EXTRA_CA_CERTS). También es desde donde se hacen los curl.
+# - `local`: un Postgres que hace de base del local (Don Franco), con datos de ejemplo.
+# - Datos en volúmenes con nombre o tmpfs: `docker compose down -v` borra todo.
+# - Secretos de prueba (hexadecimal aleatorio) en ${DIR_TMP}/secretos, generados por probar.sh.
+# El nombre del proyecto lo pone probar.sh (COMPOSE_PROJECT_NAME, por defecto frc-nube-ci).
+
+x-endurecido: &endurecido
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  networks: [red]
+
+services:
+  postgres:
+    image: postgres:16.6-bookworm
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_superclave
+      TZ: America/Asuncion
+      PGTZ: America/Asuncion
+    secrets: [pg_superclave]
+    volumes: [pg-nube:/var/lib/postgresql/data]
+    networks: [red]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -q -U postgres -h 127.0.0.1']
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  local:
+    image: postgres:16.6-bookworm
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_local
+      POSTGRES_DB: gourmet_local
+      TZ: America/Asuncion
+    secrets: [pg_local]
+    volumes: [pg-local:/var/lib/postgresql/data]
+    networks: [red]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -q -U postgres -h 127.0.0.1']
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+  # Init y copia a demanda: docker compose run --rm copia [/nube/init/init.sh]
+  copia:
+    <<: *endurecido
+    image: postgres:16.6-bookworm
+    profiles: [tareas]
+    user: '999:999'
+    entrypoint: ['bash']
+    command: ['/nube/copiar.sh']
+    environment:
+      NUBE_PG_HOST: postgres
+      TRABAJO: /nube-tmp
+      TZ: America/Asuncion
+    secrets: [pg_superclave, lectura_clave, app_clave, local_dsn]
+    volumes:
+      - ../copiar.sh:/nube/copiar.sh:ro
+      - ../exclusiones.txt:/nube/exclusiones.txt:ro
+      - ../init:/nube/init:ro
+    tmpfs:
+      - /nube-tmp:size=64m,uid=999,gid=999,mode=0700
+      - /tmp:size=16m,uid=999,gid=999,mode=0700
+
+  cf-falso:
+    image: ${IMAGEN_NODE:-node:20.18.1-bookworm}
+    user: '${UID_HOST:-1000}:${GID_HOST:-1000}'
+    command: ['node', '/ci/cf-falso.js', '/w']
+    sysctls: { net.ipv4.ip_unprivileged_port_start: 0 }
+    volumes:
+      - ./:/ci:ro
+      - ${DIR_TMP:?carpeta temporal}/cf:/w:ro
+    networks:
+      red:
+        aliases: [prueba.cloudflareaccess.com]
+
+  gourmet:
+    <<: *endurecido
+    image: ${IMAGEN:-frc-nube:ci}
+    user: '1001:1001'
+    depends_on:
+      postgres: { condition: service_healthy }
+      cf-falso: { condition: service_started }
+    environment:
+      FRC_MODO: cloud-readonly
+      FRC_PG_HOST: postgres
+      TZ: America/Asuncion
+      NUBE_ORIGEN: https://nube.frc-gourmet.com
+      NUBE_CF_ACCESS_EQUIPO: prueba
+      NUBE_CF_ACCESS_AUD: aud-prueba
+      # La CA de prueba que firmó el certificado de cf-falso (prueba.cloudflareaccess.com).
+      NODE_EXTRA_CA_CERTS: /ci-ca/ca.crt
+      # Plan B, solo si nube-acceso.ts suma esta variable (vacía = la URL de siempre, ${iss}/cdn-cgi/access/certs).
+      NUBE_CF_ACCESS_CERTS_URL: ${NUBE_CF_ACCESS_CERTS_URL:-}
+    secrets: [lectura_clave, app_clave, token_dispositivo]
+    volumes:
+      - ${DIR_TMP:?carpeta temporal}/cf/ca.crt:/ci-ca/ca.crt:ro
+    tmpfs:
+      - /data:size=32m,uid=1001,gid=1001,mode=0700
+      - /tmp:size=256m,uid=1001,gid=1001,mode=0700
+    shm_size: 256m
+
+secrets:
+  pg_superclave: { file: '${DIR_TMP:?carpeta temporal}/secretos/pg_superclave' }
+  pg_local: { file: '${DIR_TMP:?carpeta temporal}/secretos/pg_local' }
+  lectura_clave: { file: '${DIR_TMP:?carpeta temporal}/secretos/lectura_clave' }
+  app_clave: { file: '${DIR_TMP:?carpeta temporal}/secretos/app_clave' }
+  token_dispositivo: { file: '${DIR_TMP:?carpeta temporal}/secretos/token_dispositivo' }
+  local_dsn: { file: '${DIR_TMP:?carpeta temporal}/secretos/local_dsn' }
+
+volumes:
+  pg-nube: {}
+  pg-local: {}
+
+networks:
+  red:
+    driver: bridge
