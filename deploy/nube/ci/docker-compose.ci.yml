@@ -2,8 +2,8 @@
 # Mismo armado que deploy/nube/docker-compose.yml (contenedores endurecidos, secretos por archivo,
 # sin puertos publicados) con estas diferencias:
 # - Sin cloudflared. En su lugar `cf-falso`: un Cloudflare Access de mentira que en la red se llama
-#   prueba.cloudflareaccess.com y sirve el JWKS de una llave de prueba por HTTPS (CA de prueba,
-#   que la app acepta por NODE_EXTRA_CA_CERTS). También es desde donde se hacen los curl.
+#   prueba.cloudflareaccess.com y sirve el JWKS de una llave de prueba por HTTPS (certificado de
+#   una CA de prueba). También es desde donde se hacen los curl.
 # - `local`: un Postgres que hace de base del local (Don Franco), con datos de ejemplo.
 # - Datos en volúmenes con nombre o tmpfs: `docker compose down -v` borra todo.
 # - Secretos de prueba (hexadecimal aleatorio) en ${DIR_TMP}/secretos, generados por probar.sh.
@@ -95,13 +95,12 @@ services:
       NUBE_ORIGEN: https://nube.frc-gourmet.com
       NUBE_CF_ACCESS_EQUIPO: prueba
       NUBE_CF_ACCESS_AUD: aud-prueba
-      # La CA de prueba que firmó el certificado de cf-falso (prueba.cloudflareaccess.com).
-      NODE_EXTRA_CA_CERTS: /ci-ca/ca.crt
-      # Plan B, solo si nube-acceso.ts suma esta variable (vacía = la URL de siempre, ${iss}/cdn-cgi/access/certs).
-      NUBE_CF_ACCESS_CERTS_URL: ${NUBE_CF_ACCESS_CERTS_URL:-}
+      # SOLO PRUEBA. Electron 24 usa BoringSSL e ignora NODE_EXTRA_CA_CERTS y SSL_CERT_FILE, así que
+      # no confía en la CA de prueba de cf-falso y la puerta no puede bajar el JWKS. Acá se apaga la
+      # verificación TLS para ese único servidor falso de la red de prueba. En producción no va nunca:
+      # el JWKS lo sirve Cloudflare con certificado de CA pública, que Electron valida sin configuración.
+      NODE_TLS_REJECT_UNAUTHORIZED: '0'
     secrets: [lectura_clave, app_clave, token_dispositivo]
-    volumes:
-      - ${DIR_TMP:?carpeta temporal}/cf/ca.crt:/ci-ca/ca.crt:ro
     tmpfs:
       - /data:size=32m,uid=1001,gid=1001,mode=0700
       - /tmp:size=256m,uid=1001,gid=1001,mode=0700

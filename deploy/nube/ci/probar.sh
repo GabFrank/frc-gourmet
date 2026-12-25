@@ -105,6 +105,12 @@ if ! docker image inspect "$IMAGEN" >/dev/null 2>&1; then
   docker build -f "$RAIZ/deploy/nube/Dockerfile" -t "$IMAGEN" "$RAIZ"
 fi
 ok "imagen $IMAGEN"
+# NODE_TLS_REJECT_UNAUTHORIZED es solo de esta prueba (ver docker-compose.ci.yml): nunca fuera de ci/.
+if grep -rqs NODE_TLS_REJECT_UNAUTHORIZED --exclude-dir=ci --exclude=RUNBOOK.md "$RAIZ/deploy/nube"; then
+  mal "NODE_TLS_REJECT_UNAUTHORIZED aparece fuera de deploy/nube/ci"
+else
+  ok "NODE_TLS_REJECT_UNAUTHORIZED solo en la prueba"
+fi
 # Por si quedó algo de una corrida anterior con el mismo nombre de proyecto.
 "${DC[@]}" --profile tareas down -v --remove-orphans >/dev/null 2>&1 || true
 
@@ -206,10 +212,11 @@ for _ in $(seq 1 24); do
 done
 if [ -n "$imagen" ] && [ "$imagen" -ge 1778380893207 ]; then ok "la app anotó migracion_imagen ($imagen)"; else mal "la app no anotó migracion_imagen («$imagen»)"; fi
 
-# Diagnóstico: ¿el Node de la imagen llega a prueba.cloudflareaccess.com y acepta la CA de prueba?
+# Diagnóstico: ¿la app llega a prueba.cloudflareaccess.com? Con fetch() del Electron de la imagen,
+# lo mismo que usa la puerta (llavesAccessRemotas), y con el entorno del contenedor.
 diag=$("${DC[@]}" exec -T gourmet env ELECTRON_RUN_AS_NODE=1 /app/node_modules/electron/dist/electron -e \
-  "require('https').get('https://prueba.cloudflareaccess.com/cdn-cgi/access/certs',r=>{console.log(r.statusCode);process.exit(0)}).on('error',e=>{console.log('error: '+e.message);process.exit(0)})" 2>/dev/null | tr -d '\r' | tail -1 || true)
-check "la imagen baja el JWKS falso por HTTPS (DNS + NODE_EXTRA_CA_CERTS)" "$diag" "200"
+  "fetch('https://prueba.cloudflareaccess.com/cdn-cgi/access/certs').then(r=>{console.log(r.status);process.exit(0)},e=>{console.log('error: '+(e.cause&&e.cause.message||e.message));process.exit(0)})" 2>/dev/null | tr -d '\r' | tail -1 || true)
+check "la imagen baja el JWKS falso con fetch() (DNS + TLS de la prueba)" "$diag" "200"
 
 check "sin JWT → 403" "$(http GET /api/version)" "403"
 check "/api/health desde afuera sin JWT → 403" "$(http GET /api/health)" "403"
@@ -227,8 +234,8 @@ check "service token en POST /api/rpc → 403" "$(http POST /api/rpc servicio.jw
 check "service token en /api/nube/pedidos/pendientes → 401 (pasa la puerta, falta el token de dispositivo)" \
   "$(http GET /api/nube/pedidos/pendientes servicio.jwt)" "401"
 if [ "$diag" != "200" ] || [ "$(http GET /api/version persona.jwt)" != "200" ]; then
-  echo "  ! La puerta no pudo bajar las llaves de cf-falso. Ver «[nube-acceso]» en los logs de gourmet." >&2
-  echo "    Plan B: NUBE_CF_ACCESS_CERTS_URL=http://cf-falso:8080/cdn-cgi/access/certs (si nube-acceso.ts la soporta)." >&2
+  echo "  ! La puerta no pudo bajar las llaves de cf-falso. Ver «[nube-acceso]» en los logs de gourmet" >&2
+  echo "    y que el servicio gourmet de docker-compose.ci.yml tenga NODE_TLS_REJECT_UNAUTHORIZED=0." >&2
 fi
 
 paso "6. Ciclo 2: copia_b y la app sigue el puntero"

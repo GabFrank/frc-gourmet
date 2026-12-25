@@ -69,6 +69,7 @@ Se puede correr `init.sh` las veces que haga falta (lo prueba `npm run test:nube
 ## 6. Cloudflare (tramo B, panel de Cloudflare de Gabriel)
 - Túnel nuevo `frc-nube` → servicio `http://gourmet:7070`, hostname `nube.frc-gourmet.com`. Su token va a `cloudflared.env` (tramo A).
 - **Access obligatorio**: aplicación con política por email (lista de Gabriel, código por correo, sesión de 8 h). Anotar el **AUD** y el **equipo** (`<equipo>.cloudflareaccess.com`) en `compose.env`: sin ellos el contenedor no arranca y la app rechaza todo pedido sin `Cf-Access-Jwt-Assertion` válido (403), aunque llegue por el túnel.
+- **Certificados:** la puerta baja las llaves de Access (`https://<equipo>.cloudflareaccess.com/cdn-cgi/access/certs`) con `fetch()` de Electron. Cloudflare las sirve con certificado de **CA pública**, que Electron valida sin configurar nada: en producción no se agrega ninguna CA ni variable de TLS. `NODE_TLS_REJECT_UNAUTHORIZED` **no se usa nunca** fuera de la prueba de CI (`probar.sh` falla si aparece fuera de `deploy/nube/ci`).
 - **Service token** del worker del local, con política propia solo para `/api/nube/pedidos/*`. Id y secreto al llavero del servidor del local (servicio `frc-gourmet-nube`: `cf-access-client-id`, `cf-access-client-secret`, `token-dispositivo`).
 
 ## 7. Arranque y copia cada 10 min (tramo A, root)
@@ -104,7 +105,7 @@ Reglas del ensayo:
 - **Sin sudo ni root:** lo corre una sesión que ya está en el grupo `docker` (Mr iMac o la sesión de la VM). No toca `/etc/frc-nube`, `/var/lib/frc-nube`, systemd ni el volumen cifrado.
 - **Carpetas temporales:** todo va a `DIR_TMP` (por defecto `mktemp -d`); al terminar se borra.
 - **Proyecto compose con otro nombre y red propia:** `COMPOSE_PROJECT_NAME=frc-nube-ensayo` (nunca `frc-nube`), con la red y los volúmenes de `deploy/nube/ci/docker-compose.ci.yml`; no publica puertos ni se une a la red `frc-nube`.
-- **Sin Cloudflare:** no hay cloudflared ni túnel; `cf-falso` hace de Access con una llave RSA de prueba generada en el momento.
+- **Sin Cloudflare:** no hay cloudflared ni túnel; `cf-falso` hace de Access con una llave RSA de prueba generada en el momento. Su certificado es de una CA de prueba y Electron 24 (BoringSSL) ignora `NODE_EXTRA_CA_CERTS` y `SSL_CERT_FILE`, así que solo el servicio `gourmet` del compose de prueba lleva `NODE_TLS_REJECT_UNAUTHORIZED=0`. Es exclusivo de la prueba: no se copia nunca a `docker-compose.yml` ni a `compose.env`.
 - **Sin datos reales:** la base «local» es `deploy/nube/ci/local-ejemplo.sql` (datos inventados); no se conecta al Postgres de Don Franco. Los secretos son de prueba (`openssl rand -hex 24`) y mueren con `DIR_TMP`.
 
 Pasos (desde una copia del repo en el tag o la rama a probar):
