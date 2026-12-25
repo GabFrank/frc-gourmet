@@ -22,6 +22,8 @@ RUN mv node_modules/electron /tmp/electron \
     && mv /tmp/electron node_modules/electron \
     && find src -name '*.ts' -delete \
     && rm -rf projects e2e scripts docs .git .github node_modules/.cache
+# Sin el JS de src la app no carga (prueba de CI del 25/12: «Cannot find module ./src/app/database/database.service»).
+RUN ls -la src/app/database | head -20 && test -f src/app/database/database.service.js && test -f main.js
 
 FROM debian:12.8-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
