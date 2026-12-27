@@ -57,27 +57,47 @@ ventas por categoría. ~25 herramientas; la lista exacta va en un anexo antes de
 - Auth: el mismo `authenticate` del JWT + resolución del `Usuario` igual que `rpc-router.ts`
   (se extrae a una función común `resolverUsuarioDelJwt` para no duplicar el fail-closed).
 - `tools/list` devuelve solo las herramientas cuyo `permisoRequerido` tiene el usuario.
-- `tools/call` → valida con zod → `canalBloqueado` (defensa en profundidad) →
-  `withRequestUser(usuario, () => invokeHandlerWithContext(...))` → `recortarRespuesta`.
+- `tools/call` → valida con zod → **vuelve a chequear** `MCP_USAR`, `permisoRequerido` y el `scope`
+  del token contra el usuario recargado de la base en cada llamada (no alcanza con filtrar en
+  `tools/list`: no todos los handlers llaman `ensurePermission`) → `canalBloqueado` (defensa en
+  profundidad) → `withRequestUser(usuario, () => invokeHandlerWithContext(method, ctx, ...params))`
+  con el mismo `ctx` (`userId`, `deviceId`) que arma `rpc-router.ts` → `recortarRespuesta`.
+- `resolverUsuarioDelJwt` devuelve `{ usuario, ctx }` y corta con 401/503 **también si no hay
+  `dataSource`** (hoy `rpc-router.ts` invoca sin usuario en ese caso).
+- SDK: spike al inicio de F1 para fijar la versión de `@modelcontextprotocol/sdk` compatible con
+  TypeScript 4.9 + `moduleResolution: node` (no lee `exports`) y Node 18 de Electron 24, y probar el
+  transporte streamable HTTP sobre `reply.raw` de Fastify 4. Si no entra, se implementa el subconjunto
+  JSON-RPC de MCP (`initialize`, `tools/list`, `tools/call`) a mano, sin SDK.
 - En `cloud-readonly` (nube) solo se listan las de `tipo: 'lectura'`.
 
 ### 3.3 Identidad del agente (#359 fase 2)
 - Usuario de sistema por agente (`BOT_<nombre>`, sin login por contraseña) con rol propio y solo
   los permisos que necesita. El historial (`createdBy`) dice «lo hizo el bot X».
-- Alta por el flujo de QR existente (lo aprueba una persona con `USUARIOS_GESTIONAR`), token de
-  larga duración **revocable** (se revoca desactivando el usuario: ya es fail-closed).
+- Alta por un emisor nuevo (no el QR de staff, que da access + refresh de 30 días sin `aud` y entra
+  a todo `/api/rpc`): lo aprueba una persona con `USUARIOS_GESTIONAR` y emite un token `aud:"mcp"`
+  de larga duración, **revocable** (desactivar el usuario o rotar su `token_version`).
+- `rpc-router.ts` rechaza usuarios `BOT_*` aunque traigan un token de staff: un bot solo entra por
+  `/api/mcp` y su catálogo curado.
 - Permiso nuevo `MCP_USAR` (sin él, `/api/mcp` da 403 aunque el JWT sea válido).
 
 ### 3.4 Token delegado para el chat (#366)
 - `POST /api/chat/token` (usuario logueado con `CHAT_AGENTE_USAR`) → JWT `aud:"mcp"`, 5 min, sin
   refresh, con `conv_id` y `scope` = nombres de herramientas permitidas.
-- `rpc-router.ts` **rechaza** los tokens `aud:"mcp"` (solo valen en `/api/mcp`). Así un token que
-  se filtra al proveedor de IA o a Loom no sirve para login, usuarios, permisos ni configuración.
+- **Lista blanca, no lista negra:** `/api/mcp` verifica con un `namespace` propio de `@fastify/jwt`
+  (secreto distinto, `allowedAud: 'mcp'`), y el `authenticate` común (`auth-middleware.ts`) rechaza
+  **cualquier** token que traiga `aud`. Así un token `aud:"mcp"` filtrado no sirve en `/api/rpc`,
+  `/api/files` ni, lo más grave, `/api/auth/device/approve` (aprobar un QR y sacar un refresh de 30
+  días). Test: un token `aud:"mcp"` da 401 en cada ruta con `authenticate`.
+- Revocación: como `/api/mcp` recarga usuario y permisos en cada llamada, sacarle `CHAT_AGENTE_USAR`
+  o desactivar el usuario corta el token delegado al instante, sin esperar los 5 minutos.
 
 ### 3.5 Registro (`McpLlamada`, migración PG + SQLite)
 `id, usuario_id, agente (nombre del bot o 'chat'), conv_id, herramienta, params_resumen (sin datos
 sensibles, tope 2 KB), resultado ('ok' | código de error), filas, duracion_ms, created_at`.
 Pantalla de consulta en Sistema › Auditoría (solo lectura, permiso `MCP_AUDITAR`).
+Migraciones con el patrón `isPg ? … : …` + `hasColumn` (como `1796200000000-AguinaldoManualParcial.ts`),
+registradas en `getMigrations()`; los permisos `MCP_USAR`, `MCP_AUDITAR`, `CHAT_AGENTE_USAR` y
+`CHAT_AGENTE_CONFIGURAR` se siembran con seed idempotente (`seed-system.ts`).
 
 ### 3.6 Escrituras (fase 4, no en v1)
 De a una familia, empezando por las que tienen runbook (vincular cuentas de la tienda, avanzar
@@ -102,11 +122,11 @@ facturar (incidente alpha.159).
 
 | Fase | Qué | Depende de | Prueba de aceptación |
 |---|---|---|---|
-| F1 | Catálogo de lectura + `/api/mcp` + `MCP_USAR` + `McpLlamada` + extracción de `resolverUsuarioDelJwt` | nada | un cliente MCP lista y llama herramientas con token de un usuario; una herramienta fuera del catálogo no existe; un usuario sin permiso no la ve; tests contra servidor de prueba SQLite y PG |
-| F2 | Usuarios `BOT_*` + alta por QR + runbook «dar de alta un agente» | F1 | `gourmet-ops` (o un bot de prueba) opera con su usuario y el historial lo nombra |
+| F1 | Spike del SDK + catálogo de lectura + `/api/mcp` con namespace JWT propio + `authenticate` que rechaza `aud` + `MCP_USAR` + `McpLlamada` + `resolverUsuarioDelJwt` | merge de #409 (reusa `nube-lectura.ts` y `cloud-readonly`) | un cliente MCP lista y llama herramientas con token de un usuario; una herramienta fuera del catálogo no existe; un usuario sin permiso no la ve; tests contra servidor de prueba SQLite y PG |
+| F2 | Usuarios `BOT_*` + emisor de token `aud:mcp` de larga duración revocable + rechazo de `BOT_*` en `/api/rpc` + runbook «dar de alta un agente» | F1 | `gourmet-ops` (o un bot de prueba) opera con su usuario y el historial lo nombra |
 | F3 | Widget modo MODELO + token delegado + `ChatAgenteConfig` | F1 | chat en el sandbox web contesta ventas del día; el token `aud:mcp` da 401 en `/api/rpc` |
 | F4 | Modo LOOM (A2A) | canal A2A en Loom (issue de Loom) | conversación con un bot de Loom con los permisos del usuario logueado |
-| F5 | Escrituras con confirmación, de a una familia | F3/F4 | ficha Sí/No, registro con `aprobadoPor` |
+| F5 | Escrituras con confirmación, de a una familia | F3 (F4 no bloquea: espera a Loom) | ficha Sí/No, registro con `aprobadoPor` |
 
 Cada fase es su propio PR por el ciclo FRC (plan de la fase → auditoría → OK → implementación →
 auditoría del diff → build/check/test:all → UI en sandbox → CI → merge con OK).
@@ -137,3 +157,14 @@ auditoría del diff → build/check/test:all → UI en sandbox → CI → merge 
 Exponer `/api/mcp` fuera de `app.frc-gourmet.com`/red del local sin Cloudflare Access; operaciones
 de configuración, usuarios, permisos, backups o base de datos por MCP; FRC Comercial (lo adopta
 después con el mismo esquema).
+
+## 8. Auditoría del plan (27/12/2026, 2 agentes)
+
+- Seguridad: **APROBADO CON OBSERVACIONES.** Sección 2 verificada contra el código. Huecos: `authenticate`
+  no mira `aud` (token delegado servía en `/api/files` y `/api/auth/device/approve`); el token de bot por
+  QR era un token de staff que saltaba el catálogo; fail-closed sin `dataSource`; re-chequear permisos
+  en `tools/call`; revocación del token de 5 min. → Aplicadas en 3.2, 3.3 y 3.4.
+- Viabilidad: **APROBADO CON OBSERVACIONES.** Pasar `ctx` al handler; spike del SDK por TS 4.9 +
+  `moduleResolution: node`; registrar migraciones y sembrar permisos; F1 depende de #409; F5 no depende
+  de F4; emisor nuevo de token largo en F2. → Aplicadas en 3.2, 3.3, 3.5 y la tabla de fases.
+- Como cambiaron el cómo del token y del alta de bots, el plan se vuelve a auditar antes de programar F1.
