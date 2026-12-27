@@ -32,3 +32,8 @@ Tanda 1 en PR #401. Esta tanda: puntos sin uPay ni decisiones de negocio.
 - Bajo: la verificación usa los mismos números que se calculan; solo frena un descuadre real.
 - El tótem ahora recibe un error en un reintento de pedido cerrado: su pantalla de error genérica
   lo muestra y el próximo intento va con clave nueva.
+
+## Auditoría del diff (26/12, 2 agentes): APROBADO CON OBSERVACIONES
+- Precisión: el control de totales corre antes de persistir pero no dentro de una transacción (no hay una explícita en ese handler); compara lo que el mismo handler calculó, así que hoy frena NaN, negativos o cantidad < 1 y protege ante cambios futuros. No detecta un error de cálculo del propio handler.
+- Aplicado: clave `error.pedido_cancelado` en es/pt/en del tótem (antes en pt/en caía al mensaje genérico).
+- Queda (bajo, preexistente): en la carrera concurrente del tótem el catch no pasa por `respuestaReintentoTotem` (no duplica; error genérico). Tests del handler completo, pendientes.
