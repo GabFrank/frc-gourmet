@@ -7,7 +7,8 @@ import { Factura, EstadoFactura } from '../../src/app/database/entities/facturac
 import { FacturaItem } from '../../src/app/database/entities/facturacion/factura-item.entity';
 import { FacturacionConfig } from '../../src/app/database/entities/facturacion/facturacion-config.entity';
 import { VentaItem, EstadoVentaItem } from '../../src/app/database/entities/ventas/venta-item.entity';
-import { calcularTotalesFactura, totalLineaFactura } from '../../src/app/shared/utils/factura-totales.util';
+import { Venta, VentaEstado } from '../../src/app/database/entities/ventas/venta.entity';
+import { calcularTotalesFactura, excesoSobreVenta, precioUnitarioFacturable, totalLineaFactura } from '../../src/app/shared/utils/factura-totales.util';
 import { setEntityUserTracking } from '../utils/entity.utils';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
 import { ensurePermission } from '../utils/auth.utils';
@@ -315,7 +316,7 @@ export function registerFacturacionHandlers(
         }
       }
 
-      return await dataSource.transaction(async (manager) => {
+      const creada: any = await dataSource.transaction(async (manager) => {
         const facturaRepo = manager.getRepository(Factura);
         const itemRepo = manager.getRepository(FacturaItem);
         const detalleRepo = manager.getRepository(TimbradoDetalle);
@@ -393,6 +394,9 @@ export function registerFacturacionHandlers(
           relations: ['items', 'cliente', 'moneda', 'timbradoDetalle', 'timbradoDetalle.timbrado', 'plantilla'],
         });
       });
+      // Fuera de la transacción: en Postgres, un error acá no aborta la factura.
+      await registrarSiSuperaVenta(dataSource.manager, factura, creada, uid());
+      return creada;
     } catch (error) {
       console.error('Error creating factura:', error);
       throw error;
@@ -459,6 +463,44 @@ export function registerFacturacionHandlers(
       throw error;
     }
   });
+}
+
+/**
+ * #416: si la factura pasa el total de su venta, o la venta está cancelada,
+ * queda en el log. Solo registra: no rechaza (decisión del propietario,
+ * 27/12/2026; la «CONSUMISION» con monto a mano es práctica diaria).
+ */
+async function registrarSiSuperaVenta(manager: any, factura: any, creada: any, usuarioId: any): Promise<void> {
+  const ventaId = Number(factura?.venta?.id ?? factura?.ventaId ?? factura?.venta_id) || null;
+  if (!ventaId || !creada) return;
+  try {
+    const venta: any = await manager.getRepository(Venta).findOne({ where: { id: ventaId } });
+    if (!venta) return;
+    // `ventas.total` no se llena al cobrar: lo cobrado se arma con los ítems
+    // activos (precio + adicionales − descuento) más el envío. El ajuste global
+    // F9 no queda guardado en la venta, así que no entra: con un recargo F9 el
+    // log puede salir de más (es solo un registro).
+    const items: any[] = await manager.getRepository(VentaItem).find({
+      where: { venta: { id: ventaId }, estado: EstadoVentaItem.ACTIVO },
+    });
+    const cobrado = items.reduce((a, vi) => a + Number(vi.cantidad || 0) * precioUnitarioFacturable(vi), 0)
+      + (Number(venta.costoDelivery) || 0);
+    const exceso = excesoSobreVenta(creada.total, cobrado);
+    const cancelada = venta.estado === VentaEstado.CANCELADA;
+    if (!exceso && !cancelada) return;
+    console.warn('[facturacion] Factura por encima de la venta (solo aviso)', JSON.stringify({
+      factura: creada.numeroCompleto ?? creada.id,
+      venta: ventaId,
+      ventaEstado: venta.estado,
+      totalVenta: cobrado,
+      totalFactura: Number(creada.total) || 0,
+      diferencia: exceso,
+      usuario: usuarioId ?? null,
+    }));
+  } catch (e) {
+    // Un aviso nunca frena la emisión.
+    console.warn('[facturacion] No se pudo comparar la factura con la venta', e);
+  }
 }
 
 /** Campos de una línea que acepta el servidor; el total se recalcula. */

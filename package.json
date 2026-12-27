@@ -162,6 +162,7 @@
     "test:variacion-config": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-variacion-config-e2e.ts",
     "test:receta-vinculo": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-receta-vinculo-e2e.ts",
     "test:factura-items-venta": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-factura-items-venta.ts",
+    "test:factura-iva-aviso": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-factura-iva-aviso.ts",
     "test:factura-cliente": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-factura-cliente-e2e.ts",
     "test:conversion-moneda": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-conversion-moneda.ts",
     "test:pago-consolidado-e2e": "ts-node --transpile-only --prefer-ts-exts --project tsconfig.typeorm.json scripts/test-pago-consolidado-e2e.ts",

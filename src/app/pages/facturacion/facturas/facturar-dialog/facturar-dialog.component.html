@@ -138,6 +138,17 @@
           <input matInput type="number" formControlName="descuento" />
         </mat-form-field>
       </div>
+      <div class="aviso-venta" *ngIf="excesoVenta > 0 || ventaCancelada" role="alert">
+        <mat-icon>warning</mat-icon>
+        <div>
+          <div *ngIf="ventaCancelada">La venta de origen está <strong>cancelada</strong>.</div>
+          <div *ngIf="excesoVenta > 0">
+            La factura ({{ total | number:'1.0-2' }}) supera lo cobrado en la venta
+            ({{ totalVenta | number:'1.0-2' }}) por <strong>{{ excesoVenta | number:'1.0-2' }}</strong>.
+          </div>
+          <div class="aviso-venta-nota">Se puede emitir igual.</div>
+        </div>
+      </div>
       <div class="totales-grid">
         <span>Gravada 10%:</span><span class="num">{{ gravada10 | number:'1.0-2' }}</span>
         <span>IVA 10%:</span><span class="num">{{ iva10 | number:'1.0-2' }}</span>

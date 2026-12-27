@@ -50,7 +50,11 @@ export function totalLineaFactura(it: FacturaLineaImporte): number {
 
 /**
  * Subtotales por tasa, IVA incluido (Paraguay: 10 % → /11, 5 % → /21) y total
- * menos el descuento global de la factura. Misma fórmula que usaba el diálogo.
+ * menos el descuento global de la factura.
+ *
+ * Las gravadas quedan en bruto (la suma de cada columna, como se imprime). El
+ * IVA sale de la base neta: el descuento global se reparte entre las tasas en
+ * proporción a cada una (#415). Sin descuento, el IVA es el mismo de antes.
  */
 export function calcularTotalesFactura(items: FacturaLineaImporte[], descuento: any = 0): FacturaTotales {
   let gravada10 = 0, gravada5 = 0, exenta = 0;
@@ -64,12 +68,26 @@ export function calcularTotalesFactura(items: FacturaLineaImporte[], descuento: 
   gravada10 = r2(gravada10);
   gravada5 = r2(gravada5);
   exenta = r2(exenta);
+  const suma = gravada10 + gravada5 + exenta;
+  const desc = suma > 0 ? Math.min(Math.max(n(descuento), 0), suma) : 0;
+  const neto10 = desc ? gravada10 - (desc * gravada10) / suma : gravada10;
+  const neto5 = desc ? gravada5 - (desc * gravada5) / suma : gravada5;
   return {
     gravada10,
     gravada5,
     exenta,
-    iva10: Math.round(gravada10 / 11),
-    iva5: Math.round(gravada5 / 21),
-    total: r2(gravada10 + gravada5 + exenta - n(descuento)),
+    iva10: Math.round(neto10 / 11),
+    iva5: Math.round(neto5 / 21),
+    total: r2(suma - n(descuento)),
   };
+}
+
+/**
+ * Cuánto pasa la factura de lo cobrado en la venta (#416); 0 si no la pasa.
+ * Medio guaraní de tolerancia por redondeos. Solo sirve para avisar: no hay
+ * tope (en el local se factura «CONSUMISION» con monto a mano).
+ */
+export function excesoSobreVenta(totalFactura: any, totalVenta: any): number {
+  const diferencia = r2(n(totalFactura) - n(totalVenta));
+  return diferencia > 0.5 ? diferencia : 0;
 }
