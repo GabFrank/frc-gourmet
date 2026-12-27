@@ -2147,6 +2147,9 @@ export class PdvComponent implements OnInit, OnDestroy {
     this.repositoryService.updateVentaItem(item.id!, item).subscribe({
       next: (success) => {
         if (success) {
+          // El servidor pudo anotar la cancelación en el historial: la copia en
+          // pantalla se actualiza para que un guardado posterior no la pise.
+          if ((success as any).historialCambios !== undefined) item.historialCambios = (success as any).historialCambios;
           this.calculateTotals();
           this.avisarItemFacturado(success);
         }

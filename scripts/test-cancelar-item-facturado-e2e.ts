@@ -79,7 +79,9 @@ async function main() {
 
   console.log('\n[A] Ítem con factura EMITIDA: se cancela, con aviso y registro');
   {
-    const r: any = await cancelar(facturado.id, { historialCambios: JSON.stringify([{ previo: true }]) });
+    await ds.getRepository(VentaItem).update(facturado.id, { historialCambios: JSON.stringify([{ previo: true }]) });
+    // El PdV manda su copia (vieja) del historial: el registro parte de la base igual.
+    const r: any = await cancelar(facturado.id, { historialCambios: '[]' });
     ok(r?.estado === 'CANCELADO', 'el ítem queda CANCELADO (no se bloquea)', r?.estado);
     ok(!!r?.avisoFactura, 'la respuesta trae avisoFactura', r?.avisoFactura);
     ok(JSON.stringify(r?.avisoFactura?.facturas) === JSON.stringify(['001-001-0000123']), 'el aviso nombra la factura', r?.avisoFactura?.facturas);

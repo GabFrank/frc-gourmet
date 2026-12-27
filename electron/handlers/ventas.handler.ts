@@ -2227,11 +2227,14 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
       const pasaACancelado = data?.estado === EstadoVentaItem.CANCELADO
         && (entity as any).estado !== EstadoVentaItem.CANCELADO;
       const facturasDelItem = pasaACancelado ? await facturasEmitidasDelItem(dataSource, id) : [];
+      // El registro parte del historial de la base, no de la copia que manda el
+      // PdV (puede estar vieja o venir de otra terminal).
+      const historialBase = (entity as any).historialCambios;
       repo.merge(entity, data);
       if (facturasDelItem.length) {
         const u: any = getCurrentUser();
         (entity as any).historialCambios = historialConCancelacionFacturada(
-          (entity as any).historialCambios,
+          historialBase,
           facturasDelItem,
           { id: u?.id, nombre: u?.persona?.nombre || u?.nickname },
         );
