@@ -62,3 +62,7 @@ Pedido: noche de issues del 26/12/2026 (propietario: «esta noche/madrugada vamo
 - Ajuste F9 redondeado a los decimales de la moneda principal.
 - Para el propietario: el IVA se calcula sobre el bruto, antes del descuento global (ya era así); con F9 en el campo descuento se nota más. Pendiente de decisión.
 - Quedan para issue aparte: lista blanca completa de cabecera (`fecha`, `tipoFacturacion`), número manual repetido, UNIQUE de numeración.
+
+## Decisiones del propietario (27/12) — cambios aparte, después del merge de este PR
+- **IVA con descuento global:** prorratear el descuento global entre los ítems (proporcional al neto de cada línea, respetando la tasa 10 % / 5 % / exenta, residuo de redondeo en la línea mayor) para que la factura refleje lo cobrado. Va en `factura-totales.util.ts` + precarga + validación del handler. Prueba real cobrando y facturando.
+- **Factura mayor que la venta:** solo avisar, sin bloquear. Aviso en el diálogo (venta, factura, diferencia; también si la venta está CANCELADA) y registro en el log del servidor; el servidor no rechaza.
