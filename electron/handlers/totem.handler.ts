@@ -121,6 +121,18 @@ export interface PedidoTotemPreparado {
 }
 
 /**
+ * #343 (tanda 2): respuesta al reintento del tótem con la clave de un pedido ya creado. Si
+ * ese pedido se canceló o se rechazó (por ejemplo, venció sin pagarse), no es un éxito: el
+ * tótem tiene que mostrar el error y empezar de nuevo con otra clave, igual que la tienda.
+ */
+export function respuestaReintentoTotem(ex: PedidoOnline): Record<string, any> {
+  if (ex.estado === EstadoPedidoOnline.CANCELADO || ex.estado === EstadoPedidoOnline.RECHAZADO) {
+    return { success: false, error: 'pedido_cancelado', numero: ex.numero, estado: ex.estado };
+  }
+  return { success: true, numero: ex.numero, pedidoId: ex.id, turno: ex.turno, estado: ex.estado, total: Number(ex.total), repetido: true };
+}
+
+/**
  * Validaciones del canal TOTEM antes de armar el pedido. Devuelve el contexto o
  * `{ error }` con el código que el storefront traduce a un mensaje claro.
  */
