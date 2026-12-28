@@ -19,6 +19,7 @@ import { FacturaPlantilla } from '../../../../database/entities/facturacion/fact
 import { TipoFacturacion } from '../../../../database/entities/facturacion/factura.entity';
 import { buildDocDefinition, loadPdfMake, FacturaRenderContext } from '../../plantillas/plantilla-render.util';
 import { montoEnLetras } from '../../../../shared/utils/monto-letras.util';
+import { calcularTotalesFactura, precioUnitarioFacturable, totalLineaFactura } from '../../../../shared/utils/factura-totales.util';
 
 @Component({
   selector: 'app-facturar-dialog',
@@ -133,11 +134,40 @@ export class FacturarDialogComponent implements OnInit {
         this.addItem({
           descripcion: desc.toUpperCase(),
           cantidad: Number(it.cantidad) || 1,
-          precioUnitario: Number(it.precioVentaUnitario ?? it.precioUnitario) || 0,
+          // Lo cobrado por unidad: precio + adicionales − descuento del ítem (#325).
+          precioUnitario: precioUnitarioFacturable(it),
           ivaTipo: prod?.iva ?? 10,
           productoId: prod?.id ?? null,
           productoNombre: prod?.nombre ?? '',
           ventaItemId: it.id ?? null,
+        });
+      }
+      // El envío del delivery también se cobró: va como línea propia.
+      const costoDelivery = Number(d.costoDelivery ?? d.venta?.costoDelivery ?? 0) || 0;
+      if (costoDelivery > 0) {
+        this.addItem({
+          descripcion: 'COSTO DE ENVIO',
+          cantidad: 1,
+          precioUnitario: costoDelivery,
+          ivaTipo: 10,
+          productoId: null,
+          productoNombre: '',
+          ventaItemId: null,
+        });
+      }
+      // Descuento o recargo global del cobro (F9).
+      const ajuste = Number(d.ajusteGlobal) || 0;
+      if (ajuste > 0) {
+        this.form.patchValue({ descuento: ajuste });
+      } else if (ajuste < 0) {
+        this.addItem({
+          descripcion: 'RECARGO',
+          cantidad: 1,
+          precioUnitario: -ajuste,
+          ivaTipo: 10,
+          productoId: null,
+          productoNombre: '',
+          ventaItemId: null,
         });
       }
     } else {
@@ -388,22 +418,18 @@ export class FacturarDialogComponent implements OnInit {
   }
 
   recalc(): void {
-    let g10 = 0, g5 = 0, ex = 0;
-    for (const ctrl of this.itemsArray.controls) {
-      const v = ctrl.value;
-      const lineTotal = (Number(v.cantidad) || 0) * (Number(v.precioUnitario) || 0);
-      if (Number(v.ivaTipo) === 10) g10 += lineTotal;
-      else if (Number(v.ivaTipo) === 5) g5 += lineTotal;
-      else ex += lineTotal;
-    }
-    const descuento = Number(this.form.get('descuento')?.value) || 0;
-    this.gravada10 = g10;
-    this.gravada5 = g5;
-    this.exenta = ex;
-    this.iva10 = Math.round(g10 / 11);
-    this.iva5 = Math.round(g5 / 21);
+    // Misma fórmula que recalcula create-factura en el servidor (#240).
+    const t = calcularTotalesFactura(
+      this.itemsArray.controls.map((c) => c.value),
+      this.form.get('descuento')?.value,
+    );
+    this.gravada10 = t.gravada10;
+    this.gravada5 = t.gravada5;
+    this.exenta = t.exenta;
+    this.iva10 = t.iva10;
+    this.iva5 = t.iva5;
     this.totalIva = this.iva10 + this.iva5;
-    this.total = g10 + g5 + ex - descuento;
+    this.total = t.total;
   }
 
   private buildContext(factura: any): FacturaRenderContext {
@@ -433,7 +459,7 @@ export class FacturarDialogComponent implements OnInit {
       },
       items: this.itemsArray.controls.map((c, i) => {
         const it = c.value;
-        const lineTotal = (Number(it.cantidad) || 0) * (Number(it.precioUnitario) || 0);
+        const lineTotal = totalLineaFactura(it);
         return {
           // Nº de línea (la columna ID del diseño). Antes no se llenaba → salía vacía.
           id: i + 1,
@@ -471,7 +497,7 @@ export class FacturarDialogComponent implements OnInit {
         cantidad: Number(it.cantidad) || 0,
         precioUnitario: Number(it.precioUnitario) || 0,
         ivaTipo: Number(it.ivaTipo),
-        total: (Number(it.cantidad) || 0) * (Number(it.precioUnitario) || 0),
+        total: totalLineaFactura(it),
       };
       if (it.productoId) payload.producto = { id: it.productoId };
       if (it.ventaItemId) payload.ventaItem = { id: it.ventaItemId };

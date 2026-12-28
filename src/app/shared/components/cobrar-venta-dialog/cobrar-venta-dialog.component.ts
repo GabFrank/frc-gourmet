@@ -580,6 +580,20 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
     }
   }
 
+  /** Descuentos − aumentos globales (F9) en moneda principal (#325): la
+   *  factura los refleja como descuento o como línea de recargo. */
+  private ajusteGlobalNeto(): number {
+    let neto = 0;
+    for (const d of this.detalleRows) {
+      const enPrincipal = this.convertToPrincipal(d.valor, d.moneda.id);
+      if (d.tipo === TipoDetalle.DESCUENTO) neto += enPrincipal;
+      else if (d.tipo === TipoDetalle.AUMENTO) neto -= enPrincipal;
+    }
+    const dec = Number(this.data.principalMoneda?.decimales ?? 0) || 0;
+    const f = Math.pow(10, dec);
+    return Math.round(neto * f) / f;
+  }
+
   /** Factor de la ronda: dinero aún adeudado (antes de los pagos de esta sesión,
    *  incluyendo ajustes globales F9) / bruto pendiente inicial. */
   private computeFactorRonda(): number {
@@ -1682,6 +1696,8 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
         cliente: this.selectedCliente,
         moneda: this.data.principalMoneda,
         total: this.totalPrincipal,
+        costoDelivery: this.costoDelivery,
+        ajusteGlobal: this.ajusteGlobalNeto(),
       },
     });
     ref.afterClosed().subscribe((result) => {
