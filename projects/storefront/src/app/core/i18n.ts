@@ -62,6 +62,7 @@ export const TEXTOS: Record<Idioma, Record<string, string>> = {
     'error.falta_razon_social': 'Escribí la razón social para la factura.',
     'error.producto_no_disponible': 'Uno de los productos ya no está disponible. Revisá tu pedido.',
     'error.totem_ocupado': 'Esperá unos segundos y probá de nuevo.',
+    'error.pedido_cancelado': 'Ese pedido ya se canceló. Volvé a confirmarlo para hacer uno nuevo.',
     'error.generico': 'No pudimos enviar el pedido. Pedí ayuda en la caja.',
   },
   pt: {
@@ -114,6 +115,7 @@ export const TEXTOS: Record<Idioma, Record<string, string>> = {
     'error.falta_razon_social': 'Escreva a razão social para a nota.',
     'error.producto_no_disponible': 'Um dos produtos não está mais disponível. Revise seu pedido.',
     'error.totem_ocupado': 'Aguarde alguns segundos e tente de novo.',
+    'error.pedido_cancelado': 'Esse pedido já foi cancelado. Confirme de novo para fazer um novo.',
     'error.generico': 'Não conseguimos enviar o pedido. Peça ajuda no caixa.',
   },
   en: {
@@ -166,6 +168,7 @@ export const TEXTOS: Record<Idioma, Record<string, string>> = {
     'error.falta_razon_social': 'Type the company name for the invoice.',
     'error.producto_no_disponible': 'One of the products is no longer available. Check your order.',
     'error.totem_ocupado': 'Wait a few seconds and try again.',
+    'error.pedido_cancelado': 'That order was already canceled. Confirm again to place a new one.',
     'error.generico': "We couldn't send the order. Ask for help at the counter.",
   },
 };

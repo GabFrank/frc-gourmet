@@ -37,7 +37,8 @@ import { accionClientePermitida, pedidoMesaPermitido } from '../utils/tienda-lim
 import { ipPermitidaMesa } from '../utils/ip-lan.util';
 import { resolvePersonalizacionSabores, PersonalizacionInvalidaError } from '../utils/tienda-personalizacion-sabor.utils';
 import { controlaAgotado, stockDisponiblePorProducto } from '../utils/stock-disponible.utils';
-import { prepararPedidoTotem, siguienteTurno, imprimirTicketTotem, PedidoTotemPreparado } from './totem.handler';
+import { prepararPedidoTotem, siguienteTurno, imprimirTicketTotem, PedidoTotemPreparado, respuestaReintentoTotem } from './totem.handler';
+import { verificarTotalesPedido } from '../utils/pedido-online-totales.utils';
 
 /**
  * Pedidos online — Fase 3: creación de pedido + zonas de delivery (superficie pública).
@@ -422,8 +423,7 @@ export function registerPedidosOnlinePedidosHandlers(
       const prep: any = await prepararPedidoTotem(dataSource, event, data, cfg);
       if (prep.error) return { success: false, error: prep.error };
       if (prep.existente) {
-        const ex = prep.existente as PedidoOnline;
-        return { success: true, numero: ex.numero, pedidoId: ex.id, turno: ex.turno, estado: ex.estado, total: Number(ex.total), repetido: true };
+        return respuestaReintentoTotem(prep.existente as PedidoOnline);
       }
       totemCtx = prep as PedidoTotemPreparado;
       nombreClienteInvitado = totemCtx.nombre;
@@ -673,6 +673,12 @@ export function registerPedidosOnlinePedidosHandlers(
     }
 
     const total = subtotal + costoEnvio;
+    // #343 (tanda 2): lo que se guarda tiene que cuadrar con sus líneas; si no, no se guarda.
+    const descuadre = verificarTotalesPedido(itemsToSave as any, subtotal, costoEnvio, total);
+    if (descuadre) {
+      console.error('[pedidos-online] total que no cuadra con las líneas:', descuadre, { subtotal, costoEnvio, total });
+      return { success: false, error: 'total_no_cuadra' };
+    }
 
     // F8: cómo va a pagar (moneda, «paga con», observación), validado contra el total del
     // servidor. MESA_QR no: paga en la caja, como siempre.
