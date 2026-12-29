@@ -121,7 +121,7 @@ async function main() {
 
   console.log('\n[C] Número de una ANULADA');
   {
-    await ds.getRepository(Factura).update({ numeroFactura: 50 } as any, { estado: 'ANULADA' } as any);
+    await ds.getRepository(Factura).update({ numeroFactura: 50, timbradoDetalle: { id: detalle.id } } as any, { estado: 'ANULADA' } as any);
     const r: any = await facturar({ numeroManual: 50 });
     ok(r.numeroFactura === 50 && r.estado === 'EMITIDA', 'PRE_IMPRESO: se reusa la hoja de una anulada', [r.numeroFactura, r.estado]);
     await ds.getRepository(Factura).update({ id: r.id } as any, { estado: 'ANULADA' } as any);

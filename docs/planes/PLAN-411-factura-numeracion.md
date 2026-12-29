@@ -7,7 +7,7 @@ Base: rama del PR #417 (encima de #410). Sale de las auditorías del #410.
 2. `create-factura` arma la cabecera con una lista de campos **excluidos**: todo lo demás del payload pasa (por ejemplo `fecha` para fechar para atrás, o `tipoFacturacion` distinto del sistema).
 
 ## Cambio
-- **Servidor (`create-factura`)**: antes de guardar, si el número (manual o automático) ya existe en una factura **no ANULADA** del mismo `timbrado_detalle`, rechaza con «El número 001-001-0000123 ya está usado en una factura emitida». Va después del `FOR UPDATE` del timbrado (Postgres), así dos emisiones a la vez no pasan las dos. Un rechazo no consume número.
+- **Servidor (`create-factura`)**: antes de guardar, si el número (manual o automático) ya existe en una factura **no ANULADA** del mismo `timbrado_detalle`, rechaza con «El número 001-001-0000123 ya está usado en otra factura». Va después del `FOR UPDATE` del timbrado (Postgres), así dos emisiones a la vez no pasan las dos. Un rechazo no consume número.
   - Las ANULADAS no cuentan **solo en PRE_IMPRESO**: en el local se anula una factura cargada mal y se vuelve a emitir con la misma hoja pre-impresa (no se imprimió). Si el propietario prefiere que tampoco se reuse una anulada, es cambiar el filtro.
 - **Lista blanca de cabecera**: solo se toman del payload `venta`, `cliente`, `plantilla`, `moneda`, `tipoCambio`, `condicionVenta`, `nombreCliente`, `ruc`, `direccion`, `email`, `descuento`, y los importes (`gravada10`, `gravada5`, `exenta`, `iva10`, `iva5`, `total`) solo para la llamada vieja sin `items`. `fecha` la pone el servidor (ahora). `tipoFacturacion` sale de `FacturacionConfig` (si no hay config, PRE_IMPRESO, como el diálogo). Importes ya salen de las líneas (#240).
   - Llamada vieja sin `items`: conserva los importes del payload (compatibilidad, igual que hoy).
@@ -24,3 +24,9 @@ Base: rama del PR #417 (encima de #410). Sale de las auditorías del #410.
 - La lista blanca incluye los importes para la llamada vieja sin `items`.
 - `FacturacionConfig` se lee con `order: { id: 'ASC' }`, como `get-facturacion-config`.
 - Reusar el número de una ANULADA solo en PRE_IMPRESO; en AUTO_IMPRESO y ELECTRONICA cuenta también la anulada (el índice parcial excluye anuladas: la regla más estricta queda en el servidor).
+
+## Auditoría del diff (27/12, 1 agente): APROBADO CON OBSERVACIONES — aplicadas
+- Postgres: `test:factura-numeracion` 14/14 corrido con FRC_TEST_PG=1 (el auditor no tenía PG).
+- Mensaje del rechazo alineado con el plan («ya está usado en otra factura»).
+- En AUTO_IMPRESO/ELECTRONICA la regla de no reusar una anulada la protege solo el servidor (el índice excluye anuladas): decidido así.
+- Test [C]: el update por número filtra también por punto.
