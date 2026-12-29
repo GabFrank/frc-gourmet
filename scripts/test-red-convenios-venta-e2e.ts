@@ -9,7 +9,7 @@ import './_electron-mock';
 import * as path from 'path';
 import * as fs from 'fs';
 import Fastify from 'fastify';
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import { getDataSourceOptions } from '../src/app/database/database.config';
 import { registerRedRoutes } from '../electron/server/red-routes';
 import { emitirClaveEntrante, encolar, procesarBandeja, Transporte } from '../electron/services/red/red-convenios.service';
@@ -103,6 +103,43 @@ async function main() {
   await B.getRepository(RedEnvio).insert({ uuid: crypto.randomUUID(), empresaParId: parEnB.id, tipo: 'PING', payload: '{}', estado: 'ERROR' as any, intentos: 20, proximoIntento: 0 });
   ok(/Sin conexión/.test(await err(() => rv.gateCreditoRed(B.manager, cliVin.id, 1000, 0))), 'envío trabado en la bandeja: rechazado');
   await B.getRepository(RedEnvio).delete({ estado: 'ERROR' as any });
+
+  console.log('\n[1b] Latido de conexión (#421)');
+  const envejecer = async () => {
+    await B.query(`UPDATE red_envios SET enviado_en = enviado_en - 600000 WHERE enviado_en IS NOT NULL`);
+    await B.query(`UPDATE red_recibidos SET created_at = '2020-01-01 00:00:00'`);
+  };
+  const pings = async () => B.getRepository(RedEnvio).count({ where: { empresaParId: parEnB.id, tipo: 'PING' } });
+  rv.reiniciarLatidos();
+  await envejecer();
+  ok(/Sin conexión/.test(await err(() => rv.gateCreditoRed(B.manager, cliVin.id, 1000, 0))), 'sin contacto hace 10 min: rechazado');
+  const pingsAntes = await pings();
+  ok((await rv.latidoConexion(B, transporte(fA, claveEnA))) === 1, 'latido: manda un PING al par sin contacto');
+  ok(await err(() => rv.gateCreditoRed(B.manager, cliVin.id, 1000, 0)) === '', 'tras el latido: el crédito por convenio pasa');
+  ok((await pings()) === pingsAntes, 'latido: no agrega filas a la bandeja', { antes: pingsAntes, despues: await pings() });
+  ok((await rv.latidoConexion(B, transporte(fA, claveEnA))) === 0, 'contacto reciente: no manda otro latido');
+  const t3 = Date.now() + 3 * 60_000;
+  ok((await rv.latidoConexion(B, transporte(fA, claveEnA), t3)) === 1, 'pasados 2 min: manda otro latido');
+  const filaLat = await B.getRepository(RedEnvio).findOne({ where: { empresaParId: parEnB.id, tipo: 'PING', estado: 'ENVIADO' as any }, order: { id: 'DESC' } });
+  ok(Number(filaLat?.enviadoEn) === t3 && !!(await A.getRepository(RedRecibido).findOne({ where: { uuid: filaLat!.uuid } })), 'la fila del latido lleva el uuid y la hora del último PING recibido por el par');
+  ok((await pings()) === pingsAntes, 'segundo latido: sigue una sola fila');
+  // par caído
+  await B.query(`UPDATE red_envios SET enviado_en = 0 WHERE enviado_en IS NOT NULL`);
+  let llamadas = 0;
+  const caido: Transporte = async () => { llamadas++; throw new Error('ECONNREFUSED'); };
+  ok((await rv.latidoConexion(B, caido)) === 0 && llamadas === 1, 'par caído: el latido falla sin lanzar');
+  ok((await B.getRepository(RedEnvio).count({ where: { empresaParId: parEnB.id, estado: In(['PENDIENTE', 'ERROR', 'ENVIANDO']) as any } })) === 0, 'par caído: no deja envíos pendientes ni en error');
+  ok(/Sin conexión/.test(await err(() => rv.gateCreditoRed(B.manager, cliVin.id, 1000, 0))), 'par caído: el gate sigue rechazando');
+  ok((await rv.latidoConexion(B, caido)) === 0 && llamadas === 1, 'par caído: no reintenta antes de 1 minuto');
+  ok((await rv.latidoConexion(B, transporte(fA, claveEnA), Date.now() + 61_000)) === 1, 'pasado 1 minuto: reintenta y recupera la conexión');
+  // par inactiva
+  await B.query(`UPDATE red_envios SET enviado_en = 0 WHERE enviado_en IS NOT NULL`);
+  await B.getRepository(RedEmpresaPar).update(parEnB.id, { activo: false });
+  llamadas = 0;
+  ok((await rv.latidoConexion(B, caido)) === 0 && llamadas === 0, 'par inactiva: no recibe latido');
+  await B.getRepository(RedEmpresaPar).update(parEnB.id, { activo: true });
+  rv.reiniciarLatidos();
+  ok((await rv.latidoConexion(B, transporte(fA, claveEnA))) === 1, 'par reactivada: vuelve el latido');
 
   console.log('\n[2] Venta → VIGENTE en la empleadora, huella ok');
   const v1 = (await B.transaction((m) => rv.crearVentaRedEnCobro(m, { id: 1001, createdAt: new Date('2026-12-10T15:00:00Z') }, cliVin, { id: 11, montoTotal: 150000 })))!;

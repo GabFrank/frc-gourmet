@@ -172,8 +172,8 @@ async function vinculoDeCliente(m: EntityManager, clienteId: number): Promise<Re
 }
 
 /** ¿Hubo contacto OK con el par en la ventana? (envío ENVIADO o mensaje recibido de él, p. ej. PING). */
-export async function parConectado(m: EntityManager, parId: number, ahora = Date.now()): Promise<boolean> {
-  const desde = ahora - VENTANA_CONEXION_MS;
+export async function parConectado(m: EntityManager, parId: number, ahora = Date.now(), ventanaMs = VENTANA_CONEXION_MS): Promise<boolean> {
+  const desde = ahora - ventanaMs;
   const env = await m.getRepository(RedEnvio).createQueryBuilder('e')
     .where('e.empresa_par_id = :p AND e.estado = :ok AND e.enviado_en >= :d', { p: parId, ok: RedEnvioEstado.ENVIADO, d: desde })
     .getCount();
@@ -182,6 +182,54 @@ export async function parConectado(m: EntityManager, parId: number, ahora = Date
     .where('r.empresa_par_id = :p AND r.created_at >= :d', { p: parId, d: new Date(desde) })
     .getCount();
   return rec > 0;
+}
+
+/** Latido (#421): sin contacto con el par en este plazo, el worker le manda un PING. Queda margen dentro de la ventana. */
+export const LATIDO_CADA_MS = 2 * 60_000;
+/** Tras un latido fallido, no se reintenta a ese par antes de este plazo (no recarga cada pasada con un par caído). */
+export const LATIDO_ESPERA_FALLO_MS = 60_000;
+const proximoLatido = new Map<number, number>();
+const latidoFallando = new Set<number>();
+
+/**
+ * Latido de conexión (#421): el gate de crédito exige contacto en los últimos 5 min y nada lo generaba solo.
+ * A cada par activa sin contacto en `LATIDO_CADA_MS` le manda un PING directo (sin pasar por la bandeja, en
+ * paralelo). Si responde, lo registra en UNA fila PING ENVIADO por par (la última, con el uuid del latido), así
+ * `parConectado` lo ve y `red_envios` no crece. Si falla, no deja nada: ni PENDIENTE ni ERROR que trabe la bandeja.
+ * Devuelve cuántos latidos salieron bien.
+ */
+export async function latidoConexion(ds: DataSource, transporte: (par: RedEmpresaPar, envio: RedEnvio) => Promise<string>, ahora = Date.now()): Promise<number> {
+  const pares = await ds.getRepository(RedEmpresaPar).find({ where: { activo: true } });
+  const res = await Promise.all(pares.map(async (par) => {
+    try {
+      if ((proximoLatido.get(par.id) ?? 0) > ahora) return false;
+      if (await parConectado(ds.manager, par.id, ahora, LATIDO_CADA_MS)) return false;
+      const uuid = randomUUID();
+      const envio = { uuid, empresaParId: par.id, tipo: 'PING', payload: '{}' } as RedEnvio;
+      const r = await transporte(par, envio);
+      if (r !== 'OK' && r !== 'DUPLICADO') throw new Error(`Respuesta inesperada: ${String(r).slice(0, 100)}`);
+      const repo = ds.getRepository(RedEnvio);
+      const fila = await repo.findOne({ where: { empresaParId: par.id, tipo: 'PING', estado: RedEnvioEstado.ENVIADO }, order: { id: 'DESC' } });
+      if (fila) await repo.update(fila.id, { uuid, enviadoEn: ahora, ultimoError: null } as any);
+      else await repo.insert({ uuid, empresaParId: par.id, tipo: 'PING', payload: '{}', estado: RedEnvioEstado.ENVIADO, intentos: 1, proximoIntento: 0, enviadoEn: ahora } as any);
+      proximoLatido.delete(par.id);
+      if (latidoFallando.delete(par.id)) console.log(`[red-convenios] latido a la empresa par ${par.id}: conexión recuperada`);
+      return true;
+    } catch (e: any) {
+      proximoLatido.set(par.id, ahora + LATIDO_ESPERA_FALLO_MS);
+      // Un aviso al empezar a fallar y otro al recuperarse: no llena el log con un par caído.
+      if (!latidoFallando.has(par.id)) console.warn(`[red-convenios] latido a la empresa par ${par.id} falló: ${String(e?.message ?? e).slice(0, 200)}`);
+      latidoFallando.add(par.id);
+      return false;
+    }
+  }));
+  return res.filter(Boolean).length;
+}
+
+/** Solo para pruebas: olvida las esperas tras fallos. */
+export function reiniciarLatidos(): void {
+  proximoLatido.clear();
+  latidoFallando.clear();
 }
 
 async function bandejaTrabada(m: EntityManager, parId: number): Promise<boolean> {
