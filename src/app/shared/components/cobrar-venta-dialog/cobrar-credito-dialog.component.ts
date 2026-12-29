@@ -205,7 +205,12 @@ export class CobrarCreditoDialogComponent implements OnInit {
         });
         return;
       }
-      this.snackBar.open('Venta a crédito registrada', 'Cerrar', { duration: 2500 });
+      if (res?.avisoRed) {
+        // Red de convenios sin conexión o con envíos en error: la venta vale y queda en la bandeja. Aviso fijo hasta cerrarlo.
+        this.snackBar.open(`Venta a crédito registrada. ${res.avisoRed}`, 'Entendido', { panelClass: ['error-snackbar'] });
+      } else {
+        this.snackBar.open('Venta a crédito registrada', 'Cerrar', { duration: 2500 });
+      }
       // El backend imprime el ticket de venta según config y el pagaré solo si
       // el usuario lo pidió (imprimirPagare) — cobrar-venta-credito.
       this.dialogRef.close({ success: true, ventaId: res?.ventaId, cpcId: res?.cpcId });

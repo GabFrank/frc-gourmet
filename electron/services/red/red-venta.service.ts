@@ -241,26 +241,36 @@ async function bandejaTrabada(m: EntityManager, parId: number): Promise<boolean>
 }
 
 /**
- * Antes de vender a crédito a un cliente vinculado por la red: exige par activa, contacto en los últimos 5 minutos y
- * bandeja sin envíos trabados. Aplica el LIMITE_ASIGNADO si existe. Red apagada o cliente común: no hace nada.
- * `montoNuevo` (opcional): si viene, valida que entre en el disponible de la red.
+ * Antes de vender a crédito a un cliente vinculado por la red: exige par activa y aplica el LIMITE_ASIGNADO si existe.
+ * Sin contacto en los últimos 5 minutos o con envíos trabados NO bloquea (decisión Gabriel 29/12/2026: vender igual
+ * con aviso): el saldo y el límite los controla Gourmet y la venta queda en la bandeja hasta que el par responda.
+ * Devuelve el aviso para la caja (o null). Red apagada o cliente común: no hace nada.
+ * `montoNuevo` (opcional): si viene, valida que entre en el disponible de la red. `saldoActual` es el saldo local
+ * del cliente, que ya incluye las ventas a crédito todavía no entregadas al par.
  */
-export async function gateCreditoRed(m: EntityManager, clienteId: number, montoNuevo?: number, saldoActual?: number): Promise<void> {
-  if (!clienteId || !(await redHabilitada(m))) return;
+export async function gateCreditoRed(m: EntityManager, clienteId: number, montoNuevo?: number, saldoActual?: number): Promise<string | null> {
+  if (!clienteId || !(await redHabilitada(m))) return null;
   const v = await vinculoDeCliente(m, clienteId);
-  if (!v) return;
+  if (!v) return null;
   const par = await m.getRepository(RedEmpresaPar).findOne({ where: { id: v.empresaParId } });
   const nombre = par?.nombre ?? 'la empresa del convenio';
-  const sin = `Sin conexión con ${nombre}: no se puede vender a crédito por convenio. Cobrá con otro medio.`;
-  if (!par || !par.activo) throw new Error(sin);
-  if (!(await parConectado(m, par.id)) || (await bandejaTrabada(m, par.id))) throw new Error(sin);
-  if (montoNuevo == null) return;
-  const lim = await m.getRepository(RedLimite).findOne({ where: { empresaParId: par.id, idRemotoFuncionario: v.idRemoto, rol: 'VENDEDORA' } });
-  if (!lim) return;
-  const saldo = Number(saldoActual) || 0;
-  if (saldo + Number(montoNuevo) > lim.limite + 0.005) {
-    throw new Error(`No alcanza el crédito del convenio con ${nombre}: límite asignado ${lim.limite}, disponible ${Math.max(0, lim.limite - saldo)}.`);
+  if (!par || !par.activo) throw new Error(`El convenio con ${nombre} está inactivo: no se puede vender a crédito por convenio. Cobrá con otro medio.`);
+  if (montoNuevo != null) {
+    const lim = await m.getRepository(RedLimite).findOne({ where: { empresaParId: par.id, idRemotoFuncionario: v.idRemoto, rol: 'VENDEDORA' } });
+    const saldo = Number(saldoActual) || 0;
+    if (lim && saldo + Number(montoNuevo) > lim.limite + 0.005) {
+      throw new Error(`No alcanza el crédito del convenio con ${nombre}: límite asignado ${lim.limite}, disponible ${Math.max(0, lim.limite - saldo)}.`);
+    }
   }
+  if (await bandejaTrabada(m, par.id)) {
+    console.warn(`[red-venta] crédito por convenio con la bandeja trabada (empresa par ${par.id}, cliente ${clienteId})`);
+    return `Hay envíos con error hacia ${nombre}: la venta se registró, pero queda en la lista de envíos. Avisá al administrador para revisar la Red de convenios.`;
+  }
+  if (!(await parConectado(m, par.id))) {
+    console.warn(`[red-venta] crédito por convenio sin conexión (empresa par ${par.id}, cliente ${clienteId})`);
+    return `Sin conexión con ${nombre}: la venta se registró y se le enviará cuando vuelva la conexión.`;
+  }
+  return null;
 }
 
 // ── Vendedora: alta en el cobro ─────────────────────────────────────────────

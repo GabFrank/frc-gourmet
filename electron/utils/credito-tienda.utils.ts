@@ -260,8 +260,9 @@ export async function cargarDeudaPedidoACuenta(
   if (est.disponible !== null && monto > est.disponible + 1e-9) {
     throw new CreditoTiendaError('credito_insuficiente', `disponible ${est.disponible}, pedido ${monto}`);
   }
-  // G4 v2: funcionario de otra empresa de la red: sin conexión no hay convenio (y respeta LIMITE_ASIGNADO).
-  await gateCreditoRed(m, clienteId, monto, Number(cliente.saldoActual) || 0);
+  // G4 v2: funcionario de otra empresa de la red: respeta LIMITE_ASIGNADO; sin conexión se carga igual y queda en la bandeja.
+  const avisoRed = await gateCreditoRed(m, clienteId, monto, Number(cliente.saldoActual) || 0);
+  if (avisoRed) console.warn(`[credito-tienda] pedido ${pedido.id} a cuenta: ${avisoRed}`);
 
   const usuario = params.usuarioId ? ({ id: params.usuarioId } as any) : undefined;
   const fp = await formaPagoCredito(m);
