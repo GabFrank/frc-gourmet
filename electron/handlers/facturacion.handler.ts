@@ -3,7 +3,7 @@ import { DataSource } from 'typeorm';
 import { Timbrado } from '../../src/app/database/entities/facturacion/timbrado.entity';
 import { TimbradoDetalle } from '../../src/app/database/entities/facturacion/timbrado-detalle.entity';
 import { FacturaPlantilla } from '../../src/app/database/entities/facturacion/factura-plantilla.entity';
-import { Factura, EstadoFactura } from '../../src/app/database/entities/facturacion/factura.entity';
+import { Factura, EstadoFactura, TipoFacturacion } from '../../src/app/database/entities/facturacion/factura.entity';
 import { FacturaItem } from '../../src/app/database/entities/facturacion/factura-item.entity';
 import { FacturacionConfig } from '../../src/app/database/entities/facturacion/facturacion-config.entity';
 import { VentaItem, EstadoVentaItem } from '../../src/app/database/entities/ventas/venta-item.entity';
@@ -331,11 +331,14 @@ export function registerFacturacionHandlers(
         // Lo que asigna el servidor no viene del cliente: con un `id` el save
         // pisaría una factura ya emitida, y `items` (cascade) se guardaría sin
         // validar (auditoría #240).
-        const cabecera: any = { ...(factura || {}) };
-        for (const k of ['id', 'items', 'estado', 'numeroFactura', 'numeroCompleto', 'cdc',
-          'fechaAnulacion', 'motivoAnulacion', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy']) {
-          delete cabecera[k];
+        // #411: lista blanca. La fecha la pone el servidor y el tipo sale de la
+        // configuración del sistema, no del payload.
+        const cabecera: any = {};
+        for (const k of CABECERA_FACTURA_PERMITIDA) {
+          if (factura?.[k] !== undefined) cabecera[k] = factura[k];
         }
+        const config = await manager.getRepository(FacturacionConfig).findOne({ where: {}, order: { id: 'ASC' } as any });
+        cabecera.tipoFacturacion = (config as any)?.tipoFacturacion || TipoFacturacion.PRE_IMPRESO;
         const entity = facturaRepo.create(cabecera);
         const f: any = entity;
 
@@ -368,9 +371,22 @@ export function registerFacturacionHandlers(
           if (numero > detalle.rangoHasta || numero < detalle.rangoDesde) {
             throw new Error(`El numero ${numero} esta fuera del rango del timbrado (${detalle.rangoDesde}-${detalle.rangoHasta})`);
           }
+          const numeroCompleto = `${detalle.establecimiento}-${detalle.puntoExpedicion}-${String(numero).padStart(7, '0')}`;
+          // #411: el número no se repite en el punto entre facturas no anuladas
+          // (una anulada se puede volver a emitir con la misma hoja pre-impresa).
+          // Va después del FOR UPDATE del timbrado: dos emisiones a la vez no pasan.
+          // Solo en pre-impreso: en auto-impreso o electrónica el documento anulado ya salió con ese número.
+          const qUsada = facturaRepo.createQueryBuilder('fx')
+            .where('fx.timbrado_detalle_id = :d', { d: detalle.id })
+            .andWhere('fx.numero_factura = :n', { n: numero });
+          if (cabecera.tipoFacturacion === TipoFacturacion.PRE_IMPRESO) {
+            qUsada.andWhere('fx.estado <> :anulada', { anulada: EstadoFactura.ANULADA });
+          }
+          const usada = await qUsada.getCount();
+          if (usada) throw new Error(`El número ${numeroCompleto} ya está usado en otra factura`);
           f.timbradoDetalle = detalle;
           f.numeroFactura = numero;
-          f.numeroCompleto = `${detalle.establecimiento}-${detalle.puntoExpedicion}-${String(numero).padStart(7, '0')}`;
+          f.numeroCompleto = numeroCompleto;
           // Avanza el contador (sin retroceder si el manual es menor al actual).
           detalle.numeroActual = Math.max(detalle.numeroActual, numero + 1);
           await detalleRepo.save(detalle);
@@ -464,6 +480,17 @@ export function registerFacturacionHandlers(
     }
   });
 }
+
+/**
+ * #411: campos de cabecera que acepta `create-factura` del payload. El resto
+ * (id, estado, número, fecha, tipo, cdc, anulación, auditoría) lo pone el
+ * servidor. Los importes solo cuentan en una llamada vieja sin `items` (#240).
+ */
+const CABECERA_FACTURA_PERMITIDA = [
+  'venta', 'cliente', 'plantilla', 'moneda', 'tipoCambio', 'condicionVenta',
+  'nombreCliente', 'ruc', 'direccion', 'email',
+  'gravada10', 'gravada5', 'exenta', 'iva10', 'iva5', 'descuento', 'total',
+];
 
 /**
  * #416: si la factura pasa el total de su venta, o la venta está cancelada,
