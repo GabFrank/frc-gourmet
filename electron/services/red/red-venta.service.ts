@@ -189,6 +189,7 @@ export const LATIDO_CADA_MS = 2 * 60_000;
 /** Tras un latido fallido, no se reintenta a ese par antes de este plazo (no recarga cada pasada con un par caído). */
 export const LATIDO_ESPERA_FALLO_MS = 60_000;
 const proximoLatido = new Map<number, number>();
+const latidoFallando = new Set<number>();
 
 /**
  * Latido de conexión (#421): el gate de crédito exige contacto en los últimos 5 min y nada lo generaba solo.
@@ -212,10 +213,13 @@ export async function latidoConexion(ds: DataSource, transporte: (par: RedEmpres
       if (fila) await repo.update(fila.id, { uuid, enviadoEn: ahora, ultimoError: null } as any);
       else await repo.insert({ uuid, empresaParId: par.id, tipo: 'PING', payload: '{}', estado: RedEnvioEstado.ENVIADO, intentos: 1, proximoIntento: 0, enviadoEn: ahora } as any);
       proximoLatido.delete(par.id);
+      if (latidoFallando.delete(par.id)) console.log(`[red-convenios] latido a la empresa par ${par.id}: conexión recuperada`);
       return true;
     } catch (e: any) {
       proximoLatido.set(par.id, ahora + LATIDO_ESPERA_FALLO_MS);
-      console.warn(`[red-convenios] latido a la empresa par ${par.id} falló: ${String(e?.message ?? e).slice(0, 200)}`);
+      // Un aviso al empezar a fallar y otro al recuperarse: no llena el log con un par caído.
+      if (!latidoFallando.has(par.id)) console.warn(`[red-convenios] latido a la empresa par ${par.id} falló: ${String(e?.message ?? e).slice(0, 200)}`);
+      latidoFallando.add(par.id);
       return false;
     }
   }));
@@ -225,6 +229,7 @@ export async function latidoConexion(ds: DataSource, transporte: (par: RedEmpres
 /** Solo para pruebas: olvida las esperas tras fallos. */
 export function reiniciarLatidos(): void {
   proximoLatido.clear();
+  latidoFallando.clear();
 }
 
 async function bandejaTrabada(m: EntityManager, parId: number): Promise<boolean> {

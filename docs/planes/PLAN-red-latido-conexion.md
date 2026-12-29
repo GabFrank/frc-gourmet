@@ -16,6 +16,8 @@ PING sale únicamente con el botón «Probar conexión». En producción el últ
      `red_envios` no crece con un PING cada 2 minutos.
    - Si falla, no registra nada y no deja filas en ERROR ni PENDIENTE: no traba la bandeja ni el gate más allá de
      lo que corresponde (a los 5 min sin contacto el gate rechaza, que es lo correcto si el par está caído).
+   - Tras un fallo, ese par no se vuelve a probar antes de 60 s (`LATIDO_ESPERA_FALLO_MS`), y el log avisa una vez al
+     empezar a fallar y otra al recuperarse (observaciones de la auditoría).
    - Los errores por par se atrapan uno por uno (un par caído no frena al otro) y se loguean sin la clave.
 2. **Worker** (`red-convenios.worker.ts`): en cada pasada (cada 30 s, solo en el proceso servidor y con la red
    encendida) llama a `latidoConexion` antes de `procesarBandeja`.
