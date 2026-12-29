@@ -19,7 +19,7 @@ import { FacturaPlantilla } from '../../../../database/entities/facturacion/fact
 import { TipoFacturacion } from '../../../../database/entities/facturacion/factura.entity';
 import { buildDocDefinition, loadPdfMake, FacturaRenderContext } from '../../plantillas/plantilla-render.util';
 import { montoEnLetras } from '../../../../shared/utils/monto-letras.util';
-import { calcularTotalesFactura, precioUnitarioFacturable, totalLineaFactura } from '../../../../shared/utils/factura-totales.util';
+import { calcularTotalesFactura, excesoSobreVenta, precioUnitarioFacturable, totalLineaFactura } from '../../../../shared/utils/factura-totales.util';
 
 @Component({
   selector: 'app-facturar-dialog',
@@ -71,6 +71,12 @@ export class FacturarDialogComponent implements OnInit {
 
   /** Venta de origen (si se factura desde el cobro del PdV). */
   prefillVentaId?: number;
+  /** Lo cobrado en la venta de origen, para avisar si la factura lo pasa (#416). */
+  totalVenta: number | null = null;
+  /** La venta de origen está cancelada (#416, solo aviso). */
+  ventaCancelada = false;
+  /** Cuánto pasa la factura de lo cobrado; 0 si no lo pasa. No bloquea. */
+  excesoVenta = 0;
   /** Cliente vinculado (desde el cobro o desde el buscador de clientes). */
   clienteId?: number;
   /** Etiqueta del cliente seleccionado (para mostrar en el dialogo). */
@@ -122,6 +128,10 @@ export class FacturarDialogComponent implements OnInit {
   private prefillFromData(): void {
     const d = this.data || {};
     this.prefillVentaId = d.venta?.id;
+    // Solo desde el cobro: `ventas.total` no se llena al cobrar, no sirve acá.
+    const totalVenta = Number(d.totalCobrado ?? d.total);
+    this.totalVenta = d.venta && d.total != null && isFinite(totalVenta) ? totalVenta : null;
+    this.ventaCancelada = String(d.venta?.estado || '').toUpperCase() === 'CANCELADA';
     const cliente = d.cliente || d.venta?.cliente;
     if (cliente) this.aplicarCliente(cliente);
     const items: any[] = d.items || [];
@@ -430,6 +440,7 @@ export class FacturarDialogComponent implements OnInit {
     this.iva5 = t.iva5;
     this.totalIva = this.iva10 + this.iva5;
     this.total = t.total;
+    this.excesoVenta = this.totalVenta != null ? excesoSobreVenta(this.total, this.totalVenta) : 0;
   }
 
   private buildContext(factura: any): FacturaRenderContext {

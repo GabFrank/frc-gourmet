@@ -1696,6 +1696,8 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
         cliente: this.selectedCliente,
         moneda: this.data.principalMoneda,
         total: this.totalPrincipal,
+        // Lo cobrado de verdad, con el ajuste F9 (descuento > 0, recargo < 0) (#416).
+        totalCobrado: this.totalPrincipal - this.ajusteGlobalNeto(),
         costoDelivery: this.costoDelivery,
         ajusteGlobal: this.ajusteGlobalNeto(),
       },

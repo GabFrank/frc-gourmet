@@ -67,8 +67,9 @@ async function main() {
     { cantidad: '2.000', precioUnitario: '10500.00', ivaTipo: 5 },
     { cantidad: 1, precioUnitario: 5000, ivaTipo: 0 },
   ], 1000);
-  ok(t.gravada10 === 110000 && t.iva10 === 10000 && t.gravada5 === 21000 && t.iva5 === 1000 && t.exenta === 5000 && t.total === 135000,
-    'totales por tasa e IVA incluido', t);
+  // #415: el descuento de 1.000 se reparte entre las tasas (110/136, 21/136).
+  ok(t.gravada10 === 110000 && t.iva10 === 9926 && t.gravada5 === 21000 && t.iva5 === 993 && t.exenta === 5000 && t.total === 135000,
+    'totales por tasa e IVA sobre la base neta', t);
 
   const ds = await abrir();
   await ds.runMigrations({ transaction: 'each' });
@@ -178,7 +179,7 @@ async function main() {
         items: [{ descripcion: 'COLADO', cantidad: 1, precioUnitario: 1, ivaTipo: 10, total: 1 }],
       },
     );
-    ok(Number(f.total) === 20000 && Number(f.iva10) === 2000, '[H] total e IVA recalculados (22.000 − 2.000)', [f.total, f.iva10]);
+    ok(Number(f.total) === 20000 && Number(f.iva10) === Math.round(20000 / 11), '[H] total e IVA recalculados (22.000 − 2.000, IVA del neto #415)', [f.total, f.iva10]);
     ok(f.id !== previa.id && f.estado === 'EMITIDA', '[J] un id existente no pisa otra factura; estado EMITIDA', [f.id, previa.id, f.estado]);
     ok(f.items.length === 1 && f.items[0].descripcion === 'CONSUMISION', '[I] factura.items del payload se ignora', f.items.map((i: any) => i.descripcion));
     const previaDespues: any = await ds.getRepository(Factura).findOneBy({ id: previa.id });
@@ -191,6 +192,39 @@ async function main() {
     const f: any = await facturar([], { total: 999999, gravada10: 999999, iva10: 90909, descuento: 5 });
     ok(Number(f.total) === 0 && Number(f.gravada10) === 0 && Number(f.iva10) === 0 && Number(f.descuento) === 0,
       'total, gravada, IVA y descuento en 0', [f.total, f.gravada10, f.iva10, f.descuento]);
+  }
+
+  // ═══════ [N] #415: IVA con descuento global, guardado ═══════
+  console.log('\n[N] Descuento global prorrateado en el IVA (#415)');
+  {
+    const f: any = await facturar([
+      { descripcion: 'PIZZA', cantidad: 1, precioUnitario: 110000, ivaTipo: 10 },
+      { descripcion: 'VINO', cantidad: 1, precioUnitario: 42000, ivaTipo: 5 },
+    ], { descuento: 15200 });
+    // 10 %: 110.000 − 11.000 = 99.000 → 9.000; 5 %: 42.000 − 4.200 = 37.800 → 1.800.
+    ok(Number(f.total) === 136800 && Number(f.iva10) === 9000 && Number(f.iva5) === 1800,
+      'IVA 10 % y 5 % del neto', [f.total, f.iva10, f.iva5]);
+    ok(Number(f.gravada10) === 110000 && Number(f.gravada5) === 42000, 'gravadas en bruto, como las columnas', [f.gravada10, f.gravada5]);
+  }
+
+  // ═══════ [O] #416: factura por encima de la venta se emite y se registra ═══════
+  console.log('\n[O] Factura mayor que la venta: solo aviso (#416)');
+  {
+    const avisos: string[] = [];
+    const warn = console.warn;
+    console.warn = (...a: any[]) => { avisos.push(a.map(String).join(' ')); };
+    let f: any;
+    try {
+      f = await facturar([{ descripcion: 'CONSUMISION', cantidad: 1, precioUnitario: 1000000, ivaTipo: 10 }]);
+    } finally { console.warn = warn; }
+    ok(Number(f.total) === 1000000 && !!f.numeroCompleto, 'se emite igual, con número', [f.total, f.numeroCompleto]);
+    ok(avisos.some((m) => m.includes('por encima de la venta') && m.includes('882000')), 'queda en el log con la diferencia', avisos);
+    const avisos2: string[] = [];
+    console.warn = (...a: any[]) => { avisos2.push(a.map(String).join(' ')); };
+    try {
+      await facturar([{ descripcion: 'CONSUMISION', cantidad: 1, precioUnitario: 118000, ivaTipo: 10 }]);
+    } finally { console.warn = warn; }
+    ok(!avisos2.some((m) => m.includes('por encima de la venta')), 'igual a la venta: sin aviso', avisos2);
   }
 
   await ds.destroy();
