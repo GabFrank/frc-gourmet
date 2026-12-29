@@ -2119,6 +2119,22 @@ export class PdvComponent implements OnInit, OnDestroy {
     });
   }
 
+  /**
+   * #412: el servidor cancela igual un ítem que ya salió en una factura emitida,
+   * pero lo marca (avisoFactura). Acá se le avisa al cajero, una sola vez aunque
+   * sean varios ítems, con los números de factura.
+   */
+  private avisarItemFacturado(...respuestas: any[]): void {
+    const avisos = respuestas.map(r => r?.avisoFactura).filter(Boolean);
+    if (!avisos.length) return;
+    const numeros = Array.from(new Set(avisos.flatMap((a: any) => a.facturas || [])));
+    this.snackBar.open(
+      `${avisos[0].mensaje}${numeros.length ? ` Factura: ${numeros.join(', ')}.` : ''}`,
+      'OK',
+      { duration: 12000, panelClass: ['error-snackbar'] }
+    );
+  }
+
   // Cancel item from cart
   async cancelItem(item: VentaItem): Promise<void> {
     if (this.bloqueadoPorCobro(item, 'cancelar')) return;
@@ -2131,7 +2147,11 @@ export class PdvComponent implements OnInit, OnDestroy {
     this.repositoryService.updateVentaItem(item.id!, item).subscribe({
       next: (success) => {
         if (success) {
+          // El servidor pudo anotar la cancelación en el historial: la copia en
+          // pantalla se actualiza para que un guardado posterior no la pise.
+          if ((success as any).historialCambios !== undefined) item.historialCambios = (success as any).historialCambios;
           this.calculateTotals();
+          this.avisarItemFacturado(success);
         }
       },
       error: (error) => {
@@ -3006,13 +3026,15 @@ export class PdvComponent implements OnInit, OnDestroy {
         try {
           // Cancelar todos los items activos
           const activeItems = this.ventaItemsDataSource.data.filter(i => i.estado === EstadoVentaItem.ACTIVO);
+          const respuestas: any[] = [];
           for (const item of activeItems) {
-            await firstValueFrom(this.repositoryService.updateVentaItem(item.id, {
+            respuestas.push(await firstValueFrom(this.repositoryService.updateVentaItem(item.id, {
               estado: EstadoVentaItem.CANCELADO,
               canceladoPor: this.authService.currentUser,
               horaCancelado: new Date(),
-            }));
+            })));
           }
+          this.avisarItemFacturado(...respuestas);
 
           // Cancelar esta venta y cualquier otra abierta de la misma mesa
           await firstValueFrom(this.repositoryService.updateVenta(venta.id, {
