@@ -29,3 +29,10 @@ Las ventas que llegan después del cierre del par entran al período siguiente c
 
 ## Vuelta atrás
 Revertir el squash. Sin migración ni datos. Las ventas encoladas durante la caída no se pierden: se entregan al volver.
+
+## Desviaciones respecto del plan auditado (29/12/2026)
+- El plan auditado se registró como «PLAN-red-venta-sin-conexion» / rama fix-red-venta-sin-conexion; el archivo y la rama finales son
+  PLAN-red-credito-sin-conexion.md y bot/ceo-frc-gourmet/red-credito-sin-conexion. Mismo contenido.
+- Snackbar: el plan decía 8 s; queda fijo hasta «Entendido», por la observación de auditoría (aviso persistente).
+- `gateCreditoRed` devuelve `string | null` en vez de `{ aviso }`.
+- Pendiente: captura del aviso en la caja real (no se levantó la UI) y verificación en producción con la alpha.
