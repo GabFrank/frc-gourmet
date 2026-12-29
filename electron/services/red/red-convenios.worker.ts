@@ -6,6 +6,7 @@ import { RedCierre, RedVenta } from '../../../src/app/database/entities/red/red-
 import { LiquidacionSueldo } from '../../../src/app/database/entities/rrhh/liquidacion-sueldo.entity';
 import { enTransaccionSiPostgres } from '../../utils/tx.utils';
 import { getConfigBoolean } from '../../handlers/configuracion-rrhh.handler';
+import { latidoConexion } from './red-venta.service';
 
 /**
  * Worker de la bandeja de salida de la red de convenios (#381, G1). Corre SOLO en el proceso que levanta el
@@ -79,6 +80,8 @@ export function startRedConveniosWorker(ds: DataSource, intervaloMs = 30_000): v
     corriendo = true;
     try {
       if (await redHabilitada(ds)) {
+        // #421: mantiene el contacto con cada par para que el gate de crédito no rechace en ratos sin movimiento.
+        await latidoConexion(ds, transporteHttp);
         await procesarBandeja(ds, transporteHttp);
         await cierresDelPeriodo(ds);
       }
