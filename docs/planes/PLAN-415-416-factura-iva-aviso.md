@@ -30,3 +30,9 @@ Cambio (solo en `src/app/shared/utils/factura-totales.util.ts`):
 - `data.total` del cobro no incluye el ajuste F9 → el diálogo recibe `totalCobrado = totalPrincipal − ajusteGlobalNeto()`.
 - El registro va fuera de la transacción (Postgres).
 - Tests agregados en `test:factura-items-venta`: [N] IVA prorrateado guardado (10 % y 5 %), [O] factura mayor que la venta se emite y queda en el log; igual a la venta no avisa. Expectativas de [A] y [H] ajustadas al IVA del neto.
+
+## Auditoría del diff (27/12, 1 agente): APROBADO CON OBSERVACIONES — ninguna bloquea
+- Sin descuento el IVA es el de antes; sin líneas no divide por cero; strings de Postgres OK; `where: { venta: { id } }` válido en TypeORM 0.3.21.
+- El aviso del diálogo no da falsos positivos con envío, descuento ni recargo F9 y no deshabilita Emitir. El log del servidor va después del commit y no rompe la emisión.
+- Fuera de alcance → issue aparte: el IVA se redondea a entero también en monedas con decimales (preexistente); la tolerancia de 0,5 es fija por moneda.
+- Recargo F9: el log del servidor sale de más (documentado, solo registro).
