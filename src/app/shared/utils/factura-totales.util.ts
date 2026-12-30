@@ -14,6 +14,19 @@ const n = (v: any): number => {
 const r2 = (v: number): number => Math.round(v * 100) / 100;
 
 /**
+ * Redondeo a los decimales de la moneda (#418): 0 en guaraníes, 2 en USD/BRL.
+ * Un valor raro (negativo, no numérico, más de 4) cae a 0, como el guaraní.
+ */
+const decimalesValidos = (d: any): number => {
+  const x = Math.trunc(Number(d));
+  return isFinite(x) && x >= 0 && x <= 4 ? x : 0;
+};
+const redondear = (v: number, decimales: any): number => {
+  const f = Math.pow(10, decimalesValidos(decimales));
+  return Math.round(v * f) / f;
+};
+
+/**
  * Precio unitario facturable de un ítem de venta: lo que se cobró por unidad.
  * Precio de venta + adicionales − descuento propio del ítem, nunca negativo.
  */
@@ -55,8 +68,11 @@ export function totalLineaFactura(it: FacturaLineaImporte): number {
  * Las gravadas quedan en bruto (la suma de cada columna, como se imprime). El
  * IVA sale de la base neta: el descuento global se reparte entre las tasas en
  * proporción a cada una (#415). Sin descuento, el IVA es el mismo de antes.
+ *
+ * El IVA se redondea a los decimales de la moneda de la factura (#418). Sin
+ * moneda (o en guaraníes) son 0: el mismo entero de siempre.
  */
-export function calcularTotalesFactura(items: FacturaLineaImporte[], descuento: any = 0): FacturaTotales {
+export function calcularTotalesFactura(items: FacturaLineaImporte[], descuento: any = 0, decimales: any = 0): FacturaTotales {
   let gravada10 = 0, gravada5 = 0, exenta = 0;
   for (const it of items || []) {
     const linea = totalLineaFactura(it);
@@ -76,18 +92,20 @@ export function calcularTotalesFactura(items: FacturaLineaImporte[], descuento: 
     gravada10,
     gravada5,
     exenta,
-    iva10: Math.round(neto10 / 11),
-    iva5: Math.round(neto5 / 21),
+    iva10: redondear(neto10 / 11, decimales),
+    iva5: redondear(neto5 / 21, decimales),
     total: r2(suma - n(descuento)),
   };
 }
 
 /**
  * Cuánto pasa la factura de lo cobrado en la venta (#416); 0 si no la pasa.
- * Medio guaraní de tolerancia por redondeos. Solo sirve para avisar: no hay
- * tope (en el local se factura «CONSUMISION» con monto a mano).
+ * Tolerancia de media unidad del último decimal de la moneda por redondeos
+ * (0,5 en guaraníes, 0,005 en USD; #418). Solo sirve para avisar: no hay tope
+ * (en el local se factura «CONSUMISION» con monto a mano).
  */
-export function excesoSobreVenta(totalFactura: any, totalVenta: any): number {
+export function excesoSobreVenta(totalFactura: any, totalVenta: any, decimales: any = 0): number {
   const diferencia = r2(n(totalFactura) - n(totalVenta));
-  return diferencia > 0.5 ? diferencia : 0;
+  const tolerancia = 0.5 / Math.pow(10, decimalesValidos(decimales));
+  return diferencia > tolerancia ? diferencia : 0;
 }
