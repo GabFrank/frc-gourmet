@@ -24,7 +24,7 @@ frc-gourmet/
 ├── tsconfig.electron.json     # Compila main.ts + preload.ts → main.js + preload.js
 ├── package.json               # Scripts, deps, electron-builder config
 ├── electron/
-│   ├── handlers/              # 54 handler files (`*.handler.ts`). Cada dominio = un archivo.
+│   ├── handlers/              # 84 handler files (`*.handler.ts`). Cada dominio = un archivo.
 │   ├── server/               # Fastify (modo server): server.ts, rpc-router.ts, auth-*.ts, file-routes.ts, kds-sse-routes.ts
 │   └── utils/
 │       ├── entity.utils.ts    # setEntityUserTracking()
@@ -126,14 +126,14 @@ npm start                  # App completa (Angular 4201 + Electron).
                            # aunque se cierre la ventana (lsof -ti:7070).
 ```
 
-## Datos cuantitativos (snapshot 2026-06)
+## Datos cuantitativos (snapshot 2026-06; entidades, handlers y permisos re-contados 2026-12-01)
 
 | Métrica | Cantidad |
 |---|---|
-| Entidades TypeORM totales | 157 (incluye `base.entity.ts` abstracto + `printer.entity.ts`) |
-| Handlers IPC files (`*.handler.ts`) | 54 |
+| Entidades TypeORM totales | 231 (incluye `base.entity.ts` abstracto + `printer.entity.ts`) |
+| Handlers IPC files (`*.handler.ts`) | 84 |
 | Métodos expuestos en `window.api` (preload) | ~780 + `callIpc` genérico |
-| Permisos seedeados (`SEED_PERMISOS`) | 94 |
+| Permisos seedeados (`SEED_PERMISOS`) | ~137 |
 | Componentes de página | 60+ |
 | Dialogs compartidos | ~40 |
 | Enums | 30+ |

@@ -1,8 +1,23 @@
 # TODOs pendientes del proyecto
 
-Snapshot **2026-05-06**, **auditado 2026-06-08**, **revisado 2026-06-28**, **reauditado integral 2026-07-26** (240 commits desde 2026-06-28) contra el código. Verificar `git log` y memorias antes de afirmar que algo sigue pendiente.
+Snapshot **2026-05-06**, **auditado 2026-06-08**, **revisado 2026-06-28**, **reauditado integral 2026-07-26** (240 commits desde 2026-06-28) contra el código, **actualizado 2026-12-01** con los PRs de oct–nov. Verificar `git log` y memorias antes de afirmar que algo sigue pendiente.
 
 > 📌 **El orden de ataque está en `## Plan de implementación priorizado (P0→P5)` al final.** Lo de arriba es el catálogo detallado.
+
+## Revisado 2026-12-01 — completado en oct–nov 2026
+
+- [x] Multas y premios (DR) + Funciones y tareas (FT) — PR #313 y #318. → [domains/rrhh-disciplina.md](../domains/rrhh-disciplina.md), [domains/rrhh-funciones-tareas.md](../domains/rrhh-funciones-tareas.md).
+- [x] Acreditaciones POS por medio de pago y conciliación — PR #321.
+- [x] Fichas de cantina — PR #327.
+- [x] Clasificación de ítems de compra (CMV / gasto operativo / reventa) — PR #362.
+- [x] Revertir costo promedio al anular compra — PR #363.
+- [x] Saldos atómicos y saldos no editables (bancos, clientes, caja mayor) — PR #349, #352, #361, #364.
+- [x] Usuario efectivo en handlers, `/api/rpc` fail-closed, rutas públicas como «Sistema / Online» — PR #356, #358, #365.
+- [x] Liquidación: descuento de consumos a crédito vencidos y cierre de lo descontado a mano — `8da4a316`.
+- [x] Operaciones de datos con simulación: `cancelar-cpc-lote` (#367), `fusionar-clientes` (#368).
+- [x] Diseñador de tickets térmicos (13 documentos) — PR #374.
+
+**Abiertos en GitHub al 2026-12-01 (no mergeados):** #370 tienda online (espera piloto cobrando y facturando en la copia de Don Franco), #372 pago con dinelco (falta credencial de producción), #373 tarjeta guardada dinelco (falta prueba en entorno real). Implementaciones pausadas por el propietario desde el 18/11/2026 salvo pedido puntual.
 
 ## Reauditado 2026-07-26 — TODOs que YA se completaron
 
@@ -191,12 +206,19 @@ Detalles → [../domains/pedidos-online.md](../domains/pedidos-online.md) secci�
 - [ ] **Reservas UI completa**: entity `Reserva` existe, falta UI para crear/gestionar reservas, calendario, notificaciones de reservas próximas.
 - [ ] **Categorías click → agregar al carrito**: items de categoría se muestran pero no agregan productos al carrito.
 - [ ] **Retirar el árbol viejo de categorías del PdV**: `PdvGrupoCategoria` → `PdvCategoria` → `PdvCategoriaItem` → `PdvItemProducto` quedó reemplazado por los **atajos** (`PdvAtajoGrupo`/`PdvAtajoItem`/`PdvAtajoItemProducto`). Sigue con entidades, handlers y una FK en `PdvConfig`. Baja con estrategia de 2 versiones (no hay `DROP` directo).
-- [ ] **UI Precios de Delivery**: ABM visual (actualmente se gestionan desde crear-delivery dialog).
+- [x] ~~**UI Precios de Delivery**~~: ya existe (`ListPreciosDeliveryComponent`, Ventas → Configuración → Precios de Delivery). Ítem obsoleto, cerrado al hacer F7 (2026-11).
 - [ ] **UI Configuración PdV**: dialogo para editar umbrales y parámetros de `PdvConfig` (parcialmente hecho via `pdv-config-dialog`, falta refinamiento).
 - [ ] **Cancelar Caja**: cancela caja con ventas, cobros y movimientos de stock. UI parcial.
 - [ ] **Bug findPrecioCosto()**: retorna 0 hardcodeado en vez de buscar el precio de costo real.
 - [ ] **`DividirCuentaDialog` quedó de facto reemplazado por el cobro parcial por ítems** (que sí persiste quién pagó qué; el diálogo viejo es informativo). Decidir si se quita o se reusa como atajo de selección de ítems.
 - [ ] **`anularCobroParcial` no tiene llamador en el frontend** — el handler existe y es transaccional, pero desde la UI no hay forma de anular una ronda. Ver `domains/ventas-pdv.md`.
+- [ ] **Fichas de cantina — fase 2** (la fase 1, emisión en la venta directa, está hecha; ver `domains/ventas-pdv.md` §Fichas de cantina):
+  - [ ] **Canje por escaneo en la barra**: QR en la ficha + pantalla de canje que la marca usada. Es lo único que detecta una ficha fotocopiada o reimpresa de más.
+  - [ ] **Auditoría de reimpresiones**: hoy sólo hay un contador (`ventas.fichas_reimpresiones`); falta quién, cuándo y motivo, y quizás PIN de gerente a partir de la 2ª.
+  - [ ] **Impresora dedicada de fichas por caja** (`Dispositivo.printerFicha`).
+  - [ ] **Fichas en mesas** (flag aparte).
+  - [ ] **Entidad Evento** con reportes por evento (hoy el evento es un texto en `PdvConfig`).
+  - [ ] **UI de fichas en la PWA mobile** (el backend ya aplica; falta reimprimir desde mobile).
 - [ ] **Comprobante por ronda de cobro parcial**: fuera del alcance original, pero el modelo ya lo habilita (`PagoDetalle.cobroParcialId` identifica la plata de cada ronda).
 
 ## Compras
@@ -226,7 +248,7 @@ Detalles → [../domains/pedidos-online.md](../domains/pedidos-online.md) secci�
 - [ ] **Cobrar cuota préstamo func. desde dialog Egresos** (acceso rápido).
 - [x] ~~Cobro de CPC desde el diálogo de Ingresos~~ — hecho 2026-08: la tarjeta *Cobrar a Cliente* abre el wizard consolidado (`concepto = COBRO_CLIENTE`), multi-cuota, multi-moneda y con descuento.
 - [ ] **Ofrecer el cobro multi-cuota desde `cuenta-por-cobrar-detalle` y `cliente-detalle`** con `origenIdsPreseleccionados` (el wizard ya soporta ese dato). Hoy esas dos pantallas siguen cobrando de a una cuota por `cobrar-cuota-dialog`, que es donde un cajero parado en la ficha del cliente naturalmente intenta cobrarle todo junto.
-- [ ] **Lock pesimista en `cobrar-cpc-cuota`** (el camino viejo, que usa la PWA). El cobro consolidado sí lockea cuota → CPC → cliente; el viejo no, así que dos cobros simultáneos del mismo cliente por caminos distintos pueden pisarse `saldoActual` en modo server.
+- [ ] **Lock pesimista en `cobrar-cpc-cuota`** (el camino viejo, que usa la PWA). El cobro consolidado sí lockea cuota → CPC → cliente; el viejo no. Desde #349 el `saldoActual` del cliente ya no se pisa (ajuste atómico); lo que queda expuesto es el estado de cuota/CPC.
 
 ## Comisiones
 
@@ -369,7 +391,7 @@ Reorganizado **2026-06-08** tras auditar el código (espejo de la memoria `proje
 - **`AuditLog`**: entidad + log de acciones críticas. No existe; hoy la trazabilidad es `createdBy`/`updatedBy` de `BaseModel` y los movimientos de caja.
 - ~~**KDS** + impresión ESC/POS avanzada~~ — ✅ **HECHO** (KDS completo + impresión real). Ver sección "Reauditado 2026-07-26".
 - **Reservas** UI completa.
-- **Pedidos Online / Storefront**: en operación desde 2026-08 (PICKUP + DELIVERY materializan en `Venta`, zonas por polígono resueltas server-side). Pendiente: pasarelas de pago reales — Bancard/UPay/PagoPar siguen siendo enums, y el pago efectivo contra entrega es decisión cerrada. Ver `domains/pedidos-online.md`.
+- **Pedidos Online / Storefront**: en operación desde 2026-08 (PICKUP + DELIVERY materializan en `Venta`, zonas por polígono resueltas server-side). F4: tarjeta online por uPay. F8 (2026-11): el pedido registra cómo paga el cliente (métodos al recibir configurables, efectivo con moneda y vuelto) y el cobro del delivery viene precargado. F9 (2026-11): detalle del pedido con solicitud de cancelación (la aprueba el local), modificar mientras espera confirmación, repetir, compartir y contacto; código de ingreso por WhatsApp elegible (Meta o Evolution). F8b fase 1 (2026-11): vínculo manual cuenta web ↔ Cliente (`RUNBOOK-TIENDA-VINCULAR-CUENTAS`). Pendiente: **F8b fase 2, compra a cuenta**; cargar el Client ID de Google y elegir el proveedor de WhatsApp en producción; Bancard/PagoPar siguen siendo enums. Ver `domains/pedidos-online.md`.
 
 ### Continuo (transversal)
 - Testing E2E (Producto→Receta→PdV→Venta→Stock; Compras contado/crédito; multi-moneda).
@@ -499,10 +521,16 @@ El módulo se cerró para poder usarse en producción
   preexistente, compartida por el mix de forma de pago y el mix por canal, así
   que hay que re-paletizar **todas las pantallas de Reportes a la vez** — cambiar
   sólo una deja dos donas con paletas distintas en la misma pantalla.
-- **Mapa de zonas con polígonos.** Descartado por ahora (sólo cubriría las zonas
-  de la tienda online, que son las únicas con polígono dibujado, y el canvas del
-  mapa no se captura bien en el export a PDF). Si se retoma, va junto con exigir
-  polígono también a las zonas del PdV.
+- **Mapa de zonas con polígonos.** Sigue descartado **en Reportes** (el canvas
+  del mapa no se captura bien en el export a PDF). Se hizo en la pantalla de
+  Zonas de Delivery (F7, 2026-11): mapa con las zonas de la tienda y los pedidos
+  web como puntos. Las tarifas del PdV siguen sin polígono: el delivery por
+  teléfono se atribuye a una zona por su tarifa (una por zona) y no tiene punto.
+- **Unicidad de la tarifa por zona en la base.** La regla vive en
+  `guardar-zona-delivery` (control y después guardado, sin índice único): dos
+  guardados simultáneos la podrían romper. El dashboard lo tolera («varias
+  zonas» + alerta). Un índice único parcial necesita migración y limpiar datos
+  previos.
 - **Rentabilidad por envío.** Requiere modelar lo que se le paga al repartidor;
   hoy no hay entidad para eso.
 
@@ -584,10 +612,8 @@ implementando:
   Postgres** y la suite se saltea con exit 0. Falta un job dedicado (o un service
   container) que la haga bloqueante; si no, borrar `withAperturaCajaLock` o el
   índice deja todo en verde.
-- **El guard «sólo quien abrió la caja puede cerrarla» usa `getCurrentUser()`** y
-  no `getEffectiveUser`, así que en modo servidor/PWA compara contra el usuario del
-  desktop. Hay que moverlo **junto** con el `createdBy` de `create-caja`, que se
-  estampa con la misma función. Detalle en `reference/known-bugs.md`.
+- ~~**El guard «sólo quien abrió la caja puede cerrarla» usa `getCurrentUser()`**~~ —
+  **resuelto por #341/PR #356** (todos los handlers reciben el usuario efectivo).
 
 Y dos riesgos de la auditoría que quedaron **abiertos a propósito**, por si alguien
 los vuelve a encontrar:

@@ -90,6 +90,26 @@
       <mat-datepicker #pHasta></mat-datepicker>
     </mat-form-field>
 
+    <!-- #306: filtros por destino y clase de ítem -->
+    <mat-form-field appearance="outline" class="f-field"
+                    matTooltip="Compras que tienen al menos un ítem con ese destino. Las compras simplificadas (sin ítems) no aparecen.">
+      <mat-label>Destino</mat-label>
+      <mat-select formControlName="destino" (selectionChange)="onDestinoChange()">
+        <mat-option [value]="null">Todos</mat-option>
+        <mat-option *ngFor="let d of destinoOpciones" [value]="d.value">{{ d.label }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+
+    <mat-form-field appearance="outline" class="f-field"
+                    matTooltip="Compras que tienen al menos un ítem de esa clase. Las compras simplificadas (sin ítems) no aparecen.">
+      <mat-label>Clase de ítem</mat-label>
+      <mat-select formControlName="claseId">
+        <mat-option [value]="null">Todas</mat-option>
+        <mat-option value="SIN_CLASE">Sin clasificar</mat-option>
+        <mat-option *ngFor="let c of clasesFiltradas" [value]="c.id">{{ c.nombre }}<span *ngIf="!c.activo"> (inactiva)</span></mat-option>
+      </mat-select>
+    </mat-form-field>
+
     <!-- F5 paso 4: filtro por dispositivo -->
     <mat-form-field appearance="outline" class="f-field">
       <mat-label>Dispositivo</mat-label>
@@ -98,6 +118,12 @@
         <mat-option *ngFor="let d of dispositivos" [value]="d.id">{{ d.nombre }}</mat-option>
       </mat-select>
     </mat-form-field>
+
+    <div class="filtro-reporte" *ngIf="filtroReporteTexto">
+      <mat-icon>insights</mat-icon>
+      <span>{{ filtroReporteTexto }}</span>
+      <button mat-button (click)="quitarFiltroReporte()">Quitar</button>
+    </div>
 
     <div class="filtros-actions">
       <button mat-stroked-button (click)="aplicarFiltros()">Aplicar</button>

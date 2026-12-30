@@ -29,6 +29,7 @@ import { FormasPago } from './entities/compras/forma-pago.entity';
 import { PrecioDelivery } from './entities/ventas/precio-delivery.entity';
 import { Delivery, DeliveryEstado } from './entities/ventas/delivery.entity';
 import { ConvertirModoDeliveryPayload } from './convertir-modo-delivery.types';
+import { DecisionPagoPayload } from './decision-pago-online.types';
 import { Venta, VentaEstado } from './entities/ventas/venta.entity';
 import { VentaItem } from './entities/ventas/venta-item.entity';
 import { PdvGrupoCategoria } from './entities/ventas/pdv-grupo-categoria.entity';
@@ -66,7 +67,7 @@ import { RecetaAdicionalVinculacion } from './entities/productos/receta-adiciona
 import { RecetaIngredienteIntercambiable } from './entities/productos/receta-ingrediente-intercambiable.entity';
 
 // LoginResult queda definido en repository.service.ts (abstract base)
-import { RepositoryService, LoginResult, ClienteFilters, DashboardVentasFiltro, CajaSelectorItem } from './repository.service';
+import { RepositoryService, LoginResult, ClienteFilters, ClientesPaginatedParams, ClientesPaginatedResult, DashboardVentasFiltro, CajaSelectorItem } from './repository.service';
 
 // Define an interface for the electron API
 interface ElectronAPI {
@@ -104,6 +105,7 @@ interface ElectronAPI {
   deleteTipoCliente: (tipoClienteId: number) => Promise<any>;
   // Cliente operations
   getClientes: (filters?: ClienteFilters) => Promise<Cliente[]>;
+  getClientesPaginated: (params?: ClientesPaginatedParams) => Promise<ClientesPaginatedResult>;
   getCliente: (clienteId: number) => Promise<Cliente>;
   createCliente: (clienteData: any) => Promise<Cliente>;
   updateCliente: (clienteId: number, clienteData: any) => Promise<any>;
@@ -229,7 +231,7 @@ interface ElectronAPI {
   updateCompraBorrador: (id: number, data: any) => Promise<Compra>;
   finalizarCompra: (id: number, payload: any) => Promise<Compra>;
   crearCompraSimplificada: (payload: any) => Promise<Compra>;
-  anularCompra: (id: number, motivo: string) => Promise<{ success: boolean }>;
+  anularCompra: (id: number, motivo: string) => Promise<{ success: boolean; costos?: any[] }>;
   // Add CompraDetalle operations
   getCompraDetalles: (compraId: number) => Promise<CompraDetalle[]>;
   getCompraDetalle: (compraDetalleId: number) => Promise<CompraDetalle>;
@@ -278,13 +280,15 @@ interface ElectronAPI {
   createDelivery: (deliveryData: Partial<Delivery>) => Promise<Delivery>;
   updateDelivery: (deliveryId: number, deliveryData: Partial<Delivery>) => Promise<any>;
   deleteDelivery: (deliveryId: number) => Promise<any>;
+  comandaItemsListos: (params: { ventaId: number; ventaItemIds: number[] }) => Promise<any>;
+  reimprimirComandaItemModificado: (params: { ventaId: number; ventaItemIds: number[] }) => Promise<any>;
   deliveryListarPdv: (cajaId: number, filtros?: any) => Promise<{ data: any[]; total: number }>;
   deliveryListarRepartidores: () => Promise<any[]>;
   deliveryCrear: (payload: any) => Promise<any>;
   deliveryActualizarDatos: (deliveryId: number, payload: any) => Promise<any>;
   deliveryCambiarEstado: (deliveryId: number, nuevoEstado: string, opts?: any) => Promise<any>;
   deliveryAsignarRepartidor: (deliveryId: number, funcionarioId: number | null) => Promise<any>;
-  deliveryCancelar: (deliveryId: number, motivo: string) => Promise<any>;
+  deliveryCancelar: (deliveryId: number, motivo: string, decisionPago?: DecisionPagoPayload) => Promise<any>;
   deliveryConvertirModo: (deliveryId: number, payload: any) => Promise<any>;
   deliveryImprimirTicket: (deliveryId: number, printerId?: number) => Promise<any>;
   getDeliveriesByCaja: (cajaId: number, filtros?: any) => Promise<{ data: any[], total: number }>;
@@ -484,15 +488,37 @@ interface ElectronAPI {
   getPedidosOnlineAdmin: (filtros?: any) => Promise<any[]>;
   contarPedidosOnlinePendientes: () => Promise<any>;
   aceptarPedidoOnline: (pedidoId: number, data?: any) => Promise<any>;
-  rechazarPedidoOnline: (pedidoId: number, motivo: string) => Promise<any>;
+  rechazarPedidoOnline: (pedidoId: number, motivo: string, decisionPago?: DecisionPagoPayload) => Promise<any>;
+  resolverCancelacionPedidoOnline: (pedidoId: number, aprobar: boolean, respuesta?: string, decisionPago?: DecisionPagoPayload) => Promise<any>;
   avanzarEstadoPedidoOnline: (pedidoId: number, nuevoEstado: string) => Promise<any>;
   vincularVentaPedidoOnline: (pedidoId: number, ventaId: number) => Promise<any>;
   getDetalleVariacionItems: (itemIds: number[]) => Promise<any>;
   getTiendaOnlineConfig: () => Promise<any>;
   updateTiendaOnlineConfig: (data: any) => Promise<any>;
+  probarTiendaWhatsapp: (data: { telefono: string }) => Promise<any>;
+  probarTiendaUpay: () => Promise<any>;
+  probarTiendaPago: (proveedorId?: string) => Promise<any>;
+  marcarPagoDevueltoPedidoOnline: (pedidoId: number) => Promise<any>;
+  getFormasPagoOnline: () => Promise<any>;
+  guardarFormaPagoOnline: (data: any) => Promise<any>;
+  eliminarFormaPagoOnline: (id: number) => Promise<any>;
+  moverFormaPagoOnline: (id: number, direccion: number) => Promise<any>;
+  probarFormaPagoOnline: (id: number) => Promise<any>;
+  getCuentasTienda: (filtros?: any) => Promise<any>;
+  getVinculosCuentaTienda: (cuentaId: number) => Promise<any>;
+  vincularCuentaTienda: (cuentaId: number, clienteId: number, motivo?: string) => Promise<any>;
+  desvincularCuentaTienda: (cuentaId: number, motivo: string) => Promise<any>;
+  getCuentaTiendaDeCliente: (clienteId: number) => Promise<any>;
+  resolverPagoPedidoOnline: (pedidoId: number, decisionPago: DecisionPagoPayload) => Promise<any>;
+  pedidosOnlinePagadosDeVenta: (ventaId: number) => Promise<any>;
   getZonasDeliveryAdmin: () => Promise<any[]>;
+  getDashboardZonasDelivery: (params?: { rango?: string }) => Promise<any>;
   guardarZonaDelivery: (data: any) => Promise<any>;
   eliminarZonaDelivery: (zonaId: number) => Promise<any>;
+  getTiendaCategoriasAdmin: () => Promise<any[]>;
+  guardarTiendaCategoria: (data: any) => Promise<any>;
+  eliminarTiendaCategoria: (categoriaId: number) => Promise<any>;
+  reordenarTiendaCategorias: (ids: number[]) => Promise<any>;
   crearProduccion: (data: any) => Promise<any>;
   getProducciones: (filtros?: any) => Promise<any[]>;
   // Presentacion methods
@@ -638,6 +664,7 @@ interface ElectronAPI {
   procesarStockVenta: (ventaId: number) => Promise<any>;
   revertirStockVenta: (ventaId: number) => Promise<any>;
   getEstadoCobroVenta: (ventaId: number) => Promise<any>;
+  getVentaRapidaAbierta: (cajaId: number) => Promise<any>;
   registrarCobroParcial: (ventaId: number, payload: any) => Promise<any>;
   anularCobroParcial: (cobroParcialId: number) => Promise<any>;
   // Additional helper methods
@@ -739,6 +766,9 @@ interface ElectronAPI {
   createGasto: (data: any) => Promise<any>;
   anularGasto: (id: number, motivo: string) => Promise<any>;
   editGasto: (gastoId: number, data: any) => Promise<any>;
+  createPagoJornal: (data: any) => Promise<any[]>;
+  getJornalerosPdv: () => Promise<any>;
+  getReporteJornales: (filtros?: any) => Promise<any>;
   createGastoCaja: (data: any) => Promise<any>;
   getGastosCaja: (cajaId: number, incluirAnulados?: boolean) => Promise<any[]>;
   getGastoCaja: (gastoId: number) => Promise<any>;
@@ -799,6 +829,12 @@ interface ElectronAPI {
   acreditarTransferenciaBancaria: (payload: any) => Promise<any>;
 
   // Compra Categorias (Fase 3)
+  getCompraItemClases: (opts?: any) => Promise<any[]>;
+  createCompraItemClase: (data: any) => Promise<any>;
+  updateCompraItemClase: (id: number, data: any) => Promise<any>;
+  getAliasProductosProveedor: (proveedorId: number, opts?: any) => Promise<any[]>;
+  upsertAliasProducto: (data: any) => Promise<any>;
+  getReporteComprasPorClase: (params: any) => Promise<any>;
   getCompraCategorias: () => Promise<any[]>;
   createCompraCategoria: (data: any) => Promise<any>;
   updateCompraCategoria: (id: number, data: any) => Promise<any>;
@@ -997,9 +1033,15 @@ interface ElectronAPI {
   getLiquidacionSueldo: (id: number) => Promise<any>;
   generarLiquidacionBorrador: (payload: any) => Promise<any>;
   agregarItemLiquidacion: (liquidacionId: number, data: any) => Promise<any>;
+  getCpcCuotasAbiertasFuncionario: (funcionarioId: number, liquidacionId?: number) => Promise<any>;
+  cobrarCpcPorLiquidacion: (payload: any) => Promise<any>;
+  revertirCobroCpcPorLiquidacion: (payload: any) => Promise<any>;
   eliminarItemLiquidacion: (itemId: number) => Promise<any>;
   aprobarLiquidacionSueldo: (id: number) => Promise<any>;
   volverBorradorLiquidacionSueldo: (id: number) => Promise<any>;
+  marcarRevisadoLiquidacion: (id: number) => Promise<any>;
+  quitarRevisadoLiquidacion: (id: number) => Promise<any>;
+  ejecutarAprobacionAutomaticaLiquidaciones: (payload: any) => Promise<any>;
   pagarLiquidacionSueldo: (id: number, payload: any) => Promise<any>;
   anularLiquidacionSueldo: (id: number, motivo: string) => Promise<any>;
 
@@ -1011,6 +1053,14 @@ interface ElectronAPI {
   // RRHH - Aguinaldos
   getAguinaldos: (filtros?: any) => Promise<any[]>;
   calcularAguinaldosAnio: (anio: number) => Promise<any>;
+  aprobarAguinaldo: (id: number) => Promise<any>;
+  volverCalculadoAguinaldo: (id: number) => Promise<any>;
+  pagarAguinaldo: (id: number, payload: any) => Promise<any>;
+  anularPagoAguinaldo: (id: number, motivo?: string | { pagoId?: number; motivo?: string }) => Promise<any>;
+  fijarMontoAguinaldo: (id: number, payload: { monto: number | null; motivo?: string }) => Promise<any>;
+  crearAguinaldoManual: (payload: { funcionarioId: number; anio: number; monto: number; motivo: string }) => Promise<any>;
+  getMovimientosAguinaldoSinEnlazar: (filtros?: any) => Promise<any[]>;
+  marcarAguinaldoPagadoExterno: (id: number, payload: any) => Promise<any>;
 
   // RRHH - Vacaciones
   getVacaciones: (filtros?: any) => Promise<any[]>;
@@ -1068,6 +1118,7 @@ interface ElectronAPI {
   createCuentaPorCobrar: (data: any) => Promise<any>;
   updateCuentaPorCobrar: (id: number, data: any) => Promise<any>;
   cancelarCuentaPorCobrar: (payload: any) => Promise<any>;
+  reactivarCuentaPorCobrar: (payload: any) => Promise<any>;
   getCuentaPorCobrarCuotas: (cpcId: number) => Promise<any[]>;
   cobrarCpcCuota: (payload: any) => Promise<any>;
   anularCobroCpcCuota: (payload: any) => Promise<any>;
@@ -1126,6 +1177,7 @@ interface ElectronAPI {
   getReporteComisionesMesData: (periodo: string) => Promise<any>;
   exportReporteComisionesMesExcel: (periodo: string) => Promise<any>;
   exportReciboLiquidacionPdf: (liquidacionId: number) => Promise<any>;
+  exportReciboAguinaldoPdf: (aguinaldoId: number) => Promise<any>;
   getReporteAguinaldoAnualData: (anio: number) => Promise<any>;
   exportReporteAguinaldoAnualExcel: (anio: number) => Promise<any>;
   exportReporteAguinaldoAnualPdf: (anio: number) => Promise<any>;
@@ -1312,6 +1364,10 @@ export class RepositoryIpcService extends RepositoryService {
   // Cliente methods
   getClientes(filters?: ClienteFilters): Observable<Cliente[]> {
     return from(this.api.getClientes(filters));
+  }
+
+  getClientesPaginated(params?: ClientesPaginatedParams): Observable<ClientesPaginatedResult> {
+    return from(this.api.getClientesPaginated(params));
   }
 
   getCliente(clienteId: number): Observable<Cliente> {
@@ -1787,7 +1843,7 @@ export class RepositoryIpcService extends RepositoryService {
     return from(this.api.crearCompraSimplificada(payload));
   }
 
-  anularCompra(id: number, motivo: string): Observable<{ success: boolean }> {
+  anularCompra(id: number, motivo: string): Observable<{ success: boolean; costos?: any[] }> {
     return from(this.api.anularCompra(id, motivo));
   }
 
@@ -1973,6 +2029,14 @@ export class RepositoryIpcService extends RepositoryService {
     return from(this.api.deleteDelivery(deliveryId));
   }
 
+  comandaItemsListos(params: { ventaId: number; ventaItemIds: number[] }): Observable<any> {
+    return from(this.api.comandaItemsListos(params));
+  }
+
+  reimprimirComandaItemModificado(params: { ventaId: number; ventaItemIds: number[] }): Observable<any> {
+    return from(this.api.reimprimirComandaItemModificado(params));
+  }
+
   deliveryListarPdv(cajaId: number, filtros?: any): Observable<{ data: any[], total: number }> {
     return from(this.api.deliveryListarPdv(cajaId, filtros));
   }
@@ -1997,8 +2061,8 @@ export class RepositoryIpcService extends RepositoryService {
     return from(this.api.deliveryAsignarRepartidor(deliveryId, funcionarioId));
   }
 
-  deliveryCancelar(deliveryId: number, motivo: string): Observable<any> {
-    return from(this.api.deliveryCancelar(deliveryId, motivo));
+  deliveryCancelar(deliveryId: number, motivo: string, decisionPago?: DecisionPagoPayload): Observable<any> {
+    return from(this.api.deliveryCancelar(deliveryId, motivo, decisionPago));
   }
 
   deliveryConvertirModo(deliveryId: number, payload: ConvertirModoDeliveryPayload): Observable<any> {
@@ -2109,6 +2173,10 @@ export class RepositoryIpcService extends RepositoryService {
   }
 
   // VentaItemAdicional
+  getEstadoDeudaVenta(ventaId: number): Observable<{ bloqueada: boolean; codigo?: string }> {
+    return from(this.api.callIpc('venta-deuda-estado', ventaId));
+  }
+
   getVentaItemAdicionales(ventaItemId: number): Observable<any[]> {
     return from(this.api.getVentaItemAdicionales(ventaItemId));
   }
@@ -2632,8 +2700,12 @@ export class RepositoryIpcService extends RepositoryService {
   aceptarPedidoOnline(pedidoId: number, data?: any): Observable<any> {
     return from(this.api.aceptarPedidoOnline(pedidoId, data));
   }
-  rechazarPedidoOnline(pedidoId: number, motivo: string): Observable<any> {
-    return from(this.api.rechazarPedidoOnline(pedidoId, motivo));
+  rechazarPedidoOnline(pedidoId: number, motivo: string, decisionPago?: DecisionPagoPayload): Observable<any> {
+    return from(this.api.rechazarPedidoOnline(pedidoId, motivo, decisionPago));
+  }
+
+  resolverCancelacionPedidoOnline(pedidoId: number, aprobar: boolean, respuesta?: string, decisionPago?: DecisionPagoPayload): Observable<any> {
+    return from(this.api.resolverCancelacionPedidoOnline(pedidoId, aprobar, respuesta, decisionPago));
   }
   avanzarEstadoPedidoOnline(pedidoId: number, nuevoEstado: string): Observable<any> {
     return from(this.api.avanzarEstadoPedidoOnline(pedidoId, nuevoEstado));
@@ -2650,14 +2722,85 @@ export class RepositoryIpcService extends RepositoryService {
   updateTiendaOnlineConfig(data: any): Observable<any> {
     return from(this.api.updateTiendaOnlineConfig(data));
   }
+  probarTiendaWhatsapp(data: { telefono: string }): Observable<any> {
+    return from(this.api.probarTiendaWhatsapp(data));
+  }
+  probarTiendaUpay(): Observable<any> {
+    return from(this.api.probarTiendaUpay());
+  }
+
+  probarTiendaPago(proveedorId?: string): Observable<any> {
+    return from(this.api.probarTiendaPago(proveedorId));
+  }
+  marcarPagoDevueltoPedidoOnline(pedidoId: number): Observable<any> {
+    return from(this.api.marcarPagoDevueltoPedidoOnline(pedidoId));
+  }
+
+  getFormasPagoOnline(): Observable<any> {
+    return from(this.api.getFormasPagoOnline());
+  }
+
+  guardarFormaPagoOnline(data: any): Observable<any> {
+    return from(this.api.guardarFormaPagoOnline(data));
+  }
+
+  eliminarFormaPagoOnline(id: number): Observable<any> {
+    return from(this.api.eliminarFormaPagoOnline(id));
+  }
+
+  moverFormaPagoOnline(id: number, direccion: number): Observable<any> {
+    return from(this.api.moverFormaPagoOnline(id, direccion));
+  }
+
+  probarFormaPagoOnline(id: number): Observable<any> {
+    return from(this.api.probarFormaPagoOnline(id));
+  }
+
+  getCuentasTienda(filtros?: any): Observable<any> {
+    return from(this.api.getCuentasTienda(filtros));
+  }
+  getVinculosCuentaTienda(cuentaId: number): Observable<any> {
+    return from(this.api.getVinculosCuentaTienda(cuentaId));
+  }
+  vincularCuentaTienda(cuentaId: number, clienteId: number, motivo?: string): Observable<any> {
+    return from(this.api.vincularCuentaTienda(cuentaId, clienteId, motivo));
+  }
+  desvincularCuentaTienda(cuentaId: number, motivo: string): Observable<any> {
+    return from(this.api.desvincularCuentaTienda(cuentaId, motivo));
+  }
+  getCuentaTiendaDeCliente(clienteId: number): Observable<any> {
+    return from(this.api.getCuentaTiendaDeCliente(clienteId));
+  }
+  resolverPagoPedidoOnline(pedidoId: number, decisionPago: DecisionPagoPayload): Observable<any> {
+    return from(this.api.resolverPagoPedidoOnline(pedidoId, decisionPago));
+  }
+
+  pedidosOnlinePagadosDeVenta(ventaId: number): Observable<any> {
+    return from(this.api.pedidosOnlinePagadosDeVenta(ventaId));
+  }
   getZonasDeliveryAdmin(): Observable<any[]> {
     return from(this.api.getZonasDeliveryAdmin());
+  }
+  getDashboardZonasDelivery(params?: { rango?: string }): Observable<any> {
+    return from(this.api.getDashboardZonasDelivery(params));
   }
   guardarZonaDelivery(data: any): Observable<any> {
     return from(this.api.guardarZonaDelivery(data));
   }
   eliminarZonaDelivery(zonaId: number): Observable<any> {
     return from(this.api.eliminarZonaDelivery(zonaId));
+  }
+  getTiendaCategoriasAdmin(): Observable<any[]> {
+    return from(this.api.getTiendaCategoriasAdmin());
+  }
+  guardarTiendaCategoria(data: any): Observable<any> {
+    return from(this.api.guardarTiendaCategoria(data));
+  }
+  eliminarTiendaCategoria(categoriaId: number): Observable<any> {
+    return from(this.api.eliminarTiendaCategoria(categoriaId));
+  }
+  reordenarTiendaCategorias(ids: number[]): Observable<any> {
+    return from(this.api.reordenarTiendaCategorias(ids));
   }
 
   crearProduccion(data: any): Observable<any> {
@@ -3032,6 +3175,10 @@ export class RepositoryIpcService extends RepositoryService {
     return from(this.api.revertirStockVenta(ventaId));
   }
 
+  getVentaRapidaAbierta(cajaId: number): Observable<any> {
+    return from(this.api.getVentaRapidaAbierta(cajaId));
+  }
+
   getEstadoCobroVenta(ventaId: number): Observable<any> {
     return from(this.api.getEstadoCobroVenta(ventaId));
   }
@@ -3340,6 +3487,15 @@ export class RepositoryIpcService extends RepositoryService {
   anularGasto(id: number, motivo: string): Observable<any> {
     return from(this.api.anularGasto(id, motivo));
   }
+  createPagoJornal(data: any): Observable<any[]> {
+    return from(this.api.createPagoJornal(data));
+  }
+  getJornalerosPdv(): Observable<any> {
+    return from(this.api.getJornalerosPdv());
+  }
+  getReporteJornales(filtros?: any): Observable<any> {
+    return from(this.api.getReporteJornales(filtros));
+  }
   createGastoCaja(data: any): Observable<any> {
     return from(this.api.createGastoCaja(data));
   }
@@ -3535,6 +3691,24 @@ export class RepositoryIpcService extends RepositoryService {
   }
 
   // ===================== CUENTAS POR PAGAR (FASE 3) =====================
+  getCompraItemClases(opts?: { incluirInactivas?: boolean }): Observable<any[]> {
+    return from(this.api.getCompraItemClases(opts));
+  }
+  createCompraItemClase(data: any): Observable<any> {
+    return from(this.api.createCompraItemClase(data));
+  }
+  updateCompraItemClase(id: number, data: any): Observable<any> {
+    return from(this.api.updateCompraItemClase(id, data));
+  }
+  getAliasProductosProveedor(proveedorId: number, opts?: { incluirInactivos?: boolean }): Observable<any[]> {
+    return from(this.api.getAliasProductosProveedor(proveedorId, opts));
+  }
+  upsertAliasProducto(data: any): Observable<any> {
+    return from(this.api.upsertAliasProducto(data));
+  }
+  getReporteComprasPorClase(params: { desde: string; hasta: string; monedaId?: number }): Observable<any> {
+    return from(this.api.getReporteComprasPorClase(params));
+  }
   getCompraCategorias(): Observable<any[]> {
     return from(this.api.getCompraCategorias());
   }
@@ -4035,6 +4209,15 @@ export class RepositoryIpcService extends RepositoryService {
   agregarItemLiquidacion(liquidacionId: number, data: any): Observable<any> {
     return from(this.api.agregarItemLiquidacion(liquidacionId, data));
   }
+  getCpcCuotasAbiertasFuncionario(funcionarioId: number, liquidacionId?: number): Observable<any> {
+    return from(this.api.getCpcCuotasAbiertasFuncionario(funcionarioId, liquidacionId));
+  }
+  cobrarCpcPorLiquidacion(payload: any): Observable<any> {
+    return from(this.api.cobrarCpcPorLiquidacion(payload));
+  }
+  revertirCobroCpcPorLiquidacion(payload: any): Observable<any> {
+    return from(this.api.revertirCobroCpcPorLiquidacion(payload));
+  }
   eliminarItemLiquidacion(itemId: number): Observable<any> {
     return from(this.api.eliminarItemLiquidacion(itemId));
   }
@@ -4043,6 +4226,15 @@ export class RepositoryIpcService extends RepositoryService {
   }
   volverBorradorLiquidacionSueldo(id: number): Observable<any> {
     return from(this.api.volverBorradorLiquidacionSueldo(id));
+  }
+  marcarRevisadoLiquidacion(id: number): Observable<any> {
+    return from(this.api.marcarRevisadoLiquidacion(id));
+  }
+  quitarRevisadoLiquidacion(id: number): Observable<any> {
+    return from(this.api.quitarRevisadoLiquidacion(id));
+  }
+  ejecutarAprobacionAutomaticaLiquidaciones(payload: any): Observable<any> {
+    return from(this.api.ejecutarAprobacionAutomaticaLiquidaciones(payload));
   }
   pagarLiquidacionSueldo(id: number, payload: any): Observable<any> {
     return from(this.api.pagarLiquidacionSueldo(id, payload));
@@ -4068,6 +4260,30 @@ export class RepositoryIpcService extends RepositoryService {
   }
   calcularAguinaldosAnio(anio: number): Observable<any> {
     return from(this.api.calcularAguinaldosAnio(anio));
+  }
+  aprobarAguinaldo(id: number): Observable<any> {
+    return from(this.api.aprobarAguinaldo(id));
+  }
+  volverCalculadoAguinaldo(id: number): Observable<any> {
+    return from(this.api.volverCalculadoAguinaldo(id));
+  }
+  pagarAguinaldo(id: number, payload: any): Observable<any> {
+    return from(this.api.pagarAguinaldo(id, payload));
+  }
+  anularPagoAguinaldo(id: number, motivo?: string | { pagoId?: number; motivo?: string }): Observable<any> {
+    return from(this.api.anularPagoAguinaldo(id, motivo));
+  }
+  fijarMontoAguinaldo(id: number, payload: { monto: number | null; motivo?: string }): Observable<any> {
+    return from(this.api.fijarMontoAguinaldo(id, payload));
+  }
+  crearAguinaldoManual(payload: { funcionarioId: number; anio: number; monto: number; motivo: string }): Observable<any> {
+    return from(this.api.crearAguinaldoManual(payload));
+  }
+  getMovimientosAguinaldoSinEnlazar(filtros?: any): Observable<any[]> {
+    return from(this.api.getMovimientosAguinaldoSinEnlazar(filtros));
+  }
+  marcarAguinaldoPagadoExterno(id: number, payload: any): Observable<any> {
+    return from(this.api.marcarAguinaldoPagadoExterno(id, payload));
   }
 
   // ===================== RRHH: VACACIONES =====================
@@ -4215,6 +4431,9 @@ export class RepositoryIpcService extends RepositoryService {
   }
   cancelarCuentaPorCobrar(payload: any): Observable<any> {
     return from(this.api.cancelarCuentaPorCobrar(payload));
+  }
+  reactivarCuentaPorCobrar(payload: { id: number; motivo: string }): Observable<any> {
+    return from(this.api.reactivarCuentaPorCobrar(payload));
   }
   getCuentaPorCobrarCuotas(cpcId: number): Observable<any[]> {
     return from(this.api.getCuentaPorCobrarCuotas(cpcId));
@@ -4374,6 +4593,10 @@ export class RepositoryIpcService extends RepositoryService {
   }
   exportReciboLiquidacionPdf(liquidacionId: number): Observable<any> {
     return from(this.api.exportReciboLiquidacionPdf(liquidacionId));
+  }
+
+  exportReciboAguinaldoPdf(aguinaldoId: number): Observable<any> {
+    return from(this.api.exportReciboAguinaldoPdf(aguinaldoId));
   }
   getReporteAguinaldoAnualData(anio: number): Observable<any> {
     return from(this.api.getReporteAguinaldoAnualData(anio));

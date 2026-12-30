@@ -88,6 +88,10 @@ const ESTADOS = ['BORRADOR', 'APROBADA', 'PAGADA', 'ANULADA'];
               <th mat-header-cell *matHeaderCellDef>Periodo</th>
               <td mat-cell *matCellDef="let l">{{ l.periodo }}</td>
             </ng-container>
+            <ng-container matColumnDef="periodoTrabajado">
+              <th mat-header-cell *matHeaderCellDef>Mes trabajado</th>
+              <td mat-cell *matCellDef="let l">{{ l.periodoTrabajado || '—' }}</td>
+            </ng-container>
             <ng-container matColumnDef="funcionario">
               <th mat-header-cell *matHeaderCellDef>Funcionario</th>
               <td mat-cell *matCellDef="let l">{{ l.funcionario?.persona?.nombre }} {{ l.funcionario?.persona?.apellido || '' }}</td>
@@ -155,7 +159,7 @@ export class ListLiquidacionesSueldoComponent implements OnInit {
   liquidaciones: any[] = [];
   funcionarios: any[] = [];
   loading = false;
-  cols = ['periodo', 'funcionario', 'haberes', 'descuentos', 'neto', 'estado', 'actions'];
+  cols = ['periodo', 'periodoTrabajado', 'funcionario', 'haberes', 'descuentos', 'neto', 'estado', 'actions'];
   estados = ESTADOS;
   filtroFuncionarioId: number | null = null;
   filtroPeriodo: string = '';

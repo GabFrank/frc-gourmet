@@ -1,0 +1,100 @@
+<mat-card class="page-card">
+  <mat-card-header class="page-header">
+    <mat-card-title>Diseño de tickets</mat-card-title>
+    <span class="spacer"></span>
+    <button mat-icon-button matTooltip="Recargar" (click)="load()" [disabled]="isLoading">
+      <mat-icon>refresh</mat-icon>
+    </button>
+  </mat-card-header>
+
+  <mat-card-content>
+    <div *ngIf="isLoading" class="loading-container">
+      <mat-spinner diameter="40"></mat-spinner>
+    </div>
+
+    <div *ngIf="!isLoading && error" class="empty-state error">
+      <mat-icon>error_outline</mat-icon>
+      <div>{{ error }}</div>
+    </div>
+
+    <div class="layout" *ngIf="!isLoading && !error">
+      <!-- Tipos de documento -->
+      <div class="tipos">
+        <div class="tipo"
+             *ngFor="let r of resumen"
+             [class.selected]="seleccionado?.tipo === r.tipo"
+             (click)="seleccionar(r)">
+          <div class="tipo-nombre">
+            {{ r.etiqueta }}
+            <span class="count" *ngIf="r.total">{{ r.total }}</span>
+          </div>
+          <div class="tipo-estado">
+            <ng-container *ngIf="r.global; else fabrica">
+              <mat-icon class="mini activo">check_circle</mat-icon> {{ r.global.nombre }}
+            </ng-container>
+            <ng-template #fabrica>
+              <mat-icon class="mini">factory</mat-icon> Fábrica
+            </ng-template>
+          </div>
+          <div class="tipo-excepcion" *ngFor="let e of r.excepciones">
+            <mat-icon class="mini">print</mat-icon> {{ nombreImpresora(e) }}: {{ e.nombre }}
+          </div>
+        </div>
+      </div>
+
+      <!-- Diseños del tipo elegido -->
+      <div class="disenos" *ngIf="seleccionado">
+        <div class="disenos-header">
+          <h3>{{ seleccionado.etiqueta }}</h3>
+          <span class="spacer"></span>
+          <button mat-raised-button color="primary" (click)="nuevo()" [disabled]="!seleccionado.cat">
+            <mat-icon>add</mat-icon> Nuevo diseño
+          </button>
+        </div>
+        <p class="hint">
+          El diseño nuevo arranca igual que el ticket de fábrica: agregale, quitale o reordená bloques.
+          Un diseño para una impresora puntual tiene prioridad sobre el de «Todas».
+        </p>
+
+        <div *ngIf="disenosTipo.length === 0" class="empty-state">
+          No hay diseños. {{ seleccionado.etiqueta }} se imprime como de fábrica.
+        </div>
+
+        <div class="diseno" *ngFor="let d of disenosTipo" [class.activo]="d.activo">
+          <div class="diseno-info">
+            <div class="diseno-nombre">{{ d.nombre }}</div>
+            <mat-chip-set>
+              <mat-chip *ngIf="d.activo" class="chip-activo">Activo</mat-chip>
+              <mat-chip *ngIf="!d.activo">Inactivo</mat-chip>
+              <mat-chip><mat-icon matChipAvatar>print</mat-icon>{{ nombreImpresora(d) }}</mat-chip>
+              <mat-chip>{{ d.modo === 'IMAGEN' ? 'Imagen' : 'Texto ESC/POS' }}</mat-chip>
+              <mat-chip>{{ d.layout === 'LIBRE' ? 'Lienzo libre' : 'Lista' }}</mat-chip>
+            </mat-chip-set>
+            <div class="fecha" *ngIf="d.updatedAt">Modificado {{ d.updatedAt | date:'dd/MM/yyyy HH:mm' }}</div>
+          </div>
+          <div class="diseno-acciones">
+            <button mat-icon-button color="primary" matTooltip="Editar" (click)="editar(d)">
+              <mat-icon>edit</mat-icon>
+            </button>
+            <button mat-icon-button matTooltip="Duplicar" (click)="duplicar(d)" [disabled]="ocupado[d.id]">
+              <mat-icon>content_copy</mat-icon>
+            </button>
+            <button mat-stroked-button *ngIf="!d.activo" (click)="activar(d)" [disabled]="ocupado[d.id]">
+              <mat-icon>play_circle</mat-icon> Activar
+            </button>
+            <button mat-stroked-button *ngIf="d.activo" (click)="restaurarFabrica(d)" [disabled]="ocupado[d.id]"
+                    matTooltip="Desactiva este diseño y vuelve al ticket de fábrica">
+              <mat-icon>settings_backup_restore</mat-icon> Restaurar fábrica
+            </button>
+            <button mat-icon-button matTooltip="Historial" (click)="historial(d)">
+              <mat-icon>history</mat-icon>
+            </button>
+            <button mat-icon-button color="warn" matTooltip="Borrar" (click)="borrar(d)" [disabled]="ocupado[d.id]">
+              <mat-icon>delete</mat-icon>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </mat-card-content>
+</mat-card>

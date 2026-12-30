@@ -272,6 +272,8 @@ Raro. Solo cuando se cierra una sucursal:
 - Estado → CERRADA.
 - No se pueden agregar más movimientos.
 
+> **Desde nov 2026:** el cierre se valida (si la caja ya está cerrada o inactiva, avisa y no hace nada) y **«Editar»** sólo cambia el nombre y la descripción. Para cerrar, siempre el botón «Cerrar caja mayor».
+
 ## 11. Ajustar una caja del PdV ya cerrada
 
 **Las cajas del PdV no se reabren.** Nunca. Si una caja se cerró y después

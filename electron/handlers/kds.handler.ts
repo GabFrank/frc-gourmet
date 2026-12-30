@@ -25,6 +25,7 @@ import { Usuario } from '../../src/app/database/entities/personas/usuario.entity
 import { ensurePermission } from '../utils/auth.utils';
 import { setEntityUserTracking } from '../utils/entity.utils';
 import { broadcastComandaEvent } from '../utils/comanda-events.utils';
+import { marcarPedidoListoDesdeKds } from '../utils/pedido-listo-kds.utils';
 
 type GetCurrentUser = () => Usuario | null;
 
@@ -205,6 +206,17 @@ async function transicionar(
     sectorId,
     estado: nuevoEstado,
   });
+
+  // Tótem fase 2: con `listo_desde_kds`, el pedido TOTEM/PICKUP pasa a LISTO
+  // cuando cocina termina toda la venta. Best effort: nunca rompe el KDS.
+  if (nuevoEstado === ComandaItemEstado.LISTO || nuevoEstado === ComandaItemEstado.ENTREGADO
+    || nuevoEstado === ComandaItemEstado.CANCELADO) {
+    try {
+      await marcarPedidoListoDesdeKds(dataSource, ventaId);
+    } catch (e) {
+      console.warn('[kds] pasar el pedido online a LISTO falló:', (e as any)?.message || e);
+    }
+  }
   return saved;
 }
 

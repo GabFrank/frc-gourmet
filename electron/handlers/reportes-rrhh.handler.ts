@@ -7,7 +7,8 @@ import { Vale } from '../../src/app/database/entities/rrhh/vale.entity';
 import { CuentaPorPagar } from '../../src/app/database/entities/financiero/cuenta-por-pagar.entity';
 import { CuentaPorPagarTipo, CuentaPorPagarEstado } from '../../src/app/database/entities/financiero/cuentas-por-pagar-enums';
 import { LiquidacionComision } from '../../src/app/database/entities/rrhh/liquidacion-comision.entity';
-import { Aguinaldo } from '../../src/app/database/entities/rrhh/aguinaldo.entity';
+import { Aguinaldo, montoAPagarAguinaldo } from '../../src/app/database/entities/rrhh/aguinaldo.entity';
+import { AguinaldoPago } from '../../src/app/database/entities/rrhh/aguinaldo-pago.entity';
 import { Funcionario } from '../../src/app/database/entities/rrhh/funcionario.entity';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
 import { LiquidacionItemTipo } from '../../src/app/database/entities/rrhh/liquidacion-item-tipo.enum';
@@ -282,7 +283,7 @@ export function registerReportesRrhhHandlers(
     const docDef: any = {
       content: [
         { text: 'RECIBO DE LIQUIDACION DE SUELDO', style: 'title' },
-        { text: `PERIODO: ${liq.periodo}`, style: 'subtitle' },
+        { text: `PERIODO: ${liq.periodo}${liq.periodoTrabajado ? ` (mes trabajado ${liq.periodoTrabajado})` : ''}`, style: 'subtitle' },
         { text: ' ' },
         {
           columns: [
@@ -357,6 +358,94 @@ export function registerReportesRrhhHandlers(
     return { filename: `recibo-liquidacion-${liquidacionId}.pdf`, base64, mimeType: 'application/pdf' };
   });
 
+  /** Recibo firmable del aguinaldo (aprobado o pagado). Va entero: sin IPS ni descuentos. */
+  ipcMain.handle('export-recibo-aguinaldo-pdf', async (_event, aguinaldoId: number) => {
+    const ag = await dataSource.getRepository(Aguinaldo).findOne({
+      where: { id: aguinaldoId },
+      relations: ['funcionario', 'funcionario.persona', 'funcionario.cargo'],
+    });
+    if (!ag) throw new Error(`Aguinaldo ${aguinaldoId} no encontrado`);
+    if (!['APROBADO', 'PARCIAL', 'PAGADO'].includes(ag.estado)) throw new Error('El recibo se emite con el aguinaldo APROBADO, PARCIAL o PAGADO');
+    const nomFun = getNombreFuncionario(ag.funcionario);
+    const cargo = (ag.funcionario as any)?.cargo?.nombre || '';
+    const monto = montoAPagarAguinaldo(ag);
+    const fmt = (d?: Date | null) => (d ? new Date(d).toLocaleDateString() : 'N/A');
+    const gs = (n: number) => `GS ${Number(n).toLocaleString('es-PY', { maximumFractionDigits: 0 })}`;
+    const pagos = (await dataSource.getRepository(AguinaldoPago).find({
+      where: { aguinaldo: { id: ag.id } as any, anulado: false }, order: { fecha: 'ASC' },
+    })).map((p) => ({ ...p, monto: Number(p.monto) }));
+    const pagado = ag.liquidacionId && ag.estado === 'PAGADO' ? monto : pagos.reduce((s, p) => s + p.monto, 0);
+    const esManual = ag.montoManual !== null && ag.montoManual !== undefined;
+    const detalleMonto: any[] = esManual
+      ? [{ text: `Monto fijado a mano${ag.montoManualMotivo ? `: ${ag.montoManualMotivo}` : ''} (calculado: ${gs(Number(ag.montoCalculado || 0))})`, style: 'campo' }]
+      : [];
+    const tablaPagos: any[] = pagos.length ? [
+      { text: ' ' },
+      { text: 'PAGOS', bold: true, fontSize: 11 },
+      {
+        table: {
+          widths: ['auto', '*', 'auto'],
+          body: [
+            ['FECHA', 'FORMA', 'MONTO'],
+            ...pagos.map((p) => [fmt(p.fecha), (p.fuente === 'CUENTA_BANCARIA' ? 'BANCO' : 'CAJA MAYOR') + (p.externo ? ' (enlazado)' : ''), { text: gs(p.monto), alignment: 'right' }]),
+            [{ text: 'TOTAL PAGADO', bold: true }, '', { text: gs(pagado), bold: true, alignment: 'right' }],
+            [{ text: 'SALDO PENDIENTE', bold: true }, '', { text: gs(Math.max(0, monto - pagado)), bold: true, alignment: 'right' }],
+          ],
+        },
+      },
+    ] : [];
+    const docDef: any = {
+      content: [
+        { text: 'RECIBO DE AGUINALDO', style: 'title' },
+        { text: `AÑO ${ag.anio}`, style: 'subtitle' },
+        { text: ' ' },
+        {
+          columns: [
+            [
+              { text: `FUNCIONARIO: ${nomFun}`, style: 'campo' },
+              { text: `CARGO: ${cargo}`, style: 'campo' },
+              { text: `MESES DEVENGADOS: ${Number(ag.mesesTrabajados || 0)}`, style: 'campo' },
+            ],
+            [
+              { text: `ESTADO: ${ag.estado}`, style: 'campo' },
+              { text: `FECHA APROBACION: ${fmt(ag.fechaAprobacion)}`, style: 'campo' },
+              { text: `FECHA PAGO: ${fmt(ag.fechaPago)}`, style: 'campo' },
+            ],
+          ],
+        },
+        { text: ' ' },
+        {
+          table: {
+            widths: ['*', 'auto'],
+            body: [[
+              { text: 'AGUINALDO A PERCIBIR', bold: true, fontSize: 14 },
+              { text: `GS ${monto.toLocaleString('es-PY', { maximumFractionDigits: 0 })}`, bold: true, fontSize: 14, alignment: 'right' },
+            ]],
+          },
+          layout: 'noBorders',
+        },
+        ...detalleMonto,
+        ...tablaPagos,
+        { text: 'Sueldo anual complementario. No descuenta IPS, vales ni préstamos.', style: 'campo' },
+        { text: ' ' },
+        { text: ' ' },
+        {
+          columns: [
+            { text: '___________________________\nFIRMA FUNCIONARIO', alignment: 'center' },
+            { text: '___________________________\nFIRMA RRHH', alignment: 'center' },
+          ],
+        },
+      ],
+      styles: {
+        title: { fontSize: 16, bold: true, alignment: 'center', margin: [0, 0, 0, 4] },
+        subtitle: { fontSize: 12, alignment: 'center', margin: [0, 0, 0, 8] },
+        campo: { fontSize: 10, margin: [0, 2, 0, 2] },
+      },
+    };
+    const base64 = await buildPdfBase64(docDef);
+    return { filename: `recibo-aguinaldo-${ag.anio}-${aguinaldoId}.pdf`, base64, mimeType: 'application/pdf' };
+  });
+
   // 7. AGUINALDO ANUAL
   ipcMain.handle('get-reporte-aguinaldo-anual-data', async (_event, anio: number) => {
     try {
@@ -376,12 +465,13 @@ export function registerReportesRrhhHandlers(
       where: { anio },
       relations: ['funcionario', 'funcionario.persona'],
     });
-    const headers = ['FUNCIONARIO', 'AÑO', 'MESES TRABAJADOS', 'MONTO CALCULADO', 'ESTADO', 'FECHA PAGO'];
+    const headers = ['FUNCIONARIO', 'AÑO', 'MESES TRABAJADOS', 'MONTO CALCULADO', 'MONTO A PAGAR', 'ESTADO', 'FECHA PAGO'];
     const rows = data.map(a => [
       getNombreFuncionario(a.funcionario),
       a.anio,
       a.mesesTrabajados,
       Number(a.montoCalculado || 0),
+      montoAPagarAguinaldo(a),
       a.estado,
       a.fechaPago ? new Date(a.fechaPago).toLocaleDateString() : '',
     ]);
@@ -399,7 +489,7 @@ export function registerReportesRrhhHandlers(
       ...data.map(a => [
         getNombreFuncionario(a.funcionario),
         String(a.mesesTrabajados),
-        String(Number(a.montoCalculado || 0).toFixed(2)),
+        String(montoAPagarAguinaldo(a).toFixed(2)),
         a.estado,
       ]),
     ];

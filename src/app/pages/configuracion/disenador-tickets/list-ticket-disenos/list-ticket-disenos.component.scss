@@ -1,0 +1,156 @@
+.page-card {
+  margin: 16px;
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.loading-container {
+  display: flex;
+  justify-content: center;
+  padding: 40px 0;
+}
+
+.empty-state {
+  padding: 32px;
+  text-align: center;
+  opacity: 0.7;
+
+  &.error {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+}
+
+.hint {
+  font-size: 12px;
+  opacity: 0.7;
+  margin: 0 0 12px;
+}
+
+.layout {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  margin-top: 8px;
+}
+
+.tipos {
+  width: 300px;
+  flex-shrink: 0;
+  border: 1px solid rgba(128, 128, 128, 0.3);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.tipo {
+  padding: 8px 12px;
+  cursor: pointer;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+
+  &:last-child { border-bottom: none; }
+  &:hover { background: rgba(128, 128, 128, 0.08); }
+
+  &.selected {
+    background: rgba(25, 118, 210, 0.14);
+    border-left: 3px solid #1976d2;
+    padding-left: 9px;
+  }
+
+  .tipo-nombre {
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .count {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 0 6px;
+    border-radius: 8px;
+    border: 1px solid rgba(128, 128, 128, 0.5);
+    opacity: 0.8;
+  }
+
+  .tipo-estado,
+  .tipo-excepcion {
+    font-size: 12px;
+    opacity: 0.8;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 2px;
+  }
+}
+
+.mini {
+  font-size: 15px;
+  width: 15px;
+  height: 15px;
+
+  &.activo { color: #43a047; }
+}
+
+.disenos {
+  flex: 1;
+  min-width: 0;
+}
+
+.disenos-header {
+  display: flex;
+  align-items: center;
+
+  h3 { margin: 0; }
+}
+
+.diseno {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border: 1px solid rgba(128, 128, 128, 0.3);
+  border-radius: 6px;
+
+  &.activo {
+    border-color: rgba(67, 160, 71, 0.8);
+  }
+
+  .diseno-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .diseno-nombre {
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  .fecha {
+    font-size: 11px;
+    opacity: 0.6;
+    margin-top: 2px;
+  }
+
+  .diseno-acciones {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+.chip-activo {
+  --mdc-chip-elevated-container-color: #43a047;
+  --mdc-chip-label-text-color: #ffffff;
+}

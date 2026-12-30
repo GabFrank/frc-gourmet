@@ -1,6 +1,27 @@
 # Bugs conocidos sin resolver
 
-Snapshot **2026-06**. Verificar `git log` / el código antes de afirmar que algo sigue roto. La sección de **Seguridad** está mayormente resuelta (bcrypt, JWT en keytar, permisos en backend, must-change-password) — ver detalle abajo y [architecture/auth-permissions.md](../architecture/auth-permissions.md).
+Snapshot **2026-06**, revisado contra los PRs de oct–nov 2026 el **2026-12-01** (ver «Cerrados en oct–nov 2026»). Verificar `git log` / el código antes de afirmar que algo sigue roto. La sección de **Seguridad** está mayormente resuelta (bcrypt, JWT en keytar, permisos en backend, must-change-password) — ver detalle abajo y [architecture/auth-permissions.md](../architecture/auth-permissions.md).
+
+
+## Cerrados en oct–nov 2026 (resumen; detalle en el dominio)
+
+| Issue | PR | Qué era | Dónde está documentado |
+|---|---|---|---|
+| #189 | #363 | Anular compra no revertía el costo promedio | [compras-cpp.md](../domains/compras-cpp.md) |
+| #190 | #349 | Saldos de cuentas bancarias y clientes con read-modify-write (se perdían movimientos concurrentes en Postgres) | [pitfalls](../conventions/pitfalls-typeorm-electron.md) |
+| #241 | #348 | Pre-cuenta tras cobro parcial sin PAGADO/SALDO | [ventas-pdv.md](../domains/ventas-pdv.md) |
+| #315 | #316 | Adicionales y retirados poco visibles en la comanda | [cocina-impresion.md](../domains/cocina-impresion.md) |
+| #317 | #345 | `fechaParamSql` corría 3 h los filtros en Postgres | [pitfalls](../conventions/pitfalls-typeorm-electron.md) |
+| #320 | #321 | Acreditación POS con un solo %, plazo en minutos, sin IVA/retenciones ni conciliación | [financiero-bancos-pos.md](../domains/financiero-bancos-pos.md) |
+| #322 | #346 | Cancelar CPC dejaba cuotas PENDIENTE sumando en resúmenes | [financiero-cpp-cpc.md](../domains/financiero-cpp-cpc.md) |
+| #341 | #356 | Handlers veían al usuario de la consola del servidor, no al del request | [auth-permissions.md](../architecture/auth-permissions.md) |
+| #347 | #351 | Anular venta a crédito / rechazar pedido online dejaba cuotas PENDIENTE | [financiero-cpp-cpc.md](../domains/financiero-cpp-cpc.md) |
+| #350 | #352, #361, #364 | Saves que pisaban saldos, saldo bancario editable, `update-caja-mayor` que reabría/cerraba sin validar | bancos-pos, caja-mayor |
+| #357 | #358, #365 | `/api/rpc` aceptaba usuario borrado/inactivo y login por HTTP; rutas públicas heredaban la consola | [auth-permissions.md](../architecture/auth-permissions.md) |
+| — | #369 | Cuota CPP en Gs con fracción quedaba PARCIAL al pagar redondeado | [financiero-cpp-cpc.md](../domains/financiero-cpp-cpc.md) |
+| — | `8da4a316` | La liquidación no descontaba consumos a crédito vencidos fuera del período | [rrhh-liquidaciones.md](../domains/rrhh-liquidaciones.md) |
+
+**Siguen abiertos de esta tanda:** vencimientos de cheques comparan `toISOString()` contra columnas `date`; `cobrar-cpc-cuota` sin lock pesimista sobre cuota/CPC; CPC viejas canceladas con cuotas PENDIENTE sin corregir en datos (decisión: sin arreglos retroactivos).
 
 ## Autenticación / sesión
 
@@ -62,6 +83,65 @@ vencido en disco que nadie consulta: una pista falsa para el próximo que
 depure esto. Se dejó como está para no tocar el camino de standalone.
 
 ## Ventas / PdV
+
+### ✅ RESUELTO — Lote de la carga inicial (2026-10, PR #327)
+
+Encontrados al relevar el alta por API para el runbook de instalación. Test
+`test:alta-inicial` salvo donde se indica.
+
+- **#336:** `create`/`update-producto` ignoraban `requiereComanda`; el toggle de la UI
+  no se guardaba.
+- **#337:** `change-password` comparaba contra `getCurrentUser()` (la consola del
+  servidor), no contra el usuario del JWT. Desde un cliente, `/admin` o la PWA nadie
+  podía cambiar su contraseña, ni siquiera en el cambio forzado. Ahora usa
+  `getEffectiveUser`. ⚠️ **Patrón a vigilar:** cualquier handler que use
+  `getCurrentUser()` directo atribuye a la consola del servidor por HTTP;
+  `ensurePermission` no lo ataja. **Resuelto en #341 (PR #356):** todos los
+  handlers reciben `() => getEffectiveUser(rawGetCurrentUser)` desde
+  `register-all-handlers.ts`.
+- **#338:** la UI leía `resp.id` de `create-usuario`, que devuelve
+  `{ success, usuario }`, así que los roles no se asignaban (es de UI, prueba
+  manual).
+- **#339:** el seed no creaba el tipo de cliente CONVENIADO y el primer alta de
+  funcionario (que lo pide por defecto) fallaba.
+- **#340:** el monto y el saldo de Caja Mayor eran `decimal(10,2)`; en Postgres
+  desbordaban desde 100 M Gs. Migración `CajaMayorMontosAmplios`, sólo Postgres.
+- **#332:** `getCotizacionBidireccional` trataba `compraLocal` (siempre unidades de la
+  principal por 1 de la otra) como tasa origen → destino, así que Gs → USD
+  multiplicaba. El mismo error estaba en el **pago mixto de cuota CPP**
+  (`cuentas-por-pagar.handler`) y en el **pago de compra desde el cajón**
+  (`pdv-egresos.handler`): los dos usaban `getCotizacionCompraLocal` como tasa
+  línea → deuda. Ahora usan la bidireccional. Regla: `getCotizacionCompraLocal`
+  sólo sirve **hacia la moneda principal**; cualquier otra conversión va por
+  `getCotizacionBidireccional`. Tests `test:pago-consolidado-e2e` y
+  `test:alta-inicial`.
+- **#329, segunda puerta:** `cerrarVentasAbiertasMesa(CONCLUIDA)` también exige un
+  `Pago` por cuenta, y `updateVenta` no deja que un `pago: null` explícito ni un id
+  inventado pasen el chequeo. #330 también congela el canal en el mismo payload que
+  cierra la venta.
+
+### ✅ RESUELTO — `updateVenta` dejaba concluir una venta sin cobrarla (2026-10, #329)
+
+Bastaba `VENTAS_PDV` para pasar ABIERTA → CONCLUIDA sin `Pago` por `/api/rpc`. Ahora
+esa transición exige un `Pago` vinculado (en el payload o ya adoptado). **No** se
+exige el estado PAGADO: el diálogo de cobro cierra la venta *antes* de marcar el pago.
+El chequeo va después de los guards específicos (caja cerrada, hermanas abiertas en la
+mesa) para no tapar sus errores. Rehabilitar (CANCELADA → CONCLUIDA) no lo exige.
+Test `test:alta-inicial`.
+
+### ✅ RESUELTO — `updateVenta` dejaba mudar de canal una venta ya concluida (2026-10, #330)
+
+`mesa`/`comanda`/`delivery`/`canalOrigen` se descartan del merge cuando la venta ya no
+está ABIERTA. Queda como defensa en profundidad pendiente: `cancelarVentaCompletaEnTx`
+(`venta-reversa.utils.ts`) no mira `fichasCantidad`. Hoy no aplica porque sólo cancela
+delivery y web.
+
+### ✅ RESUELTO — La hora de TODOS los tickets salía «p.?m.» (2026-10)
+
+`toLocaleString('es-PY')` separa «p.» de «m.» con un U+00A0 (según ICU, U+202F) y el
+saneador CP437 lo convertía en `?`. Ahora los espacios duros pasan a espacio
+(`REEMPLAZOS_TICKET` en `ticket.utils.ts`). Lo destapó `test:fichas`; regresión en
+`test:ticket-venta` (bloque charset).
 
 ### ✅ RESUELTO — Se podían desactivar líneas de pago de otra caja, incluso cerrada (2026-08-27)
 
@@ -912,16 +992,16 @@ Columna `must_change_password` en `Usuario`. Seed marca el admin default. Dialog
 | C-05 | `/api/rpc` default-allow | **PARCIAL** (BLOCKED_CHANNELS 3→~30; default-deny estructural pendiente) |
 | A-01 | cancelar venta a crédito no revertía CPC | FIXED (revierte CPC + saldo cliente, atómico) |
 | A-02 | costo de receta ignoraba rendimiento | FIXED (`costoUnitario = costoTotal / rendimiento`) |
-| A-03 | anular compra no revertía stock | FIXED parcial (guard de stock; costo promedio NO se revierte, follow-up) |
+| A-03 | anular compra no revertía stock | FIXED (guard de stock; costo promedio se revierte desde #189/PR #363) |
 | A-04/M-06 | comisión de equipo duplicada / reparto ≠ 100% | FIXED (idempotente + valida 100%) |
 | A-05 | `cpp.montoPagado` sobre-sumaba | FIXED (recomputa desde las cuotas) |
 | M-01 | `anular-cobro-cpc` no idempotente | FIXED (col `movimientos_cliente.anulado` + migración) |
-| M-02 | carreras de saldo caja mayor | **PARCIAL** (`FOR UPDATE` solo Postgres; falta lock de `CuentaBancaria`/`Cliente`) |
+| M-02 | carreras de saldo caja mayor | FIXED en lo esencial (`FOR UPDATE` en Postgres; saldos de `CuentaBancaria`/`Cliente` con ajustes atómicos desde #190/PR #349) |
 | M-04 | TOCTOU en `procesarStockVenta` | FIXED (mutex en memoria por `ventaId`) |
 | M-05 | 23 handlers RRHH sin permiso | FIXED |
 | M-07/M-08 | must-change-password / hash al renderer | FIXED (ver arriba) |
 
-**Aún abiertos/parciales:** C-05 (default-deny estructural), M-02 (locks de cuenta bancaria/cliente), A-03 (revertir costo promedio al anular compra), y el bug multimoneda de liquidaciones (sección RRHH arriba).
+**Aún abiertos/parciales:** C-05 (default-deny estructural; desde #358 `/api/rpc` es fail-closed por usuario inexistente/inactivo, pero sigue default-allow por canal) y el bug multimoneda de liquidaciones (sección RRHH arriba). M-02 y A-03 cerrados en nov 2026 (#349, #363).
 
 ## Performance
 
@@ -1349,7 +1429,9 @@ cambiar el cierre del script a esa forma. Mismo patrón pendiente en
 worker, así que hoy salen igual — pero son la misma bomba de tiempo si alguien
 les agrega handlers de ventas).
 
-## El guard «sólo quien abrió la caja puede cerrarla» compara contra el usuario del desktop — ABIERTO (medio)
+## ✅ RESUELTO (PR #356, nov 2026) — El guard «sólo quien abrió la caja puede cerrarla» comparaba contra el usuario del desktop
+
+> Resuelto de los dos lados a la vez por #341/PR #356: `create-caja` (que estampa `createdBy`) y `update-caja` (que compara) reciben el mismo `getCurrentUser` envuelto con `getEffectiveUser`, así que por HTTP ambos ven al usuario del request. Lo de abajo queda como historia.
 
 `update-caja` (`electron/handlers/financiero.handler.ts`) rechaza el cierre si
 `entity.createdBy.id !== getCurrentUser()?.id`. El problema es **`getCurrentUser()`

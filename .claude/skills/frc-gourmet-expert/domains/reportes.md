@@ -46,6 +46,8 @@ Grupo top-level **`grp-reportes`** (icon `assessment`) en `menu-tree.ts`, entre 
 ### Desfase UTC/local — patrón obligatorio para series por fecha
 `created_at` / `cajas_mayor_movimientos.fecha` se guardan como **datetime UTC** (ISO). Un `GROUP BY strftime('%Y-%m-%d', ...)` agrupa por **fecha UTC**, que en un server con huso negativo (PY, UTC-3) **no coincide** con el día calendario local → ventas de la noche caen en el día siguiente o se pierden de la serie. **Por eso las series NO usan `GROUP BY` por fecha extraída en SQL**: suman **una ventana de rango local a la vez** (día para ≤45 días, ventana de 7 días para rangos largos) reutilizando `sumaVentasRango(filtroRango(desde.toISOString(), hasta.toISOString()))`. Así la serie **reconcilia exactamente** con el KPI de facturación (mismo code-path) y no hay drift. Mismo criterio que `buildVentasPorPeriodo` de los dashboards. Las agregaciones por **día de la semana** y **hora** sí usan `EXTRACT`/`strftime` (siguen el huso de `created_at`, decisión documentada — son distribuciones, no totales por fecha).
 
+> `filtroRango` pasa los límites por `fechaParamSql`; desde #317 (PR #345) en Postgres el parámetro va en hora local sin zona, así que ya no hay corrimiento de 3 h en los filtros. Ver [pitfalls](../conventions/pitfalls-typeorm-electron.md).
+
 Cuando el período de comparación tiene más cubetas que el actual (mes anterior más largo), las cubetas sobrantes se **pliegan en el último punto** para que la línea punteada siga sumando el total completo del anterior.
 
 ### Jornada comercial — `resolverPeriodo` comparte el ancla de los dashboards

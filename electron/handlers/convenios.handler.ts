@@ -143,7 +143,7 @@ function calcEstadoCuota(monto: number, montoCobrado: number): CuentaPorCobrarCu
 }
 
 /** Cuotas pendientes/parciales (de CxC ACTIVO) de un cliente, vencimiento ASC. */
-async function getCuotasCobrablesCliente(manager: any, clienteId: number): Promise<any[]> {
+export async function getCuotasCobrablesCliente(manager: any, clienteId: number): Promise<any[]> {
   return manager.getRepository(CuentaPorCobrarCuota)
     .createQueryBuilder('cuota')
     .innerJoinAndSelect('cuota.cuentaPorCobrar', 'cpc')
@@ -153,6 +153,8 @@ async function getCuotasCobrablesCliente(manager: any, clienteId: number): Promi
     .andWhere('cuota.estado IN (:...est)', {
       est: [CuentaPorCobrarCuotaEstado.PENDIENTE, CuentaPorCobrarCuotaEstado.PARCIAL],
     })
+    // #381 G2a: las CPC de deudas entre empresas de la red se cobran desde la red, no en el cobro consolidado.
+    .andWhere('NOT EXISTS (SELECT 1 FROM red_deudas rd WHERE rd.cuenta_por_cobrar_id = cpc.id AND rd.manual_desde IS NULL)')
     .orderBy('cuota.fechaVencimiento', 'ASC')
     .addOrderBy('cuota.id', 'ASC')
     .getMany();

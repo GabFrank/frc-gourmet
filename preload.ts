@@ -1614,6 +1614,16 @@ contextBridge.exposeInMainWorld('api', {
   }): Promise<Cliente[]> => {
     return await ipcRenderer.invoke('get-clientes', filters);
   },
+  getClientesPaginated: async (params?: {
+    id?: number;
+    termino?: string;
+    page?: number;
+    pageSize?: number;
+    activo?: boolean;
+    soloCredito?: boolean;
+  }): Promise<{ items: Cliente[]; total: number }> => {
+    return await ipcRenderer.invoke('get-clientes-paginated', params);
+  },
   getCliente: async (clienteId: number): Promise<Cliente> => {
     return await ipcRenderer.invoke('get-cliente', clienteId);
   },
@@ -2040,6 +2050,12 @@ contextBridge.exposeInMainWorld('api', {
   // Delivery del PdV — maquina de estados y operaciones transaccionales.
   // Los CRUD genericos de arriba quedan para lectura y datos sueltos: el
   // estado, la cancelacion y el alta van SIEMPRE por estos canales.
+  comandaItemsListos: async (params: { ventaId: number; ventaItemIds: number[] }): Promise<any> => {
+    return await ipcRenderer.invoke('comanda-items-listos', params);
+  },
+  reimprimirComandaItemModificado: async (params: { ventaId: number; ventaItemIds: number[] }): Promise<any> => {
+    return await ipcRenderer.invoke('reimprimir-comanda-item-modificado', params);
+  },
   deliveryListarPdv: async (cajaId: number, filtros?: any): Promise<{ data: any[]; total: number }> => {
     return await ipcRenderer.invoke('delivery-listar-pdv', cajaId, filtros);
   },
@@ -2058,8 +2074,8 @@ contextBridge.exposeInMainWorld('api', {
   deliveryAsignarRepartidor: async (deliveryId: number, funcionarioId: number | null): Promise<any> => {
     return await ipcRenderer.invoke('delivery-asignar-repartidor', deliveryId, funcionarioId);
   },
-  deliveryCancelar: async (deliveryId: number, motivo: string): Promise<any> => {
-    return await ipcRenderer.invoke('delivery-cancelar', deliveryId, motivo);
+  deliveryCancelar: async (deliveryId: number, motivo: string, decisionPago?: any): Promise<any> => {
+    return await ipcRenderer.invoke('delivery-cancelar', deliveryId, motivo, decisionPago);
   },
   deliveryConvertirModo: async (deliveryId: number, payload: any): Promise<any> => {
     return await ipcRenderer.invoke('delivery-convertir-modo', deliveryId, payload);
@@ -2589,8 +2605,11 @@ contextBridge.exposeInMainWorld('api', {
   aceptarPedidoOnline: async (pedidoId: number, data?: any): Promise<any> => {
     return await ipcRenderer.invoke('aceptar-pedido-online', pedidoId, data);
   },
-  rechazarPedidoOnline: async (pedidoId: number, motivo: string): Promise<any> => {
-    return await ipcRenderer.invoke('rechazar-pedido-online', pedidoId, motivo);
+  rechazarPedidoOnline: async (pedidoId: number, motivo: string, decisionPago?: any): Promise<any> => {
+    return await ipcRenderer.invoke('rechazar-pedido-online', pedidoId, motivo, decisionPago);
+  },
+  resolverCancelacionPedidoOnline: async (pedidoId: number, aprobar: boolean, respuesta?: string, decisionPago?: any): Promise<any> => {
+    return await ipcRenderer.invoke('resolver-cancelacion-pedido-online', pedidoId, aprobar, respuesta, decisionPago);
   },
   avanzarEstadoPedidoOnline: async (pedidoId: number, nuevoEstado: string): Promise<any> => {
     return await ipcRenderer.invoke('avanzar-estado-pedido-online', pedidoId, nuevoEstado);
@@ -2607,14 +2626,80 @@ contextBridge.exposeInMainWorld('api', {
   updateTiendaOnlineConfig: async (data: any): Promise<any> => {
     return await ipcRenderer.invoke('update-tienda-online-config', data);
   },
+  probarTiendaWhatsapp: async (data: { telefono: string }): Promise<any> => {
+    return await ipcRenderer.invoke('probar-tienda-whatsapp', data);
+  },
+  probarTiendaUpay: async (): Promise<any> => {
+    return await ipcRenderer.invoke('probar-tienda-upay');
+  },
+  probarTiendaPago: async (proveedorId?: string): Promise<any> => {
+    return await ipcRenderer.invoke('probar-tienda-pago', proveedorId);
+  },
+  marcarPagoDevueltoPedidoOnline: async (pedidoId: number): Promise<any> => {
+    return await ipcRenderer.invoke('marcar-pago-devuelto-pedido-online', pedidoId);
+  },
+  // F8b: cuentas de la tienda y su vínculo con el Cliente interno.
+  // Formas de pago online = cuentas de los proveedores (PLAN-tienda-pagos-multi-icpay).
+  getFormasPagoOnline: async (): Promise<any> => {
+    return await ipcRenderer.invoke('get-formas-pago-online');
+  },
+  guardarFormaPagoOnline: async (data: any): Promise<any> => {
+    return await ipcRenderer.invoke('guardar-forma-pago-online', data);
+  },
+  eliminarFormaPagoOnline: async (id: number): Promise<any> => {
+    return await ipcRenderer.invoke('eliminar-forma-pago-online', id);
+  },
+  moverFormaPagoOnline: async (id: number, direccion: number): Promise<any> => {
+    return await ipcRenderer.invoke('mover-forma-pago-online', id, direccion);
+  },
+  probarFormaPagoOnline: async (id: number): Promise<any> => {
+    return await ipcRenderer.invoke('probar-forma-pago-online', id);
+  },
+  getCuentasTienda: async (filtros?: any): Promise<any> => {
+    return await ipcRenderer.invoke('get-cuentas-tienda', filtros);
+  },
+  getVinculosCuentaTienda: async (cuentaId: number): Promise<any> => {
+    return await ipcRenderer.invoke('get-vinculos-cuenta-tienda', cuentaId);
+  },
+  vincularCuentaTienda: async (cuentaId: number, clienteId: number, motivo?: string): Promise<any> => {
+    return await ipcRenderer.invoke('vincular-cuenta-tienda', cuentaId, clienteId, motivo);
+  },
+  desvincularCuentaTienda: async (cuentaId: number, motivo: string): Promise<any> => {
+    return await ipcRenderer.invoke('desvincular-cuenta-tienda', cuentaId, motivo);
+  },
+  getCuentaTiendaDeCliente: async (clienteId: number): Promise<any> => {
+    return await ipcRenderer.invoke('get-cuenta-tienda-de-cliente', clienteId);
+  },
+  resolverPagoPedidoOnline: async (pedidoId: number, decisionPago: any): Promise<any> => {
+    return await ipcRenderer.invoke('resolver-pago-pedido-online', pedidoId, decisionPago);
+  },
+  pedidosOnlinePagadosDeVenta: async (ventaId: number): Promise<any> => {
+    return await ipcRenderer.invoke('pedidos-online-pagados-de-venta', ventaId);
+  },
   getZonasDeliveryAdmin: async (): Promise<any[]> => {
     return await ipcRenderer.invoke('get-zonas-delivery-admin');
+  },
+  getDashboardZonasDelivery: async (params?: { rango?: string }): Promise<any> => {
+    return await ipcRenderer.invoke('get-dashboard-zonas-delivery', params);
   },
   guardarZonaDelivery: async (data: any): Promise<any> => {
     return await ipcRenderer.invoke('guardar-zona-delivery', data);
   },
   eliminarZonaDelivery: async (zonaId: number): Promise<any> => {
     return await ipcRenderer.invoke('eliminar-zona-delivery', zonaId);
+  },
+  // Tienda online F6: categorías propias de la carta
+  getTiendaCategoriasAdmin: async (): Promise<any[]> => {
+    return await ipcRenderer.invoke('get-tienda-categorias-admin');
+  },
+  guardarTiendaCategoria: async (data: any): Promise<any> => {
+    return await ipcRenderer.invoke('guardar-tienda-categoria', data);
+  },
+  eliminarTiendaCategoria: async (categoriaId: number): Promise<any> => {
+    return await ipcRenderer.invoke('eliminar-tienda-categoria', categoriaId);
+  },
+  reordenarTiendaCategorias: async (ids: number[]): Promise<any> => {
+    return await ipcRenderer.invoke('reordenar-tienda-categorias', ids);
   },
 
   // Producción (buffet)
@@ -2875,6 +2960,9 @@ contextBridge.exposeInMainWorld('api', {
   },
   revertirStockVenta: async (ventaId: number): Promise<any> => {
     return await ipcRenderer.invoke('revertirStockVenta', ventaId);
+  },
+  getVentaRapidaAbierta: async (cajaId: number): Promise<any> => {
+    return await ipcRenderer.invoke('getVentaRapidaAbierta', cajaId);
   },
   getEstadoCobroVenta: async (ventaId: number): Promise<any> => {
     return await ipcRenderer.invoke('getEstadoCobroVenta', ventaId);
@@ -3168,6 +3256,16 @@ contextBridge.exposeInMainWorld('api', {
   editGasto: async (gastoId: number, data: any): Promise<any> => {
     return await ipcRenderer.invoke('edit-gasto', gastoId, data);
   },
+  // Pago de jornal en el PdV (jornaleros y entregadores)
+  createPagoJornal: async (data: any): Promise<any[]> => {
+    return await ipcRenderer.invoke('create-pago-jornal', data);
+  },
+  getJornalerosPdv: async (): Promise<any> => {
+    return await ipcRenderer.invoke('get-jornaleros-pdv');
+  },
+  getReporteJornales: async (filtros?: any): Promise<any> => {
+    return await ipcRenderer.invoke('get-reporte-jornales', filtros);
+  },
   createGastoCaja: async (data: any): Promise<any> => {
     return await ipcRenderer.invoke('create-gasto-caja', data);
   },
@@ -3349,6 +3447,25 @@ contextBridge.exposeInMainWorld('api', {
   },
 
   // Compra Categorias
+  // Clasificación de ítems de compra (PLAN-clasificacion-items-compras)
+  getCompraItemClases: async (opts?: any): Promise<any[]> => {
+    return await ipcRenderer.invoke('get-compra-item-clases', opts);
+  },
+  createCompraItemClase: async (data: any): Promise<any> => {
+    return await ipcRenderer.invoke('create-compra-item-clase', data);
+  },
+  updateCompraItemClase: async (id: number, data: any): Promise<any> => {
+    return await ipcRenderer.invoke('update-compra-item-clase', id, data);
+  },
+  getAliasProductosProveedor: async (proveedorId: number, opts?: any): Promise<any[]> => {
+    return await ipcRenderer.invoke('get-alias-productos-proveedor', proveedorId, opts);
+  },
+  upsertAliasProducto: async (data: any): Promise<any> => {
+    return await ipcRenderer.invoke('upsert-alias-producto', data);
+  },
+  getReporteComprasPorClase: async (params: any): Promise<any> => {
+    return await ipcRenderer.invoke('get-reporte-compras-por-clase', params);
+  },
   getCompraCategorias: async (): Promise<any[]> => {
     return await ipcRenderer.invoke('get-compra-categorias');
   },
@@ -3880,6 +3997,15 @@ contextBridge.exposeInMainWorld('api', {
   agregarItemLiquidacion: async (liquidacionId: number, data: any): Promise<any> => {
     return await ipcRenderer.invoke('agregar-item-liquidacion', liquidacionId, data);
   },
+  getCpcCuotasAbiertasFuncionario: async (funcionarioId: number, liquidacionId?: number): Promise<any> => {
+    return await ipcRenderer.invoke('get-cpc-cuotas-abiertas-funcionario', funcionarioId, liquidacionId);
+  },
+  cobrarCpcPorLiquidacion: async (payload: any): Promise<any> => {
+    return await ipcRenderer.invoke('cobrar-cpc-por-liquidacion', payload);
+  },
+  revertirCobroCpcPorLiquidacion: async (payload: any): Promise<any> => {
+    return await ipcRenderer.invoke('revertir-cobro-cpc-por-liquidacion', payload);
+  },
   eliminarItemLiquidacion: async (itemId: number): Promise<any> => {
     return await ipcRenderer.invoke('eliminar-item-liquidacion', itemId);
   },
@@ -3888,6 +4014,15 @@ contextBridge.exposeInMainWorld('api', {
   },
   volverBorradorLiquidacionSueldo: async (id: number): Promise<any> => {
     return await ipcRenderer.invoke('volver-borrador-liquidacion-sueldo', id);
+  },
+  marcarRevisadoLiquidacion: async (id: number): Promise<any> => {
+    return await ipcRenderer.invoke('marcar-revisado-liquidacion', id);
+  },
+  quitarRevisadoLiquidacion: async (id: number): Promise<any> => {
+    return await ipcRenderer.invoke('quitar-revisado-liquidacion', id);
+  },
+  ejecutarAprobacionAutomaticaLiquidaciones: async (payload: any): Promise<any> => {
+    return await ipcRenderer.invoke('ejecutar-aprobacion-automatica-liquidaciones', payload);
   },
   pagarLiquidacionSueldo: async (id: number, payload: any): Promise<any> => {
     return await ipcRenderer.invoke('pagar-liquidacion-sueldo', id, payload);
@@ -3917,6 +4052,30 @@ contextBridge.exposeInMainWorld('api', {
   },
   calcularAguinaldosAnio: async (anio: number): Promise<any> => {
     return await ipcRenderer.invoke('calcular-aguinaldos-anio', anio);
+  },
+  aprobarAguinaldo: async (id: number): Promise<any> => {
+    return await ipcRenderer.invoke('aprobar-aguinaldo', id);
+  },
+  volverCalculadoAguinaldo: async (id: number): Promise<any> => {
+    return await ipcRenderer.invoke('volver-calculado-aguinaldo', id);
+  },
+  pagarAguinaldo: async (id: number, payload: any): Promise<any> => {
+    return await ipcRenderer.invoke('pagar-aguinaldo', id, payload);
+  },
+  anularPagoAguinaldo: async (id: number, motivo?: string | { pagoId?: number; motivo?: string }): Promise<any> => {
+    return await ipcRenderer.invoke('anular-pago-aguinaldo', id, motivo);
+  },
+  fijarMontoAguinaldo: async (id: number, payload: { monto: number | null; motivo?: string }): Promise<any> => {
+    return await ipcRenderer.invoke('fijar-monto-aguinaldo', id, payload);
+  },
+  crearAguinaldoManual: async (payload: { funcionarioId: number; anio: number; monto: number; motivo: string }): Promise<any> => {
+    return await ipcRenderer.invoke('crear-aguinaldo-manual', payload);
+  },
+  getMovimientosAguinaldoSinEnlazar: async (filtros?: any): Promise<any[]> => {
+    return await ipcRenderer.invoke('get-movimientos-aguinaldo-sin-enlazar', filtros);
+  },
+  marcarAguinaldoPagadoExterno: async (id: number, payload: any): Promise<any> => {
+    return await ipcRenderer.invoke('marcar-aguinaldo-pagado-externo', id, payload);
   },
 
   // =============================================
@@ -4075,6 +4234,18 @@ contextBridge.exposeInMainWorld('api', {
   cancelarCuentaPorCobrar: async (payload: any): Promise<any> => {
     return await ipcRenderer.invoke('cancelar-cuenta-por-cobrar', payload);
   },
+  cancelarCpcLote: async (payload: any): Promise<any> => {
+    return await ipcRenderer.invoke('cancelar-cpc-lote', payload);
+  },
+  reactivarCuentaPorCobrar: async (payload: any): Promise<any> => {
+    return await ipcRenderer.invoke('reactivar-cuenta-por-cobrar', payload);
+  },
+  reactivarCpcLote: async (payload: any): Promise<any> => {
+    return await ipcRenderer.invoke('reactivar-cpc-lote', payload);
+  },
+  fusionarClientes: async (payload: any): Promise<any> => {
+    return await ipcRenderer.invoke('fusionar-clientes', payload);
+  },
   getCuentaPorCobrarCuotas: async (cpcId: number): Promise<any[]> => {
     return await ipcRenderer.invoke('get-cuenta-por-cobrar-cuotas', cpcId);
   },
@@ -4232,6 +4403,9 @@ contextBridge.exposeInMainWorld('api', {
   },
   exportReciboLiquidacionPdf: async (liquidacionId: number): Promise<any> => {
     return await ipcRenderer.invoke('export-recibo-liquidacion-pdf', liquidacionId);
+  },
+  exportReciboAguinaldoPdf: async (aguinaldoId: number): Promise<any> => {
+    return await ipcRenderer.invoke('export-recibo-aguinaldo-pdf', aguinaldoId);
   },
   getReporteAguinaldoAnualData: async (anio: number): Promise<any> => {
     return await ipcRenderer.invoke('get-reporte-aguinaldo-anual-data', anio);

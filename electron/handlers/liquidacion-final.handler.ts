@@ -1,3 +1,4 @@
+import { encolarFuncionario, FUNC_BAJA } from '../services/red/red-vinculo.service';
 import { ipcMain } from 'electron';
 import { DataSource } from 'typeorm';
 import { LiquidacionFinal, LiquidacionFinalEstado } from '../../src/app/database/entities/rrhh/liquidacion-final.entity';
@@ -21,6 +22,7 @@ import { CajaMayorMovimiento } from '../../src/app/database/entities/financiero/
 import { TipoMovimiento } from '../../src/app/database/entities/financiero/caja-mayor-enums';
 import { MotivoEgreso } from '../../src/app/database/entities/rrhh/motivo-egreso.enum';
 import { Moneda } from '../../src/app/database/entities/financiero/moneda.entity';
+import { convertirMontoValeALiquidacion } from '../utils/moneda.utils';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
 import { setEntityUserTracking } from '../utils/entity.utils';
 import { actualizarSaldoCajaMayor } from './caja-mayor-utils';
@@ -151,17 +153,21 @@ export function registerLiquidacionFinalHandlers(
         .where('v.funcionario_id = :fid', { fid: funcionarioId })
         .andWhere('v.estado = :est', { est: ValeEstado.CONFIRMADO })
         .andWhere('v.liquidacion_id IS NULL')
+        .leftJoinAndSelect('v.moneda', 'vmon')
         .orderBy('v.fecha', 'ASC')
         .addOrderBy('v.id', 'ASC')
         .getMany();
       for (const v of valesPendientes) {
         if (disponible <= 0.005) break;
-        const saldo = +Number(v.monto).toFixed(2);
+        // Vale en otra moneda (R$, USD) → moneda de la liquidación (PLAN-vales-moneda-liquidacion).
+        const conv = await convertirMontoValeALiquidacion(dataSource, v, moneda);
+        const saldo = conv.monto;
         if (saldo > 0 && saldo <= disponible + 0.005) {
+          const base = v.esAdelanto ? `Adelanto #${v.id}` : `Vale #${v.id}`;
           descuentoDefs.push({
             concepto: v.esAdelanto ? 'ADELANTO' : 'VALE',
             monto: saldo,
-            descripcion: v.esAdelanto ? `Adelanto #${v.id}` : `Vale #${v.id}`,
+            descripcion: conv.observacion ? `${base} (${conv.observacion})` : base,
             refTipo: 'VALE',
             refId: v.id,
           });
@@ -268,10 +274,13 @@ export function registerLiquidacionFinalHandlers(
       }
 
       // Actualizar funcionario egreso
+      const yaEgresado = !!funcionario.fechaEgreso;
       funcionario.fechaEgreso = egreso;
       funcionario.motivoEgreso = motivoEgreso;
       funcionario.activo = false;
       await queryRunner.manager.save(Funcionario, funcionario);
+      // Red de convenios G3 (#381): aviso de baja a las empresas par, en la misma transacción.
+      if (!yaEgresado) await encolarFuncionario(queryRunner.manager, funcionario, FUNC_BAJA);
 
       await queryRunner.commitTransaction();
       return savedLiq;

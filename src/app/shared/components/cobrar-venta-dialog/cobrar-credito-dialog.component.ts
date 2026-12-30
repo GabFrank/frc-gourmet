@@ -88,15 +88,32 @@ export class CobrarCreditoDialogComponent implements OnInit {
     });
     this.recomputeSaldoProyectado();
     this.recomputeCuotas();
+    this.cargarLiberadoLiquidacion();
     this.form.valueChanges.subscribe(() => this.recomputeCuotas());
   }
 
+  /** Lo que ya descuenta una liquidación aprobada no ocupa crédito (decisión 16/12/2026). */
+  liberadoLiquidacion = 0;
+
+  private async cargarLiberadoLiquidacion(): Promise<void> {
+    try {
+      const r: any = await firstValueFrom(this.repositoryService.getSaldoCliente(this.data.clienteId));
+      this.liberadoLiquidacion = Math.max(0, Number(r?.liberadoLiquidacion) || 0);
+      this.recomputeSaldoProyectado();
+    } catch {
+      /* sin el dato, el control queda como antes; el servidor valida igual */
+    }
+  }
+
   private recomputeSaldoProyectado(): void {
-    this.saldoProyectado = (this.data.saldoActual || 0) + (this.data.monto || 0);
+    const saldoOcupa = Math.max(0, (this.data.saldoActual || 0) - this.liberadoLiquidacion);
+    this.saldoProyectado = saldoOcupa + (this.data.monto || 0);
     const limite = this.data.limiteCredito || 0;
+    // El límite se respeta: sin límite no hay crédito, y pasarse no se puede aprobar.
+    this.sinLimite = limite <= 0;
     if (limite <= 0) {
       this.excedeLimite = false;
-      this.saldoClass = 'ok';
+      this.saldoClass = 'over';
     } else if (this.saldoProyectado > limite) {
       this.excedeLimite = true;
       this.saldoClass = 'over';
@@ -135,11 +152,15 @@ export class CobrarCreditoDialogComponent implements OnInit {
     this.dialogRef.close();
   }
 
+  /** El cliente no tiene límite cargado: no se puede vender a crédito. */
+  sinLimite = false;
+
   async submit(forzar = false): Promise<void> {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
+    if (this.sinLimite || this.excedeLimite) return;
     // Preguntar una sola vez si se imprime el pagaré (por defecto No). En el
     // re-submit con `forzar` no se vuelve a preguntar.
     if (!this.imprimirPagarePreguntado) {
@@ -184,7 +205,12 @@ export class CobrarCreditoDialogComponent implements OnInit {
         });
         return;
       }
-      this.snackBar.open('Venta a crédito registrada', 'Cerrar', { duration: 2500 });
+      if (res?.avisoRed) {
+        // Red de convenios sin conexión o con envíos en error: la venta vale y queda en la bandeja. Aviso fijo hasta cerrarlo.
+        this.snackBar.open(`Venta a crédito registrada. ${res.avisoRed}`, 'Entendido', { panelClass: ['error-snackbar'] });
+      } else {
+        this.snackBar.open('Venta a crédito registrada', 'Cerrar', { duration: 2500 });
+      }
       // El backend imprime el ticket de venta según config y el pagaré solo si
       // el usuario lo pidió (imprimirPagare) — cobrar-venta-credito.
       this.dialogRef.close({ success: true, ventaId: res?.ventaId, cpcId: res?.cpcId });

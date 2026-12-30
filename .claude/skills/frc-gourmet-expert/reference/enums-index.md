@@ -80,6 +80,11 @@ PdvMesaEstado = DISPONIBLE | OCUPADO
 DeliveryEstado = ABIERTO | PARA_ENTREGA | EN_CAMINO | ENTREGADO | CANCELADO
 DeliveryModo   = DELIVERY | RETIRO        // se reparte / lo pasa a buscar
 
+// (en pdv-config.entity.ts) — fichas de cantina de la venta directa (2026-10)
+// Guardado como varchar sin CHECK en `pdv_config.fichas_modo` y
+// `producto.ficha_modo` (null en el producto = hereda el global).
+FichaModo      = POR_UNIDAD | POR_ITEM | NO_IMPRIME
+
 // (en shared/utils/canal-venta.util.ts — NO es una columna: se DERIVA)
 // Cómo llegó el pedido a manos del cliente. Fuente única compartida entre el
 // backend (que además tiene el CASE SQL equivalente en
@@ -157,6 +162,18 @@ AcreditacionPosEstado = PENDIENTE | ACREDITADO_AUTO | VERIFICADO | CON_DIFERENCI
 ChequeEstado = EMITIDO | DIFERIDO | COBRADO | ANULADO
 ChequeraEstado = ACTIVA | AGOTADA | ANULADA
 ```
+
+### Banking — acreditaciones POS por medio (#320, oct 2026)
+
+| Enum | Valores |
+|---|---|
+| `MedioPos` | QR, DEBITO, CREDITO |
+| `TipoDiasAcreditacion` | HABILES, CORRIDOS |
+| `BasePlazoAcreditacion` | PROCESO, TRANSACCION |
+| `ModoAcreditacionPos` | NETO, BRUTO_COMISION_APARTE |
+| `ConciliacionPosEstado` | ACTIVA, DESHECHA |
+
+Tipos (no enums): `CompraItemDestino` = CMV \| GASTO_OPERATIVO \| REVENTA (#362); `ModoReversionCosto` = EXACTO \| RECALCULADO \| SIN_CAMBIO (#363); tickets: `modo` ESCPOS \| IMAGEN, `layout` FLUJO \| LIBRE (#374, `ticket-diseno.model.ts`).
 
 ## Cuentas
 
@@ -314,4 +331,17 @@ CajaEstado = ABIERTO | CERRADO | CANCELADO
 ```typescript
 // src/app/core/enums/metodo-pago.enum.ts
 MetodoPago = (ver archivo)
+```
+
+## Pedidos online (tienda)
+
+```typescript
+// (en pedidos-online/pedido-online.enums.ts)
+MetodoPagoOnline = EFECTIVO | BANCARD | UPAY | PAGOPAR
+                 | TARJETA_POS | QR | PIX | TRANSFERENCIA   // F8: se pagan al recibir / retirar
+PagoModalidad = AL_RECIBIR | ONLINE                         // F8 (ONLINE = uPay)
+// F9: WhatsappProveedor (string en tienda_online_config.whatsapp_proveedor) = META | EVOLUTION; CANCELADO = lo pidió el cliente (aprobado o «modificar»), RECHAZADO = lo decidió el local
+METODOS_AL_RECIBIR = [EFECTIVO, TARJETA_POS, QR, PIX, TRANSFERENCIA]  // los que el local puede habilitar
+TipoPedidoOnline   += TOTEM   // tótem de autoatención: invitado con turno, paga siempre en caja
+CanalPedidoOnline  += TOTEM   // canalOrigen del pedido hecho en un tótem
 ```

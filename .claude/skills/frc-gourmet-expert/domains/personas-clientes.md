@@ -209,6 +209,16 @@ Dialog rápido `cobrar-cpc-rapido-dialog` (en `caja-mayor/cuentas-por-cobrar/`):
 
 Header del dialog tiene autocomplete de Cliente + botón "Nuevo cliente" (reusa `CreateEditClienteDialogComponent`). Al elegir/cambiar, llama `updateVenta({ cliente })` y refresca el flag `canCobrarCredito`. Chip verde si el cliente tiene crédito habilitado.
 
+## Fusionar dos fichas de cliente (`fusionar-clientes`, #368, nov 2026)
+
+Para cuando una misma persona tiene dos fichas (p. ej. una con CI de relleno y otra con la real). Handler en `electron/handlers/cuentas-por-cobrar.handler.ts`, permiso `CPC_GESTIONAR`, sin UI (se usa por API/RPC).
+
+- Params: `[{ origenId, destinoId, motivo?, simular?, esperado?: { saldoDestino } }]`. Una sola transacción, con lock de las dos fichas (Postgres `FOR UPDATE`).
+- Mueve al destino las CPC (con sus cuotas), `movimientos_cliente` y `ventas` del origen; el destino entra a los convenios del origen y el origen sale de todos; recalcula `saldo_actual` de ambas con `saldoPorMovimientos` (la misma fórmula que `recalcular-saldo-cliente`) y **desactiva** el origen.
+- **Simulación obligatoria:** `simular:true` corre todo y deshace. La real exige `esperado.saldoDestino` igual al de la simulación; si no coincide, aborta sin tocar nada.
+- Devuelve `respaldo` (ids movidos y estado previo) → guardarlo en JSON; la vuelta atrás es `scripts/sql/deshacer-fusion-clientes.sql`.
+- No toca caja, banco, facturas, delivery, reservas ni cuentas online (documentos históricos). Test: `npm run test:fusionar-clientes`.
+
 ## DashboardShortcut (personalización)
 
 `src/app/database/entities/personalizacion/dashboard-shortcut.entity.ts`:

@@ -1,0 +1,80 @@
+<h2 mat-dialog-title>Participantes · {{ data.titulo }}</h2>
+<mat-dialog-content>
+  <p class="aviso">
+    <mat-icon>info</mat-icon>
+    <span>Evaluador: vota. Evaluado: recibe votos. Nadie se evalúa a sí mismo.
+      Los cambios valen para las sesiones que se abran desde ahora; las abiertas siguen con su lista.</span>
+  </p>
+  <div class="spinner" *ngIf="cargando"><mat-spinner diameter="28"></mat-spinner></div>
+
+  <ng-container *ngIf="!cargando">
+    <h4>Grupos</h4>
+    <div class="alta">
+      <mat-form-field appearance="outline" class="nombre" subscriptSizing="dynamic">
+        <mat-label>Grupo</mat-label>
+        <mat-select [(ngModel)]="nuevoGrupoId">
+          <mat-option *ngFor="let g of gruposDisponibles" [value]="g.valor">{{ g.label }}</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" class="rol" subscriptSizing="dynamic">
+        <mat-label>Rol</mat-label>
+        <mat-select [(ngModel)]="nuevoGrupoRol">
+          <mat-option *ngFor="let r of roles" [value]="r.valor">{{ r.label }}</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <button mat-stroked-button (click)="agregarGrupo()" [disabled]="!nuevoGrupoId"><mat-icon>add</mat-icon> Agregar</button>
+    </div>
+    <div class="lista">
+      <div class="fila" *ngFor="let f of grupos">
+        <mat-icon class="ico">groups</mat-icon>
+        <span class="nombre-fila">{{ f.nombre }}</span>
+        <mat-form-field appearance="outline" class="rol" subscriptSizing="dynamic">
+          <mat-select [(ngModel)]="f.rol">
+            <mat-option *ngFor="let r of roles" [value]="r.valor">{{ r.label }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <button mat-icon-button (click)="quitar(f)" matTooltip="Quitar"><mat-icon>close</mat-icon></button>
+      </div>
+      <div class="vacio" *ngIf="!grupos.length">Sin grupos.</div>
+    </div>
+
+    <h4>Funcionarios sueltos</h4>
+    <div class="alta">
+      <mat-form-field appearance="outline" class="nombre" subscriptSizing="dynamic">
+        <mat-label>Funcionario</mat-label>
+        <mat-select [(ngModel)]="nuevoFuncionarioId">
+          <mat-option *ngFor="let x of funcionariosDisponibles" [value]="x.valor">{{ x.label }}</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" class="rol" subscriptSizing="dynamic">
+        <mat-label>Rol</mat-label>
+        <mat-select [(ngModel)]="nuevoFuncionarioRol">
+          <mat-option *ngFor="let r of roles" [value]="r.valor">{{ r.label }}</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <button mat-stroked-button (click)="agregarFuncionario()" [disabled]="!nuevoFuncionarioId"><mat-icon>add</mat-icon> Agregar</button>
+    </div>
+    <div class="lista">
+      <div class="fila" *ngFor="let f of sueltos">
+        <mat-icon class="ico">person</mat-icon>
+        <span class="nombre-fila">{{ f.nombre }}</span>
+        <mat-form-field appearance="outline" class="rol" subscriptSizing="dynamic">
+          <mat-select [(ngModel)]="f.rol">
+            <mat-option *ngFor="let r of roles" [value]="r.valor">{{ r.label }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+        <button mat-icon-button (click)="quitar(f)" matTooltip="Quitar"><mat-icon>close</mat-icon></button>
+      </div>
+      <div class="vacio" *ngIf="!sueltos.length">Sin funcionarios sueltos.</div>
+    </div>
+    <p class="sub" *ngIf="!filas.length">Sin participantes: se usa el «Grupo que vota» de la encuesta, todos como evaluador y evaluado.</p>
+  </ng-container>
+  <p class="error" *ngIf="error"><mat-icon>error</mat-icon><span>{{ error }}</span></p>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" (click)="cancelar()" [disabled]="guardando">Cancelar</button>
+  <button mat-flat-button color="primary" type="button" (click)="guardar()" [disabled]="cargando || guardando">
+    <mat-progress-spinner *ngIf="guardando" mode="indeterminate" diameter="18"></mat-progress-spinner>
+    Guardar participantes
+  </button>
+</mat-dialog-actions>

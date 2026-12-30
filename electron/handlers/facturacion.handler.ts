@@ -3,9 +3,12 @@ import { DataSource } from 'typeorm';
 import { Timbrado } from '../../src/app/database/entities/facturacion/timbrado.entity';
 import { TimbradoDetalle } from '../../src/app/database/entities/facturacion/timbrado-detalle.entity';
 import { FacturaPlantilla } from '../../src/app/database/entities/facturacion/factura-plantilla.entity';
-import { Factura, EstadoFactura } from '../../src/app/database/entities/facturacion/factura.entity';
+import { Factura, EstadoFactura, TipoFacturacion } from '../../src/app/database/entities/facturacion/factura.entity';
 import { FacturaItem } from '../../src/app/database/entities/facturacion/factura-item.entity';
 import { FacturacionConfig } from '../../src/app/database/entities/facturacion/facturacion-config.entity';
+import { VentaItem, EstadoVentaItem } from '../../src/app/database/entities/ventas/venta-item.entity';
+import { Venta, VentaEstado } from '../../src/app/database/entities/ventas/venta.entity';
+import { calcularTotalesFactura, excesoSobreVenta, precioUnitarioFacturable, totalLineaFactura } from '../../src/app/shared/utils/factura-totales.util';
 import { setEntityUserTracking } from '../utils/entity.utils';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
 import { ensurePermission } from '../utils/auth.utils';
@@ -313,17 +316,47 @@ export function registerFacturacionHandlers(
         }
       }
 
-      return await dataSource.transaction(async (manager) => {
+      const creada: any = await dataSource.transaction(async (manager) => {
         const facturaRepo = manager.getRepository(Factura);
         const itemRepo = manager.getRepository(FacturaItem);
         const detalleRepo = manager.getRepository(TimbradoDetalle);
 
-        const entity = facturaRepo.create(factura);
+        // #240: lo que se vincula a una venta tiene que ser de esa venta y estar
+        // ACTIVO. Va antes de la numeración: un rechazo no consume número.
+        // No hay tope del total contra la venta: en el local se emite a menudo
+        // una «CONSUMISION» con monto a mano (ver PLAN-325-240-factura-items.md).
+        const lineas = Array.isArray(items) ? items.map(lineaFacturaPermitida) : null;
+        if (lineas) await validarItemsFactura(manager, factura, lineas);
+
+        // Lo que asigna el servidor no viene del cliente: con un `id` el save
+        // pisaría una factura ya emitida, y `items` (cascade) se guardaría sin
+        // validar (auditoría #240).
+        // #411: lista blanca. La fecha la pone el servidor y el tipo sale de la
+        // configuración del sistema, no del payload.
+        const cabecera: any = {};
+        for (const k of CABECERA_FACTURA_PERMITIDA) {
+          if (factura?.[k] !== undefined) cabecera[k] = factura[k];
+        }
+        const config = await manager.getRepository(FacturacionConfig).findOne({ where: {}, order: { id: 'ASC' } as any });
+        cabecera.tipoFacturacion = (config as any)?.tipoFacturacion || TipoFacturacion.PRE_IMPRESO;
+        const entity = facturaRepo.create(cabecera);
         const f: any = entity;
+
+        // #240: los importes salen de las líneas, no del payload (sin líneas,
+        // en cero). Solo una llamada vieja sin `items` conserva los del payload.
+        if (lineas) {
+          Object.assign(f, calcularTotalesFactura(lineas, lineas.length ? factura?.descuento : 0));
+          f.descuento = lineas.length ? Number(factura?.descuento) || 0 : 0;
+        }
 
         // Asignacion de numeracion si hay timbrado detalle
         const detalleId = factura?.timbradoDetalleId ?? factura?.timbradoDetalle?.id;
         if (detalleId) {
+          // En Postgres, bloqueo de la fila: dos emisiones a la vez en el mismo
+          // punto no leen el mismo numeroActual. SQLite ya serializa escrituras.
+          if (manager.connection.options.type === 'postgres') {
+            await manager.query('SELECT id FROM timbrado_detalles WHERE id = $1 FOR UPDATE', [Number(detalleId)]);
+          }
           const detalle = await detalleRepo.findOne({
             where: { id: detalleId },
             relations: ['timbrado'],
@@ -338,9 +371,22 @@ export function registerFacturacionHandlers(
           if (numero > detalle.rangoHasta || numero < detalle.rangoDesde) {
             throw new Error(`El numero ${numero} esta fuera del rango del timbrado (${detalle.rangoDesde}-${detalle.rangoHasta})`);
           }
+          const numeroCompleto = `${detalle.establecimiento}-${detalle.puntoExpedicion}-${String(numero).padStart(7, '0')}`;
+          // #411: el número no se repite en el punto entre facturas no anuladas
+          // (una anulada se puede volver a emitir con la misma hoja pre-impresa).
+          // Va después del FOR UPDATE del timbrado: dos emisiones a la vez no pasan.
+          // Solo en pre-impreso: en auto-impreso o electrónica el documento anulado ya salió con ese número.
+          const qUsada = facturaRepo.createQueryBuilder('fx')
+            .where('fx.timbrado_detalle_id = :d', { d: detalle.id })
+            .andWhere('fx.numero_factura = :n', { n: numero });
+          if (cabecera.tipoFacturacion === TipoFacturacion.PRE_IMPRESO) {
+            qUsada.andWhere('fx.estado <> :anulada', { anulada: EstadoFactura.ANULADA });
+          }
+          const usada = await qUsada.getCount();
+          if (usada) throw new Error(`El número ${numeroCompleto} ya está usado en otra factura`);
           f.timbradoDetalle = detalle;
           f.numeroFactura = numero;
-          f.numeroCompleto = `${detalle.establecimiento}-${detalle.puntoExpedicion}-${String(numero).padStart(7, '0')}`;
+          f.numeroCompleto = numeroCompleto;
           // Avanza el contador (sin retroceder si el manual es menor al actual).
           detalle.numeroActual = Math.max(detalle.numeroActual, numero + 1);
           await detalleRepo.save(detalle);
@@ -351,8 +397,8 @@ export function registerFacturacionHandlers(
         const saved: any = await facturaRepo.save(entity);
 
         // Items
-        if (Array.isArray(items)) {
-          for (const it of items) {
+        if (lineas) {
+          for (const it of lineas) {
             const item = itemRepo.create({ ...it, factura: saved });
             await setEntityUserTracking(dataSource, item, uid(), false);
             await itemRepo.save(item);
@@ -364,6 +410,9 @@ export function registerFacturacionHandlers(
           relations: ['items', 'cliente', 'moneda', 'timbradoDetalle', 'timbradoDetalle.timbrado', 'plantilla'],
         });
       });
+      // Fuera de la transacción: en Postgres, un error acá no aborta la factura.
+      await registrarSiSuperaVenta(dataSource.manager, factura, creada, uid());
+      return creada;
     } catch (error) {
       console.error('Error creating factura:', error);
       throw error;
@@ -430,4 +479,126 @@ export function registerFacturacionHandlers(
       throw error;
     }
   });
+}
+
+/**
+ * #411: campos de cabecera que acepta `create-factura` del payload. El resto
+ * (id, estado, número, fecha, tipo, cdc, anulación, auditoría) lo pone el
+ * servidor. Los importes solo cuentan en una llamada vieja sin `items` (#240).
+ */
+const CABECERA_FACTURA_PERMITIDA = [
+  'venta', 'cliente', 'plantilla', 'moneda', 'tipoCambio', 'condicionVenta',
+  'nombreCliente', 'ruc', 'direccion', 'email',
+  'gravada10', 'gravada5', 'exenta', 'iva10', 'iva5', 'descuento', 'total',
+];
+
+/**
+ * #416: si la factura pasa el total de su venta, o la venta está cancelada,
+ * queda en el log. Solo registra: no rechaza (decisión del propietario,
+ * 27/12/2026; la «CONSUMISION» con monto a mano es práctica diaria).
+ */
+async function registrarSiSuperaVenta(manager: any, factura: any, creada: any, usuarioId: any): Promise<void> {
+  const ventaId = Number(factura?.venta?.id ?? factura?.ventaId ?? factura?.venta_id) || null;
+  if (!ventaId || !creada) return;
+  try {
+    const venta: any = await manager.getRepository(Venta).findOne({ where: { id: ventaId } });
+    if (!venta) return;
+    // `ventas.total` no se llena al cobrar: lo cobrado se arma con los ítems
+    // activos (precio + adicionales − descuento) más el envío. El ajuste global
+    // F9 no queda guardado en la venta, así que no entra: con un recargo F9 el
+    // log puede salir de más (es solo un registro).
+    const items: any[] = await manager.getRepository(VentaItem).find({
+      where: { venta: { id: ventaId }, estado: EstadoVentaItem.ACTIVO },
+    });
+    const cobrado = items.reduce((a, vi) => a + Number(vi.cantidad || 0) * precioUnitarioFacturable(vi), 0)
+      + (Number(venta.costoDelivery) || 0);
+    const exceso = excesoSobreVenta(creada.total, cobrado);
+    const cancelada = venta.estado === VentaEstado.CANCELADA;
+    if (!exceso && !cancelada) return;
+    console.warn('[facturacion] Factura por encima de la venta (solo aviso)', JSON.stringify({
+      factura: creada.numeroCompleto ?? creada.id,
+      venta: ventaId,
+      ventaEstado: venta.estado,
+      totalVenta: cobrado,
+      totalFactura: Number(creada.total) || 0,
+      diferencia: exceso,
+      usuario: usuarioId ?? null,
+    }));
+  } catch (e) {
+    // Un aviso nunca frena la emisión.
+    console.warn('[facturacion] No se pudo comparar la factura con la venta', e);
+  }
+}
+
+/** Campos de una línea que acepta el servidor; el total se recalcula. */
+function lineaFacturaPermitida(it: any): any {
+  const linea: any = {
+    descripcion: it?.descripcion,
+    cantidad: Number(it?.cantidad),
+    unidadMedida: it?.unidadMedida,
+    precioUnitario: Number(it?.precioUnitario),
+    ivaTipo: Number(it?.ivaTipo ?? 10),
+    descuento: 0,
+  };
+  const productoId = Number(it?.producto?.id ?? it?.productoId) || null;
+  if (productoId) linea.producto = { id: productoId };
+  const ventaItemId = Number(it?.ventaItem?.id ?? it?.ventaItemId ?? it?.venta_item_id) || null;
+  if (ventaItemId) linea.ventaItem = { id: ventaItemId };
+  linea.total = totalLineaFactura(linea);
+  return linea;
+}
+
+/**
+ * #240: líneas con cantidad y precio válidos, descuento global dentro de la
+ * suma, y cada línea que apunta a un ítem de venta tiene que ser de la venta
+ * de la factura, estar ACTIVO, no repetirse y no pasar la cantidad vendida.
+ * Las líneas libres (sin ventaItem: CONSUMISION, envío, recargo) pasan.
+ * Tope por factura, no acumulado entre facturas (ver plan).
+ */
+async function validarItemsFactura(manager: any, factura: any, lineas: any[]): Promise<void> {
+  for (const it of lineas) {
+    if (!String(it.descripcion || '').trim()) throw new Error('Hay una línea de la factura sin descripción');
+    if (!isFinite(it.cantidad) || !isFinite(it.precioUnitario)) throw new Error(`Importe inválido en «${it.descripcion}»`);
+    if (!(it.cantidad > 0)) throw new Error(`La cantidad de «${it.descripcion}» tiene que ser mayor a 0`);
+    if (!(it.precioUnitario >= 0)) throw new Error(`El precio de «${it.descripcion}» no puede ser negativo`);
+    if (![0, 5, 10].includes(it.ivaTipo)) throw new Error(`IVA inválido en «${it.descripcion}»: ${it.ivaTipo}`);
+  }
+  const descuento = Number(factura?.descuento) || 0;
+  const suma = lineas.reduce((a, it) => a + it.total, 0);
+  if (descuento < 0 || (lineas.length && descuento > suma + 0.005)) {
+    throw new Error('El descuento de la factura tiene que estar entre 0 y la suma de las líneas');
+  }
+
+  const ventaId = Number(factura?.venta?.id ?? factura?.ventaId ?? factura?.venta_id) || null;
+  const vinculadas = lineas.filter((it) => it.ventaItem?.id);
+  if (!vinculadas.length) return;
+  if (!ventaId) throw new Error('La factura tiene ítems de una venta pero no indica la venta');
+
+  const vistos = new Set<number>();
+  for (const it of vinculadas) {
+    if (vistos.has(it.ventaItem.id)) throw new Error(`El ítem de venta ${it.ventaItem.id} está repetido en la factura`);
+    vistos.add(it.ventaItem.id);
+  }
+
+  // En Postgres se bloquean las filas: nadie las cancela mientras se factura.
+  // Mismo orden que la cancelación de venta (venta → ítems): sin deadlock.
+  if (manager.connection.options.type === 'postgres') {
+    await manager.query('SELECT id FROM ventas WHERE id = $1 FOR UPDATE', [ventaId]);
+    await manager.query('SELECT id FROM venta_items WHERE id = ANY($1) ORDER BY id FOR UPDATE', [[...vistos]]);
+  }
+  const ventaItems: any[] = await manager.getRepository(VentaItem).find({
+    where: [...vistos].map((id) => ({ id })),
+    relations: ['venta'],
+  });
+  const porId = new Map(ventaItems.map((vi) => [Number(vi.id), vi]));
+  for (const it of vinculadas) {
+    const id = it.ventaItem.id;
+    const vi = porId.get(id);
+    if (!vi || Number(vi.venta?.id) !== ventaId || vi.estado !== EstadoVentaItem.ACTIVO) {
+      throw new Error(`El ítem ${id} no es un ítem activo de la venta ${ventaId}`);
+    }
+    if (it.cantidad > Number(vi.cantidad) + 0.001) {
+      throw new Error(`La cantidad facturada del ítem ${id} (${it.cantidad}) supera la vendida (${Number(vi.cantidad)})`);
+    }
+  }
 }

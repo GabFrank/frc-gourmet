@@ -55,7 +55,8 @@
 ▾ Compras                            shopping_cart
    ├ Dashboard                       dashboard      → ComprasDashboardComponent           [COMPRAS_DASHBOARD_VER]
    ├ Compras                         shopping_cart  → ListComprasComponent                [COMPRAS_VER]
-   └ Importaciones IA                auto_awesome   → ListFacturaImportsComponent         [COMPRAS_IMPORTAR_FACTURA]
+   ├ Importaciones IA                auto_awesome   → ListFacturaImportsComponent         [COMPRAS_IMPORTAR_FACTURA]
+   └ (Configuración) Clases de ítem  label          → ListCompraItemClasesComponent       [COMPRAS_VER] (esConfig, #362)
 ▾ Financiero                         attach_money
    ├ Dashboard                       dashboard      → FinancieroDashboardComponent        [FINANCIERO_DASHBOARD_VER]
    ├ Cajas                           point_of_sale  → ListCajasComponent                  [FINANCIERO_CAJA_VER]
@@ -76,12 +77,15 @@
    ├ Backup y Restauración           backup         → BackupRestoreComponent              [SISTEMA_BACKUP]
    ├ Configurar IA                   auto_awesome   → IaConfigComponent                   [SISTEMA_CONFIGURAR_IA]
    ├ Configurar BD                   storage        → DbConfigComponent                   [SISTEMA_BD_CONFIGURAR]
-   └ Modo de operación              hub            → ModeConfigComponent                 [SISTEMA_MODO_CONFIGURAR]
+   ├ Modo de operación              hub            → ModeConfigComponent                 [SISTEMA_MODO_CONFIGURAR]
+   └ Diseño de tickets               receipt_long   → ListTicketDisenosComponent          [TICKETS_DISENAR] (esConfig, #374)
 ─────
 [Salir]                              exit_to_app    → logout()                            (sin permiso)
 ```
 
 ## Detalles
+
+- **Fuente de verdad del árbol:** `src/app/services/menu-tree.ts` (ítems con `id`, `permiso`, `esConfig`, `keywords`, `action`). Este dibujo puede atrasarse: ante la duda, leer ese archivo. Ítems agregados en nov 2026: «Clases de ítem» (Compras, #362) y «Diseño de tickets» (Configuración, #374).
 
 - Modo **collapsed (60px)**: solo iconos centrados. Modo **expanded (250px)**: iconos + título + paneles.
 - `isMenuExpanded` persiste durante la sesión (no en localStorage). `expandedMenu` controla qué panel está abierto (uno solo).

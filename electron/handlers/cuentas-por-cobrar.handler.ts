@@ -1,7 +1,10 @@
+import { resolveRequestDeviceId } from '../utils/current-device.utils';
 import { ipcMain } from 'electron';
-import { DataSource, IsNull } from 'typeorm';
+import { asegurarNoEsDeudaDeRed } from '../services/red/red-deuda-guard';
+import { RedDeuda } from '../../src/app/database/entities/red/red-deuda.entity';
+import { DataSource, EntityManager, In, IsNull } from 'typeorm';
 import { CuentaPorCobrar } from '../../src/app/database/entities/financiero/cuenta-por-cobrar.entity';
-import { cancelarCuotasAbiertasDeCpc } from '../utils/cpc-cuotas.utils';
+import { cancelarCuotasAbiertasDeCpc, reactivarCuotasCanceladasDeCpc } from '../utils/cpc-cuotas.utils';
 import { CuentaPorCobrarCuota } from '../../src/app/database/entities/financiero/cuenta-por-cobrar-cuota.entity';
 import { MovimientoCliente } from '../../src/app/database/entities/financiero/movimiento-cliente.entity';
 import { Cliente } from '../../src/app/database/entities/personas/cliente.entity';
@@ -27,13 +30,16 @@ import { PagoEstado } from '../../src/app/database/entities/compras/estado.enum'
 import { PagoDetalle, TipoDetalle } from '../../src/app/database/entities/compras/pago-detalle.entity';
 import { FormasPago } from '../../src/app/database/entities/compras/forma-pago.entity';
 import { ensurePermission } from '../utils/auth.utils';
-import { printVentaTicketInternal, printPagareCpcTicketInternal } from './documentos-tickets.handler';
+import { printVentaTicketInternal, printPagareCpcTicketInternal, imprimirFichasSiCorresponde } from './documentos-tickets.handler';
 import { PdvConfig } from '../../src/app/database/entities/ventas/pdv-config.entity';
 import { PagoOrigenTipo } from '../../src/app/database/entities/financiero/pago-consolidado-enums';
 import { bloquearSiPagoConsolidado } from './pago-consolidado-guard';
 import { assertTerminalPuedeOperar } from '../utils/terminal-caja.utils';
 import { assertCajaAbiertaSiVino } from '../utils/caja-abierta.utils';
 import { ajustarSaldoCliente, ajustarSaldoCuentaBancaria } from '../utils/saldo-atomico.utils';
+import { sincronizarPedidosPorCierreDeVenta } from '../utils/pedido-online-sync.utils';
+import { clienteBloqueado, reservadoWeb, saldoQueOcupaCredito, ventaTieneCpcActiva } from '../utils/credito-tienda.utils';
+import { anularVentaRedDeVenta, crearVentaRedEnCobro, gateCreditoRed } from '../services/red/red-venta.service';
 
 function calcularEstadoCuota(monto: number, montoCobrado: number): CuentaPorCobrarCuotaEstado {
   if (montoCobrado >= monto) return CuentaPorCobrarCuotaEstado.COBRADO;
@@ -42,6 +48,158 @@ function calcularEstadoCuota(monto: number, montoCobrado: number): CuentaPorCobr
 }
 
 const round2 = (v: number) => +Number(v).toFixed(2);
+
+/**
+ * Cancela una CPC sin cobrar, dentro de la transacción del llamador: estado
+ * CANCELADO, cuotas abiertas a CANCELADO (#322/#347), baja `saldoActual` del
+ * cliente y deja un `MovimientoCliente` AJUSTE_NEGATIVO. No toca caja ni banco.
+ * La usan `cancelar-cuenta-por-cobrar` (de a una) y `cancelar-cpc-lote`.
+ * El llamador ya validó que `montoCobrado = 0`.
+ */
+async function cancelarCpcEnTx(manager: EntityManager, cpc: CuentaPorCobrar, motivo: string, cu: Usuario | null | undefined): Promise<void> {
+  const id = cpc.id;
+  const montoOriginal = Number(cpc.montoTotal);
+  // G4 v2: si la CPC era una venta de la red, se anula y se avisa a la empleadora (VENTA_ANULADA).
+  await anularVentaRedDeVenta(manager, { cpcId: id }, motivo || 'venta a crédito cancelada');
+  cpc.estado = CuentaPorCobrarEstado.CANCELADO;
+  cpc.fechaCancelacion = new Date();
+  cpc.motivoCancelacion = motivo;
+  await setEntityUserTracking(manager.connection, cpc, cu?.id, true);
+  await manager.save(CuentaPorCobrar, cpc);
+
+  // #322: las cuotas abiertas pasan a CANCELADO para que no sigan sumando
+  // en resúmenes y vencidas (no hay cobros: se validó montoCobrado = 0).
+  await cancelarCuotasAbiertasDeCpc(manager, id);
+
+  const clienteId = cpc.cliente?.id;
+  if (clienteId) {
+    await ajustarSaldoCliente(manager, clienteId, -montoOriginal);
+    const movRepo = manager.getRepository(MovimientoCliente);
+    const mov = movRepo.create({
+      cliente: { id: clienteId } as any,
+      tipo: MovimientoClienteTipo.AJUSTE_NEGATIVO,
+      monto: montoOriginal,
+      fecha: new Date(),
+      cuentaPorCobrarId: id,
+      observacion: `CANCELACION CPC #${id} - ${motivo}`,
+      registradoPor: cu || undefined,
+    });
+    await setEntityUserTracking(manager.connection, mov, cu?.id, false);
+    await manager.save(MovimientoCliente, mov);
+  }
+}
+
+/**
+ * #380: motivo por el que una CPC no se puede reactivar, o null si se puede.
+ * Solo CANCELADO, sin cobros y sin venta de origen CANCELADA.
+ */
+async function razonNoReactivable(manager: EntityManager, cpc: CuentaPorCobrar): Promise<string | null> {
+  if (cpc.estado !== CuentaPorCobrarEstado.CANCELADO) return 'NO_CANCELADA';
+  if (Number(cpc.montoCobrado) > 0) return 'CON_COBROS';
+  // Solo se deshace lo que canceló `cancelarCpcEnTx` (de a una o en lote): las
+  // CPC que cancelan la reversión o la edición de una venta tienen otra traza y
+  // reactivarlas reviviría una deuda que la venta ya no tiene.
+  const traza = async (tipo: MovimientoClienteTipo, prefijo: string) => manager.getRepository(MovimientoCliente)
+    .createQueryBuilder('m')
+    .where('m.cuentaPorCobrarId = :id AND m.tipo = :tipo AND m.observacion LIKE :obs', { id: cpc.id, tipo, obs: `${prefijo} CPC #${cpc.id} - %` })
+    .getCount();
+  if (await traza(MovimientoClienteTipo.AJUSTE_NEGATIVO, 'CANCELACION') <= await traza(MovimientoClienteTipo.AJUSTE_POSITIVO, 'REACTIVACION')) return 'OTRA_CANCELACION';
+  if (cpc.ventaId) {
+    const v = await manager.findOne(Venta, { where: { id: cpc.ventaId }, select: ['id', 'estado'] });
+    if (v?.estado === VentaEstado.CANCELADA) return 'VENTA_CANCELADA';
+    const otra = await manager.getRepository(CuentaPorCobrar).createQueryBuilder('c')
+      .where('c.ventaId = :v AND c.id <> :id AND c.estado <> :e', { v: cpc.ventaId, id: cpc.id, e: CuentaPorCobrarEstado.CANCELADO })
+      .getCount();
+    if (otra > 0) return 'VENTA_CON_OTRA_CPC';
+  }
+  return null;
+}
+
+const RAZON_NO_REACTIVABLE: Record<string, string> = {
+  NO_CANCELADA: 'Solo se puede reactivar una cuenta CANCELADA',
+  CON_COBROS: 'No se puede reactivar una cuenta con cobros registrados',
+  OTRA_CANCELACION: 'Esta cuenta la canceló la anulación o edición de su venta, no una cancelación manual: no se reactiva',
+  VENTA_CANCELADA: 'La venta de origen está cancelada: no se reactiva su deuda',
+  VENTA_CON_OTRA_CPC: 'La venta de origen ya tiene otra cuenta por cobrar vigente',
+};
+
+/** En Postgres bloquea la fila y relee estado y cobrado (otra caja pudo cambiarla). */
+async function bloquearCpcPg(manager: EntityManager, cpcs: CuentaPorCobrar[]): Promise<void> {
+  if (manager.connection.options.type !== 'postgres' || !cpcs.length) return;
+  // ORDER BY id: dos lotes a la vez toman los locks en el mismo orden (sin deadlock).
+  const filas: any[] = await manager.query('SELECT id, estado, monto_total, monto_cobrado FROM cuentas_por_cobrar WHERE id = ANY($1) ORDER BY id FOR UPDATE', [cpcs.map((c) => c.id)]);
+  const porId = new Map(cpcs.map((c) => [c.id, c]));
+  for (const f of filas) {
+    const c = porId.get(Number(f.id));
+    if (c) { c.estado = f.estado; c.montoTotal = Number(f.monto_total); c.montoCobrado = Number(f.monto_cobrado); }
+  }
+}
+
+/**
+ * #380: inverso de `cancelarCpcEnTx`, dentro de la transacción del llamador.
+ * CPC a ACTIVO, cuotas canceladas sin cobro a PENDIENTE, sube `saldoActual`
+ * del cliente y deja un `MovimientoCliente` AJUSTE_POSITIVO (el AJUSTE_NEGATIVO
+ * de la cancelación queda como traza). El llamador ya validó con `razonNoReactivable`.
+ */
+async function reactivarCpcEnTx(manager: EntityManager, cpc: CuentaPorCobrar, motivo: string, cu: Usuario | null | undefined): Promise<void> {
+  const id = cpc.id;
+  const monto = Number(cpc.montoTotal);
+  const hoy = new Date();
+  const dd = `${String(hoy.getDate()).padStart(2, '0')}/${String(hoy.getMonth() + 1).padStart(2, '0')}/${hoy.getFullYear()}`;
+  const nota = `REACTIVADA ${dd}: ${motivo}`;
+  cpc.estado = CuentaPorCobrarEstado.ACTIVO;
+  cpc.fechaCancelacion = null as any;
+  cpc.motivoCancelacion = null as any;
+  cpc.observacion = cpc.observacion ? `${cpc.observacion} | ${nota}` : nota;
+  await setEntityUserTracking(manager.connection, cpc, cu?.id, true);
+  await manager.save(CuentaPorCobrar, cpc);
+
+  await reactivarCuotasCanceladasDeCpc(manager, id);
+
+  const clienteId = cpc.cliente?.id;
+  if (clienteId) {
+    await ajustarSaldoCliente(manager, clienteId, monto);
+    const movRepo = manager.getRepository(MovimientoCliente);
+    const mov = movRepo.create({
+      cliente: { id: clienteId } as any,
+      tipo: MovimientoClienteTipo.AJUSTE_POSITIVO,
+      monto,
+      fecha: new Date(),
+      cuentaPorCobrarId: id,
+      ventaId: cpc.ventaId ?? undefined,
+      observacion: `REACTIVACION CPC #${id} - ${motivo}`,
+      registradoPor: cu || undefined,
+    });
+    await setEntityUserTracking(manager.connection, mov, cu?.id, false);
+    await manager.save(MovimientoCliente, mov);
+  }
+}
+
+/** Saldo del cliente según sus movimientos (la fórmula de `recalcular-saldo-cliente`). */
+async function saldoPorMovimientos(manager: EntityManager, clienteId: number): Promise<number> {
+  const movimientos = await manager.getRepository(MovimientoCliente).find({ where: { cliente: { id: clienteId } } });
+  let total = 0;
+  for (const m of movimientos) {
+    if (m.tipo === MovimientoClienteTipo.CARGO || m.tipo === MovimientoClienteTipo.AJUSTE_POSITIVO) {
+      total += Number(m.monto);
+    } else if (m.tipo === MovimientoClienteTipo.PAGO || m.tipo === MovimientoClienteTipo.AJUSTE_NEGATIVO) {
+      total -= Number(m.monto);
+    }
+  }
+  return +total.toFixed(2);
+}
+
+/** Señal interna para deshacer la transacción de una fusión simulada. */
+class SimulacionFusion extends Error {
+  constructor(public resultado: any) { super('SIMULACION'); }
+}
+
+const CPC_LOTE_TOPE = 2000;
+
+/** Señal interna para deshacer la transacción de una simulación. */
+class SimulacionCpcLote extends Error {
+  constructor(public resultado: any) { super('SIMULACION'); }
+}
 
 /**
  * Aplica un cobro a una cuota de CPC dentro de un cobro consolidado.
@@ -364,6 +522,7 @@ export function registerCuentasPorCobrarHandlers(
       const repo = dataSource.getRepository(CuentaPorCobrar);
       const existing = await repo.findOne({ where: { id } });
       if (!existing) throw new Error(`CuentaPorCobrar ${id} no encontrada`);
+      await asegurarNoEsDeudaDeRed(dataSource.manager, { cuentaPorCobrarId: Number(id) });
       if (existing.estado !== CuentaPorCobrarEstado.ACTIVO) throw new Error('Solo se puede editar cuentas en estado ACTIVO');
       if (Number(existing.montoCobrado) > 0) throw new Error('No se puede editar una cuenta con cobros registrados');
 
@@ -385,55 +544,241 @@ export function registerCuentasPorCobrarHandlers(
     await queryRunner.startTransaction();
     try {
       const id = payload.id || payload;
+      await asegurarNoEsDeudaDeRed(queryRunner.manager, { cuentaPorCobrarId: Number(id) });
       const motivo: string = (payload.motivo || 'CANCELACION').toUpperCase();
       const cu = getCurrentUser();
 
       const cpcRepo = queryRunner.manager.getRepository(CuentaPorCobrar);
-      const clienteRepo = queryRunner.manager.getRepository(Cliente);
-      const movRepo = queryRunner.manager.getRepository(MovimientoCliente);
 
       const cpc = await cpcRepo.findOne({ where: { id }, relations: ['cliente'] });
       if (!cpc) throw new Error(`CuentaPorCobrar ${id} no encontrada`);
       if (Number(cpc.montoCobrado) > 0) throw new Error('No se puede cancelar una cuenta con cobros registrados');
 
-      const montoOriginal = Number(cpc.montoTotal);
-      cpc.estado = CuentaPorCobrarEstado.CANCELADO;
-      cpc.fechaCancelacion = new Date();
-      cpc.motivoCancelacion = motivo;
-      await setEntityUserTracking(dataSource, cpc, cu?.id, true);
-      await queryRunner.manager.save(CuentaPorCobrar, cpc);
-
-      // #322: las cuotas abiertas pasan a CANCELADO para que no sigan sumando
-      // en resúmenes y vencidas (no hay cobros: se validó montoCobrado = 0).
-      await cancelarCuotasAbiertasDeCpc(queryRunner.manager, id);
-
-      // Revertir saldoActual del cliente
-      const clienteId = cpc.cliente?.id;
-      if (clienteId) {
-        const cliente = await clienteRepo.findOne({ where: { id: clienteId } });
-        if (cliente) {
-          cliente.saldoActual = await ajustarSaldoCliente(queryRunner.manager, cliente.id, -montoOriginal);
-        }
-
-        // Crear MovimientoCliente AJUSTE_NEGATIVO
-        const mov = movRepo.create({
-          cliente: { id: clienteId } as any,
-          tipo: MovimientoClienteTipo.AJUSTE_NEGATIVO,
-          monto: montoOriginal,
-          fecha: new Date(),
-          cuentaPorCobrarId: id,
-          observacion: `CANCELACION CPC #${id} - ${motivo}`,
-          registradoPor: cu || undefined,
-        });
-        await setEntityUserTracking(dataSource, mov, cu?.id, false);
-        await queryRunner.manager.save(MovimientoCliente, mov);
-      }
+      await cancelarCpcEnTx(queryRunner.manager, cpc, motivo, cu);
 
       await queryRunner.commitTransaction();
       return { success: true };
     } catch (error) {
       await queryRunner.rollbackTransaction();
       console.error('Error cancelando cuenta por cobrar:', error);
+      throw error;
+    } finally {
+      await queryRunner.release();
+    }
+  });
+
+  /**
+   * Cancela en lote, sin cobrar y sin mover caja ni banco, las CPC ACTIVAS de
+   * los clientes o ids indicados. Una sola transacción: si falla una, no queda
+   * ninguna. Con `simular: true` corre lo mismo y deshace todo al final.
+   * La real exige `esperado: { cantidad, total }` igual a lo que mostró la
+   * simulación (total = suma de montos de las canceladas); si no coincide, aborta.
+   */
+  ipcMain.handle('cancelar-cpc-lote', async (_event, payload: any) => {
+    await ensurePermission(dataSource, getCurrentUser, 'CPC_CANCELAR');
+    const p = payload || {};
+    const motivo = String(p.motivo || '').trim().toUpperCase();
+    if (!motivo) throw new Error('Falta el motivo de la cancelación');
+    const aIds = (v: any): number[] => (Array.isArray(v) ? v : []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+    const clienteIds = aIds(p.clienteIds);
+    const ids = aIds(p.ids);
+    if (!clienteIds.length && !ids.length) throw new Error('Indicá clienteIds o ids');
+    const simular = p.simular === true;
+    if (!simular) {
+      const e = p.esperado;
+      if (!e || !Number.isFinite(Number(e.cantidad)) || !Number.isFinite(Number(e.total))) {
+        throw new Error('Falta esperado: { cantidad, total } de la simulación');
+      }
+    }
+    const cu = getCurrentUser();
+
+    const queryRunner = dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+    try {
+      const m = queryRunner.manager;
+      const porId = new Map<number, CuentaPorCobrar>();
+      if (clienteIds.length) {
+        for (const c of await m.find(CuentaPorCobrar, {
+          where: { cliente: { id: In(clienteIds) }, estado: CuentaPorCobrarEstado.ACTIVO },
+          relations: ['cliente', 'cliente.persona', 'moneda'], order: { id: 'ASC' },
+        })) porId.set(c.id, c);
+      }
+      const saltadas: any[] = [];
+      if (ids.length) {
+        const encontradas = await m.find(CuentaPorCobrar, {
+          where: { id: In(ids) }, relations: ['cliente', 'cliente.persona', 'moneda'],
+        });
+        const mapa = new Map(encontradas.map((c) => [c.id, c]));
+        for (const id of ids) {
+          const c = mapa.get(id);
+          if (!c) saltadas.push({ id, clienteId: null, monto: 0, razon: 'NO_EXISTE' });
+          else if (c.estado !== CuentaPorCobrarEstado.ACTIVO) saltadas.push({ id, clienteId: c.cliente?.id, monto: Number(c.montoTotal), razon: 'NO_ACTIVA' });
+          else porId.set(c.id, c);
+        }
+      }
+      // #381 G2a: las CPC de deudas entre empresas de la red no se cancelan en lote: van a saltadas.
+      for (const c of [...porId.values()]) {
+        const deRed = await m.getRepository(RedDeuda).findOne({ where: { cuentaPorCobrarId: c.id } });
+        if (deRed && !deRed.manualDesde) {
+          porId.delete(c.id);
+          saltadas.push({ id: c.id, clienteId: c.cliente?.id, monto: Number(c.montoTotal), razon: 'DEUDA_RED_CONVENIOS' });
+        }
+      }
+      // En Postgres se bloquean las filas y se releen estado y cobrado: si alguien
+      // cobró o canceló mientras tanto, esa CPC va a saltadas.
+      if (dataSource.options.type === 'postgres' && porId.size) {
+        const filas: any[] = await m.query('SELECT id, estado, monto_cobrado FROM cuentas_por_cobrar WHERE id = ANY($1) FOR UPDATE', [[...porId.keys()]]);
+        for (const f of filas) {
+          const c = porId.get(Number(f.id))!;
+          c.montoCobrado = Number(f.monto_cobrado);
+          if (f.estado !== CuentaPorCobrarEstado.ACTIVO) {
+            porId.delete(c.id);
+            saltadas.push({ id: c.id, clienteId: c.cliente?.id, monto: Number(c.montoTotal), razon: 'NO_ACTIVA' });
+          }
+        }
+      }
+      const candidatas: CuentaPorCobrar[] = [];
+      for (const c of [...porId.values()].sort((a, b) => a.id - b.id)) {
+        if (Number(c.montoCobrado) > 0) saltadas.push({ id: c.id, clienteId: c.cliente?.id, monto: Number(c.montoTotal), montoCobrado: Number(c.montoCobrado), razon: 'CON_COBROS' });
+        else candidatas.push(c);
+      }
+      if (candidatas.length > CPC_LOTE_TOPE) throw new Error(`Son ${candidatas.length} CPC: el tope por llamada es ${CPC_LOTE_TOPE}`);
+
+      const total = round2(candidatas.reduce((s, c) => s + Number(c.montoTotal), 0));
+      if (!simular && (Number(p.esperado.cantidad) !== candidatas.length || round2(Number(p.esperado.total)) !== total)) {
+        throw new Error(`No coincide con la simulación: hoy son ${candidatas.length} CPC por ${total}, se esperaba ${p.esperado.cantidad} por ${p.esperado.total}. Volvé a simular.`);
+      }
+
+      const nombre = (c: CuentaPorCobrar) => {
+        const pe: any = (c.cliente as any)?.persona;
+        return pe ? [pe.nombre, pe.apellido].filter(Boolean).join(' ') : null;
+      };
+      const saldoDe = async (clienteId: number) => Number((await m.findOne(Cliente, { where: { id: clienteId } }))?.saldoActual ?? 0);
+      const porCliente = new Map<number, any>();
+      for (const c of candidatas) {
+        const cid = c.cliente?.id;
+        if (cid && !porCliente.has(cid)) porCliente.set(cid, { clienteId: cid, cliente: nombre(c), cantidad: 0, total: 0, saldoAntes: await saldoDe(cid), saldoDespues: 0 });
+      }
+      const porMoneda = new Map<number, any>();
+      const canceladas: any[] = [];
+      for (const c of candidatas) {
+        await cancelarCpcEnTx(m, c, motivo, cu);
+        const monto = Number(c.montoTotal);
+        const monedaId = (c.moneda as any)?.id ?? null;
+        canceladas.push({ id: c.id, clienteId: c.cliente?.id, cliente: nombre(c), monedaId, monto, descripcion: c.descripcion, fechaInicio: c.fechaInicio, ventaId: c.ventaId ?? null });
+        const pc = porCliente.get(c.cliente?.id);
+        if (pc) { pc.cantidad++; pc.total = round2(pc.total + monto); }
+        const pm = porMoneda.get(monedaId) || { monedaId, total: 0, cantidad: 0 };
+        pm.cantidad++; pm.total = round2(pm.total + monto);
+        porMoneda.set(monedaId, pm);
+      }
+      for (const pc of porCliente.values()) pc.saldoDespues = await saldoDe(pc.clienteId);
+
+      const resultado = {
+        simulado: simular, motivo, cantidadCanceladas: canceladas.length, total,
+        totalPorMoneda: [...porMoneda.values()], porCliente: [...porCliente.values()],
+        canceladas, saltadas,
+      };
+      if (simular) throw new SimulacionCpcLote(resultado);
+      await queryRunner.commitTransaction();
+      return resultado;
+    } catch (error) {
+      await queryRunner.rollbackTransaction();
+      if (error instanceof SimulacionCpcLote) return error.resultado;
+      console.error('Error en cancelar-cpc-lote:', error);
+      throw error;
+    } finally {
+      await queryRunner.release();
+    }
+  });
+
+  /** #380: deshace la cancelación de una CPC sin cobros. Motivo obligatorio. */
+  ipcMain.handle('reactivar-cuenta-por-cobrar', async (_event, payload: any) => {
+    await ensurePermission(dataSource, getCurrentUser, 'CPC_CANCELAR');
+    const id = Number(payload?.id);
+    const motivo = String(payload?.motivo || '').trim().toUpperCase();
+    if (!Number.isInteger(id) || id <= 0) throw new Error('Falta el id de la cuenta');
+    if (!motivo) throw new Error('Falta el motivo de la reactivación');
+    const cu = getCurrentUser();
+    const queryRunner = dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+    try {
+      const m = queryRunner.manager;
+      const cpc = await m.findOne(CuentaPorCobrar, { where: { id }, relations: ['cliente'] });
+      if (!cpc) throw new Error(`CuentaPorCobrar ${id} no encontrada`);
+      await bloquearCpcPg(m, [cpc]);
+      const razon = await razonNoReactivable(m, cpc);
+      if (razon) throw new Error(RAZON_NO_REACTIVABLE[razon]);
+      await reactivarCpcEnTx(m, cpc, motivo, cu);
+      await queryRunner.commitTransaction();
+      return { success: true };
+    } catch (error) {
+      await queryRunner.rollbackTransaction();
+      console.error('Error reactivando cuenta por cobrar:', error);
+      throw error;
+    } finally {
+      await queryRunner.release();
+    }
+  });
+
+  /**
+   * #380: reactiva en lote las CPC CANCELADAS de los `ids` indicados (solo por
+   * ids: por cliente revivirían deudas viejas). Misma forma que
+   * `cancelar-cpc-lote`: una transacción, `simular` deshace y la real exige
+   * `esperado: { cantidad, total }` igual a la simulación.
+   */
+  ipcMain.handle('reactivar-cpc-lote', async (_event, payload: any) => {
+    await ensurePermission(dataSource, getCurrentUser, 'CPC_CANCELAR');
+    const p = payload || {};
+    const motivo = String(p.motivo || '').trim().toUpperCase();
+    if (!motivo) throw new Error('Falta el motivo de la reactivación');
+    const ids = [...new Set((Array.isArray(p.ids) ? p.ids : []).map(Number).filter((n: number) => Number.isInteger(n) && n > 0))] as number[];
+    if (!ids.length) throw new Error('Indicá ids');
+    if (ids.length > CPC_LOTE_TOPE) throw new Error(`Son ${ids.length} CPC: el tope por llamada es ${CPC_LOTE_TOPE}`);
+    const simular = p.simular === true;
+    if (!simular) {
+      const e = p.esperado;
+      if (!e || !Number.isFinite(Number(e.cantidad)) || !Number.isFinite(Number(e.total))) {
+        throw new Error('Falta esperado: { cantidad, total } de la simulación');
+      }
+    }
+    const cu = getCurrentUser();
+    const queryRunner = dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+    try {
+      const m = queryRunner.manager;
+      const encontradas = await m.find(CuentaPorCobrar, { where: { id: In(ids) }, relations: ['cliente', 'moneda'] });
+      await bloquearCpcPg(m, encontradas);
+      const mapa = new Map(encontradas.map((c) => [c.id, c]));
+      const saltadas: any[] = [];
+      const candidatas: CuentaPorCobrar[] = [];
+      for (const id of [...ids].sort((a, b) => a - b)) {
+        const c = mapa.get(id);
+        if (!c) { saltadas.push({ id, clienteId: null, monto: 0, razon: 'NO_EXISTE' }); continue; }
+        const razon = await razonNoReactivable(m, c);
+        if (razon) saltadas.push({ id, clienteId: c.cliente?.id ?? null, monto: Number(c.montoTotal), razon });
+        else candidatas.push(c);
+      }
+      const total = round2(candidatas.reduce((s, c) => s + Number(c.montoTotal), 0));
+      if (!simular && (Number(p.esperado.cantidad) !== candidatas.length || round2(Number(p.esperado.total)) !== total)) {
+        throw new Error(`No coincide con la simulación: hoy son ${candidatas.length} CPC por ${total}, se esperaba ${p.esperado.cantidad} por ${p.esperado.total}. Volvé a simular.`);
+      }
+      const reactivadas: any[] = [];
+      for (const c of candidatas) {
+        await reactivarCpcEnTx(m, c, motivo, cu);
+        reactivadas.push({ id: c.id, clienteId: c.cliente?.id ?? null, monedaId: (c.moneda as any)?.id ?? null, monto: Number(c.montoTotal), descripcion: c.descripcion });
+      }
+      const resultado = { simulado: simular, motivo, cantidadReactivadas: reactivadas.length, total, reactivadas, saltadas };
+      if (simular) throw new SimulacionCpcLote(resultado);
+      await queryRunner.commitTransaction();
+      return resultado;
+    } catch (error) {
+      await queryRunner.rollbackTransaction();
+      if (error instanceof SimulacionCpcLote) return error.resultado;
+      console.error('Error en reactivar-cpc-lote:', error);
       throw error;
     } finally {
       await queryRunner.release();
@@ -461,6 +806,7 @@ export function registerCuentasPorCobrarHandlers(
     await queryRunner.startTransaction();
     try {
       const cuotaId: number = payload.cuotaId;
+      await asegurarNoEsDeudaDeRed(queryRunner.manager, { cpcCuotaId: cuotaId });
       const montoCobrar: number = Number(payload.montoCobrar);
       const esBanco: boolean = payload.fuente === 'CUENTA_BANCARIA';
       const cajaMayorId: number = payload.cajaMayorId;
@@ -806,16 +1152,7 @@ export function registerCuentasPorCobrarHandlers(
           : await manager.query('SELECT id FROM clientes WHERE id = ?', [Number(clienteId)]);
         if (!lock?.length) return null;
 
-        const movimientos = await manager.getRepository(MovimientoCliente).find({ where: { cliente: { id: clienteId } } });
-        let total = 0;
-        for (const m of movimientos) {
-          if (m.tipo === MovimientoClienteTipo.CARGO || m.tipo === MovimientoClienteTipo.AJUSTE_POSITIVO) {
-            total += Number(m.monto);
-          } else if (m.tipo === MovimientoClienteTipo.PAGO || m.tipo === MovimientoClienteTipo.AJUSTE_NEGATIVO) {
-            total -= Number(m.monto);
-          }
-        }
-        total = +total.toFixed(2);
+        const total = await saldoPorMovimientos(manager, clienteId);
         // UPDATE de la columna sola (no `save()` del cliente entero).
         await manager.update(Cliente, { id: clienteId }, { saldoActual: total });
         return total;
@@ -824,6 +1161,120 @@ export function registerCuentasPorCobrarHandlers(
     } catch (error) {
       console.error(`Error recalculando saldo cliente ${clienteId}:`, error);
       throw error;
+    }
+  });
+
+  /**
+   * Une dos fichas de la misma persona: pasa al destino las CPC (con sus cuotas),
+   * los movimientos y las ventas del origen, lo deja en los convenios del origen,
+   * recalcula los dos saldos y desactiva el origen. Una sola transacción.
+   * Con `simular: true` corre todo y deshace al final; la real exige
+   * `esperado: { saldoDestino }` igual al de la simulación. Devuelve `respaldo`
+   * (ids movidos y estado previo) para poder volver atrás.
+   */
+  ipcMain.handle('fusionar-clientes', async (_event, payload: any) => {
+    await ensurePermission(dataSource, getCurrentUser, 'CPC_GESTIONAR');
+    const p = payload || {};
+    const origenId = Number(p.origenId);
+    const destinoId = Number(p.destinoId);
+    if (!Number.isInteger(origenId) || origenId <= 0 || !Number.isInteger(destinoId) || destinoId <= 0) {
+      throw new Error('Indicá origenId y destinoId');
+    }
+    if (origenId === destinoId) throw new Error('El origen y el destino son el mismo cliente');
+    const simular = p.simular === true;
+    if (!simular && !Number.isFinite(Number(p.esperado?.saldoDestino))) {
+      throw new Error('Falta esperado: { saldoDestino } de la simulación');
+    }
+    const motivo = String(p.motivo || '').trim().toUpperCase() || null;
+
+    const queryRunner = dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+    try {
+      const m = queryRunner.manager;
+      const pg = (dataSource.options.type as string) === 'postgres';
+      const ph = (i: number) => (pg ? `$${i}` : '?');
+      // Mismo lock que los cobros (#190/#350): un cobro concurrente espera.
+      if (pg) await m.query('SELECT id FROM clientes WHERE id = ANY($1) ORDER BY id FOR UPDATE', [[origenId, destinoId]]);
+
+      const ficha = async (id: number) => {
+        const c = await m.findOne(Cliente, { where: { id }, relations: ['persona'] });
+        if (!c) return null;
+        const pe: any = (c as any).persona;
+        return {
+          id, nombre: pe ? [pe.nombre, pe.apellido].filter(Boolean).join(' ') : null,
+          documento: pe?.documento ?? null, activo: !!c.activo, saldo: Number(c.saldoActual ?? 0),
+        };
+      };
+      const origen = await ficha(origenId);
+      const destino = await ficha(destinoId);
+      if (!origen) throw new Error(`Cliente ${origenId} (origen) no encontrado`);
+      if (!destino) throw new Error(`Cliente ${destinoId} (destino) no encontrado`);
+      if (!destino.activo) throw new Error(`El cliente ${destinoId} (destino) está inactivo`);
+
+      const ids = async (tabla: string, col = 'id') =>
+        (await m.query(`SELECT ${col} AS id FROM ${tabla} WHERE cliente_id = ${ph(1)} ORDER BY ${col}`, [origenId]))
+          .map((f: any) => Number(f.id));
+      const cpcIds = await ids('cuentas_por_cobrar');
+      const movimientoIds = await ids('movimientos_cliente');
+      const ventaIds = await ids('ventas');
+      const convenioIds = await ids('cliente_convenios', 'convenio_id');
+      const conveniosDestino = await m.query(`SELECT convenio_id AS id FROM cliente_convenios WHERE cliente_id = ${ph(1)}`, [destinoId]);
+      const yaEnDestino = new Set(conveniosDestino.map((f: any) => Number(f.id)));
+      const activas = await m.find(CuentaPorCobrar, { where: { cliente: { id: origenId }, estado: CuentaPorCobrarEstado.ACTIVO } });
+      const pendienteActivas = round2(activas.reduce((s, c) => s + Number(c.montoTotal) - Number(c.montoCobrado), 0));
+      const cuotas = cpcIds.length
+        ? await m.count(CuentaPorCobrarCuota, { where: { cuentaPorCobrar: { id: In(cpcIds) } } as any })
+        : 0;
+
+      const respaldo = {
+        origenId, destinoId, cpcIds, movimientoIds, ventaIds, convenioIds,
+        conveniosAgregadosAlDestino: convenioIds.filter((c: number) => !yaEnDestino.has(c)),
+        origen: { activo: origen.activo, saldoActual: origen.saldo },
+        destino: { activo: destino.activo, saldoActual: destino.saldo },
+      };
+
+      const mover = (ent: any) => m.createQueryBuilder().update(ent)
+        .set({ cliente: { id: destinoId } } as any).where('cliente_id = :o', { o: origenId }).execute();
+      await mover(CuentaPorCobrar);
+      await mover(MovimientoCliente);
+      await mover(Venta);
+      for (const c of respaldo.conveniosAgregadosAlDestino) {
+        await m.query(`INSERT INTO cliente_convenios (cliente_id, convenio_id) VALUES (${ph(1)}, ${ph(2)})`, [destinoId, c]);
+      }
+      await m.query(`DELETE FROM cliente_convenios WHERE cliente_id = ${ph(1)}`, [origenId]);
+
+      const saldoOrigen = await saldoPorMovimientos(m, origenId);
+      const saldoDestino = await saldoPorMovimientos(m, destinoId);
+      await m.update(Cliente, { id: origenId }, { saldoActual: saldoOrigen, activo: false });
+      await m.update(Cliente, { id: destinoId }, { saldoActual: saldoDestino });
+
+      if (!simular && round2(Number(p.esperado.saldoDestino)) !== saldoDestino) {
+        throw new Error(`No coincide con la simulación: el saldo del destino queda en ${saldoDestino}, se esperaba ${p.esperado.saldoDestino}. Volvé a simular.`);
+      }
+
+      const resultado = {
+        simulado: simular, motivo,
+        origen: { ...origen, saldoAntes: origen.saldo, saldoDespues: saldoOrigen, activoDespues: false },
+        destino: { ...destino, saldoAntes: destino.saldo, saldoDespues: saldoDestino },
+        movidos: {
+          cpc: cpcIds.length, cpcActivas: activas.length, pendienteCpcActivas: pendienteActivas, cuotas,
+          movimientos: movimientoIds.length, ventas: ventaIds.length,
+          conveniosAgregadosAlDestino: respaldo.conveniosAgregadosAlDestino.length,
+        },
+        respaldo,
+      };
+      if (simular) throw new SimulacionFusion(resultado);
+      await queryRunner.commitTransaction();
+      console.log(`[fusionar-clientes] ${origenId} -> ${destinoId}${motivo ? ` (${motivo})` : ''}: ${JSON.stringify(resultado.movidos)}`);
+      return resultado;
+    } catch (error) {
+      await queryRunner.rollbackTransaction();
+      if (error instanceof SimulacionFusion) return error.resultado;
+      console.error('Error en fusionar-clientes:', error);
+      throw error;
+    } finally {
+      await queryRunner.release();
     }
   });
 
@@ -867,6 +1318,11 @@ export function registerCuentasPorCobrarHandlers(
       if (!venta) throw new Error(`Venta ${data.ventaId} no encontrada`);
       if (venta.estado === VentaEstado.CONCLUIDA) throw new Error('La venta ya está concluida');
       if (venta.estado === VentaEstado.CANCELADA) throw new Error('La venta está cancelada');
+      // F8b: un pedido web a cuenta ya generó su deuda al aceptarse. Cobrarlo otra vez a crédito
+      // duplicaría la cuenta por cobrar y el saldo del cliente.
+      if (await ventaTieneCpcActiva(queryRunner.manager, venta.id)) {
+        throw new Error('La venta ya tiene una cuenta por cobrar (pedido web a cuenta): finalizala sin cobrar de nuevo.');
+      }
       // Invariante de caja: cerrar a crédito crea el `Pago` con `caja: venta.caja`
       // (más abajo), así que esa caja tiene que estar abierta. Corre dentro de la
       // transacción del cobro, no opt-in como el gate de terminal.
@@ -875,6 +1331,8 @@ export function registerCuentasPorCobrarHandlers(
         contexto: 'cobrar-venta-credito',
       });
 
+      // F8b: la fila del cliente se toma (Postgres) para no cruzarse con la deuda de un pedido web.
+      await clienteBloqueado(queryRunner.manager, Number(data.clienteId));
       const cliente = await clienteRepo.findOne({ where: { id: data.clienteId } });
       if (!cliente) throw new Error(`Cliente ${data.clienteId} no encontrado`);
       if (!cliente.activo) throw new Error('El cliente está inactivo');
@@ -883,19 +1341,24 @@ export function registerCuentasPorCobrarHandlers(
       const montoTotal = Number(data.montoTotal);
       if (!montoTotal || montoTotal <= 0) throw new Error('El monto debe ser mayor a cero');
 
-      // Validar límite de crédito (warning si excede, salvo que se fuerce)
+      // G4 v2 (#381): cliente vinculado por la red → respeta su LIMITE_ASIGNADO; sin conexión vende igual con aviso.
+      const avisoRed = await gateCreditoRed(queryRunner.manager, cliente.id, montoTotal, Number(cliente.saldoActual) || 0);
+
+      // Límite de crédito (decisión 2026-11-09): se respeta siempre. Sin límite cargado no hay
+      // crédito, y pasarse no se puede aprobar «igual» (antes avisaba y se forzaba).
       const limite = Number(cliente.limite_credito) || 0;
-      const saldoAct = Number(cliente.saldoActual) || 0;
-      const saldoFinal = saldoAct + montoTotal;
-      if (limite > 0 && saldoFinal > limite && !data.forzar) {
-        return {
-          success: false,
-          requiereConfirmacion: true,
-          message: `El saldo proyectado (${saldoFinal.toFixed(2)}) excede el límite de crédito (${limite.toFixed(2)})`,
-          saldoActual: saldoAct,
-          saldoProyectado: saldoFinal,
-          limite,
-        };
+      // Decisión 16/12/2026: lo que ya descuenta una liquidación aprobada no ocupa crédito.
+      const saldoAct = await saldoQueOcupaCredito(queryRunner.manager, cliente);
+      if (limite <= 0) {
+        throw new Error('El cliente no tiene límite de crédito: cargale un límite en su ficha para vender a crédito.');
+      }
+      // F8b: los pedidos web a cuenta todavía sin aceptar ya comprometieron parte del límite.
+      const reservadoTienda = await reservadoWeb(queryRunner.manager, cliente.id);
+      const saldoFinal = saldoAct + reservadoTienda + montoTotal;
+      if (saldoFinal > limite + 0.005) {
+        throw new Error(`No alcanza el crédito: el saldo quedaría en ${saldoFinal.toFixed(0)} y el límite es ${limite.toFixed(0)}`
+          + (reservadoTienda > 0 ? ` (incluye ${reservadoTienda.toFixed(0)} de pedidos web a cuenta sin aceptar)` : '')
+          + `. Disponible: ${Math.max(0, limite - saldoAct - reservadoTienda).toFixed(0)}.`);
       }
 
       // Get-or-create FormaPago "CREDITO" (la venta a crédito se registra con
@@ -952,6 +1415,8 @@ export function registerCuentasPorCobrarHandlers(
       venta.fechaCierre = new Date();
       await setEntityUserTracking(dataSource, venta, cu?.id, true);
       await queryRunner.manager.save(Venta, venta);
+      // Mesa de la tienda cobrada a crédito: sus pedidos online quedan entregados.
+      await sincronizarPedidosPorCierreDeVenta(queryRunner.manager, venta.id, VentaEstado.CONCLUIDA);
 
       // Cerrar la cuenta de una mesa cambia su ocupacion. Este handler NO pasa
       // por `updateVenta`, asi que tiene que resincronizar el cache
@@ -993,6 +1458,8 @@ export function registerCuentasPorCobrarHandlers(
       });
       await setEntityUserTracking(dataSource, cpcEntity, cu?.id, false);
       const cpcSaved = await queryRunner.manager.save(CuentaPorCobrar, cpcEntity);
+      // G4 v2: copia VENDEDORA + VENTA_CONVENIO en la misma transacción del cobro (no hace nada si no es de la red).
+      await crearVentaRedEnCobro(queryRunner.manager, venta, cliente, cpcSaved);
 
       for (let i = 0; i < cantidadCuotas; i++) {
         const venc = new Date(fechaInicio);
@@ -1043,9 +1510,18 @@ export function registerCuentasPorCobrarHandlers(
       // La impresión es opt-in: solo si el usuario pidió imprimir en el diálogo
       // de cobro (por defecto NO). Si no se desea el pagaré, tampoco se imprime
       // el ticket de venta.
+      //
+      // Las fichas de cantina van FUERA de ese `if`: una venta directa a
+      // crédito sin pagaré igual entrega fichas. Corre post-commit (estamos
+      // después de `commitTransaction`), así el claim ve la venta CONCLUIDA.
+      // Orden en la térmica: ticket, pagaré, fichas.
       const imprimirPagare = data?.imprimirPagare === true;
-      if (imprimirPagare) {
-        setImmediate(async () => {
+      // El pagaré lo firma el cliente donde se cobra: sale en la impresora de la
+      // terminal que hizo el cobro (p. ej. la del delivery). Si esa terminal no
+      // tiene impresora, `getPrinterByRol` cae a la general, como antes.
+      const dispositivoCobro = resolveRequestDeviceId(_event) ?? undefined;
+      setImmediate(async () => {
+        if (imprimirPagare) {
           try {
             const pdvConfig = await dataSource.getRepository(PdvConfig).findOne({ where: {} });
             if (pdvConfig?.autoImprimirTicketVenta) {
@@ -1053,14 +1529,15 @@ export function registerCuentasPorCobrarHandlers(
             }
             // Pequeña pausa para que el ticket salga primero en la térmica.
             await new Promise(r => setTimeout(r, 600));
-            await printPagareCpcTicketInternal(dataSource, cpcSaved.id);
+            await printPagareCpcTicketInternal(dataSource, cpcSaved.id, { dispositivoId: dispositivoCobro });
           } catch (e: any) {
             console.warn('[cobrar-venta-credito] auto-print:', e?.message || e);
           }
-        });
-      }
+        }
+        await imprimirFichasSiCorresponde(dataSource, venta.id);
+      });
 
-      return { success: true, ventaId: venta.id, cpcId: cpcSaved.id };
+      return { success: true, ventaId: venta.id, cpcId: cpcSaved.id, avisoRed };
     } catch (error) {
       await queryRunner.rollbackTransaction();
       console.error('Error cobrar-venta-credito:', error);

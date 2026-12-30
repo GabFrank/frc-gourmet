@@ -16,7 +16,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { drMensajeError } from '../disciplina-api.service';
 
-export type DrCampoTipo = 'texto' | 'textarea' | 'numero' | 'entero' | 'select' | 'bool' | 'hora' | 'json';
+/** 'seccion': título de un bloque (no es un control). 'fijo': valor mostrado deshabilitado, no se manda. */
+export type DrCampoTipo = 'texto' | 'textarea' | 'numero' | 'entero' | 'select' | 'bool' | 'hora' | 'json' | 'seccion' | 'fijo';
 
 export interface DrOpcion { valor: any; label: string }
 
@@ -81,11 +82,16 @@ export class DrFormDialogComponent {
     this.esEdicion = !!data.valor?.id;
     this.campos = data.campos.map((c) => ({
       ...c,
-      claseAncho: c.ancho === 'completo' || c.tipo === 'textarea' || c.tipo === 'json' ? 'campo completo' : 'campo',
+      claseAncho: c.ancho === 'completo' || c.tipo === 'textarea' || c.tipo === 'json' || c.tipo === 'seccion' ? 'campo completo' : 'campo',
       esRequerido: !!c.requerido && !(this.esEdicion && c.mantenerSiVacio),
     }));
     const controles: Record<string, any> = {};
     for (const c of this.campos) {
+      if (c.tipo === 'seccion') continue;
+      if (c.tipo === 'fijo') {
+        controles[c.key] = [{ value: c.defecto ?? '', disabled: true }];
+        continue;
+      }
       controles[c.key] = [this.valorInicial(c), this.validadores(c)];
     }
     this.form = this.fb.group(controles);
@@ -95,6 +101,8 @@ export class DrFormDialogComponent {
     const v = this.data.valor?.[c.key];
     if (!this.data.valor) return c.defecto ?? (c.tipo === 'bool' ? false : null);
     if (c.relacion) return v && typeof v === 'object' ? v.id ?? null : v ?? null;
+    // Campo nuevo en un registro viejo (vino sin valor): proponer el defecto.
+    if ((v === null || v === undefined) && c.tipo === 'select' && c.defecto !== undefined) return c.defecto;
     if (c.tipo === 'bool') return !!v;
     if (c.tipo === 'numero' || c.tipo === 'entero') return v === null || v === undefined ? null : Number(v);
     if (c.tipo === 'json') return v ? (typeof v === 'string' ? v : JSON.stringify(v)) : '';
@@ -120,6 +128,7 @@ export class DrFormDialogComponent {
     const payload: any = { ...(this.data.fijos ?? {}) };
     if (this.data.valor?.id) payload.id = this.data.valor.id;
     for (const c of this.campos) {
+      if (c.tipo === 'seccion' || c.tipo === 'fijo') continue;
       let v = this.form.value[c.key];
       const vacio = v === null || v === undefined || v === '';
       if (vacio && this.esEdicion && c.mantenerSiVacio) continue;
