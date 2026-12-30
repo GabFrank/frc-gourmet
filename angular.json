@@ -183,6 +183,7 @@
               "projects/mobile/src/sw.js"
             ],
             "styles": [
+              "node_modules/leaflet/dist/leaflet.css",
               "projects/mobile/src/styles.scss"
             ],
             "scripts": [],
@@ -191,7 +192,8 @@
               "react-native-sqlite-storage",
               "debug",
               "buffer",
-              "sha.js"
+              "sha.js",
+              "leaflet"
             ]
           },
           "configurations": {

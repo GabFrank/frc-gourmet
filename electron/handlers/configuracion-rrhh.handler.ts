@@ -41,6 +41,9 @@ const SEED_CONFIG: SeedItem[] = [
   // Disciplina y Reconocimiento (DR)
   { clave: 'DR_VOTACION_MIN_VOTANTES', valor: '4', tipo: ConfiguracionRrhhTipo.NUMBER, descripcion: 'Minimo de votantes para mostrar resultados de una encuesta anonima y premiar por votacion (si no se alcanza, el premio queda desierto)' },
   { clave: 'DR_TOPE_DESCUENTO_MENSUAL', valor: '0', tipo: ConfiguracionRrhhTipo.NUMBER, descripcion: 'Tope mensual (PYG) de multas DR por funcionario; lo que excede pasa a los meses siguientes. 0 = sin tope' },
+  // Solicitudes del funcionario desde la app (PLAN-solicitudes-funcionario). Llega apagado.
+  { clave: 'SOLICITUDES_ACTIVAS', valor: 'false', tipo: ConfiguracionRrhhTipo.BOOLEAN, descripcion: 'Permitir que los funcionarios pidan vales desde la app. Apagado solo bloquea pedir: lo abierto se sigue resolviendo' },
+  { clave: 'VALE_SOLICITUD_PORCENTAJE_MAX', valor: '50', tipo: ConfiguracionRrhhTipo.NUMBER, descripcion: 'Tope del vale pedido por la app: % del salario base por mes, menos lo ya pedido en el mes' },
   // Productos / recetas
   { clave: 'PORCENTAJE_COSTO_SUGERIDO', valor: '35', tipo: ConfiguracionRrhhTipo.NUMBER, descripcion: 'Porcentaje del precio final que representa el costo, para sugerir precio en recetas. Ej: 35 => el costo es 35% del precio, precio sugerido = costo / 0.35' },
   // Reconocimiento facial (fichaje de asistencia)

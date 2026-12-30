@@ -3,7 +3,9 @@ import { CommonModule } from '@angular/common';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { from } from 'rxjs';
+import { ftCall } from '../funciones-tareas/ft-mobile.utils';
 import { RepositoryService } from '@frc/shared-core';
 
 interface NotifVM {
@@ -23,7 +25,10 @@ function rutaInterna(u: unknown): string | null {
   return s.startsWith('/') && !s.startsWith('//') ? s : null;
 }
 
-/** Vista (solo lectura) de Notificaciones RRHH. */
+/**
+ * Vista (solo lectura) de Notificaciones RRHH. Con `data.propias` (ruta /rrhh/mis-avisos) muestra solo los avisos
+ * del usuario logueado (funcionario sin RRHH_NOTIFICACIONES_VER) y los marca leídos al abrirlos.
+ */
 @Component({
   selector: 'app-notificaciones-list',
   standalone: true,
@@ -34,13 +39,15 @@ function rutaInterna(u: unknown): string | null {
 export class NotificacionesListPage implements OnInit {
   private readonly repo = inject(RepositoryService);
   private readonly router = inject(Router);
+  private readonly propias = !!inject(ActivatedRoute).snapshot.data?.['propias'];
 
   items: NotifVM[] = [];
   loading = true;
   error: string | null = null;
 
   ngOnInit(): void {
-    this.repo.getNotificacionesRrhh().subscribe({
+    const fuente = this.propias ? from(ftCall('mis-notificaciones-rrhh')) : this.repo.getNotificacionesRrhh();
+    fuente.subscribe({
       next: (data: any) => {
         const arr: any[] = Array.isArray(data) ? data : data?.data || data?.items || [];
         this.items = arr.map((n: any) => ({
@@ -62,6 +69,10 @@ export class NotificacionesListPage implements OnInit {
   }
 
   abrir(n: NotifVM): void {
+    if (this.propias && !n.leida) {
+      n.leida = true;
+      ftCall('marcar-mi-notificacion-leida', n.id).catch(() => undefined);
+    }
     if (n.accionUrl) this.router.navigateByUrl(n.accionUrl);
   }
 }

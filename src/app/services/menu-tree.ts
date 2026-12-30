@@ -57,6 +57,7 @@ import { ListTurnosComponent } from 'src/app/pages/rrhh/turnos/list-turnos.compo
 import { ListUsuariosComponent } from 'src/app/pages/personas/usuarios/list-usuarios.component';
 import { ListVacacionesComponent } from 'src/app/pages/rrhh/vacaciones/list-vacaciones.component';
 import { ListValesComponent } from 'src/app/pages/rrhh/vales/list-vales.component';
+import { ListSolicitudesComponent } from 'src/app/pages/rrhh/solicitudes/list-solicitudes.component';
 import { ModeConfigComponent } from 'src/app/pages/configuracion/mode-config/mode-config.component';
 import { ProductosDashboardComponent } from 'src/app/pages/productos/dashboard/productos-dashboard.component';
 import { ReportesRrhhPageComponent } from 'src/app/pages/rrhh/reportes/reportes-rrhh-page.component';
@@ -454,6 +455,9 @@ export const MENU_TREE: MenuNode[] = [
           { id: 'vales', label: 'Vales', icon: 'receipt_long', permiso: 'RRHH_VALE_CREAR',
             keywords: ['vales', 'adelantos'],
             action: { component: ListValesComponent, title: 'Vales', tabId: 'vales-tab', data: NAV } },
+          { id: 'solicitudes-rrhh', label: 'Solicitudes', icon: 'inbox', permiso: 'RRHH_SOLICITUD_GESTIONAR',
+            keywords: ['solicitudes', 'pedidos', 'vales', 'app', 'funcionarios'],
+            action: { component: ListSolicitudesComponent, title: 'Solicitudes', tabId: 'solicitudes-rrhh-tab', data: NAV } },
           { id: 'prestamos-func', label: 'Préstamos', icon: 'account_balance', permiso: 'RRHH_PRESTAMO_OTORGAR',
             keywords: ['prestamos', 'creditos'],
             action: { component: ListPrestamosFuncionariosComponent, title: 'Prestamos a funcionarios', tabId: 'prestamos-func-tab', data: NAV } },

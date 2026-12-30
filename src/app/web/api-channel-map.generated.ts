@@ -3,7 +3,7 @@
  * AUTO-GENERADO por scripts/generate-mobile-api-map.js — NO editar a mano.
  * Mapa método de window.api → canal IPC (extraído de preload.ts).
  * Regenerar tras tocar preload.ts: `node scripts/generate-mobile-api-map.js`.
- * Total: 928 métodos.
+ * Total: 935 métodos.
  */
 export const API_CHANNEL_MAP: Record<string, string> = {
   "abrirCajaDesdeConteo": "abrir-caja-desde-conteo",
@@ -359,6 +359,9 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "facturaImportPickFile": "factura-import-pick-file",
   "facturaImportProcess": "factura-import-process",
   "facturaImportReprocess": "factura-import-reprocess",
+  "fichaGet": "ficha-get",
+  "fichaGuardar": "ficha-guardar",
+  "fichaVerificar": "ficha-verificar",
   "ficharFacial": "fichar-facial",
   "fijarMontoAguinaldo": "fijar-monto-aguinaldo",
   "finalizarAjusteCaja": "finalizar-ajuste-caja",
@@ -809,6 +812,10 @@ export const API_CHANNEL_MAP: Record<string, string> = {
   "setPresentacionPrincipal": "set-presentacion-principal",
   "setRecetaFaseIngredientes": "set-receta-fase-ingredientes",
   "setRolePermissions": "set-role-permissions",
+  "solAprobar": "sol-aprobar",
+  "solBandeja": "sol-bandeja",
+  "solConsultar": "sol-consultar",
+  "solRechazar": "sol-rechazar",
   "sugerirConciliacionPos": "sugerir-conciliacion-pos",
   "testPrinterConnection": "test-printer-connection",
   "togglePresentacionActivo": "toggle-presentacion-activo",

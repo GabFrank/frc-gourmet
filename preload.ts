@@ -3260,6 +3260,28 @@ contextBridge.exposeInMainWorld('api', {
   createPagoJornal: async (data: any): Promise<any[]> => {
     return await ipcRenderer.invoke('create-pago-jornal', data);
   },
+  // Solicitudes del funcionario y ficha completa (PLAN-solicitudes-funcionario)
+  solBandeja: async (filtros?: any): Promise<any> => {
+    return await ipcRenderer.invoke('sol-bandeja', filtros);
+  },
+  solConsultar: async (id: number, texto: string): Promise<any> => {
+    return await ipcRenderer.invoke('sol-consultar', id, texto);
+  },
+  solRechazar: async (id: number, motivo: string): Promise<any> => {
+    return await ipcRenderer.invoke('sol-rechazar', id, motivo);
+  },
+  solAprobar: async (id: number, comentario?: string): Promise<any> => {
+    return await ipcRenderer.invoke('sol-aprobar', id, comentario);
+  },
+  fichaGet: async (funcionarioId: number): Promise<any> => {
+    return await ipcRenderer.invoke('ficha-get', funcionarioId);
+  },
+  fichaGuardar: async (funcionarioId: number, data: any): Promise<any> => {
+    return await ipcRenderer.invoke('ficha-guardar', funcionarioId, data);
+  },
+  fichaVerificar: async (funcionarioId: number): Promise<any> => {
+    return await ipcRenderer.invoke('ficha-verificar', funcionarioId);
+  },
   getJornalerosPdv: async (): Promise<any> => {
     return await ipcRenderer.invoke('get-jornaleros-pdv');
   },

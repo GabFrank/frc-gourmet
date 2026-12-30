@@ -19,6 +19,9 @@ const SEED_PERMISOS: Array<{ codigo: string; descripcion: string; modulo: string
   // RRHH - Vales / Adelantos / Préstamos
   { codigo: 'RRHH_VALE_VER', descripcion: 'Ver detalle de vales y adelantos', modulo: 'RRHH' },
   { codigo: 'RRHH_VALE_CREAR', descripcion: 'Crear vales/adelantos', modulo: 'RRHH' },
+  { codigo: 'RRHH_SOLICITUD_PROPIA', descripcion: 'Completar mi ficha y hacer mis solicitudes (vale) desde la app', modulo: 'RRHH' },
+  { codigo: 'RRHH_SOLICITUD_GESTIONAR', descripcion: 'Aprobar, rechazar o consultar solicitudes de funcionarios', modulo: 'RRHH' },
+  { codigo: 'RRHH_FICHA_SALUD_VER', descripcion: 'Ver datos de salud de la ficha (grupo sanguíneo, condiciones)', modulo: 'RRHH' },
   { codigo: 'RRHH_VALE_CONFIRMAR', descripcion: 'Confirmar vales/adelantos', modulo: 'RRHH' },
   { codigo: 'RRHH_VALE_ANULAR', descripcion: 'Anular vales/adelantos', modulo: 'RRHH' },
   { codigo: 'RRHH_PRESTAMO_OTORGAR', descripcion: 'Otorgar préstamos a funcionarios', modulo: 'RRHH' },
