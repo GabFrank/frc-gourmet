@@ -32,6 +32,7 @@ const RRHH_ITEMS: SectionItem[] = [
   { label: 'Votaciones', icon: 'how_to_vote', path: '/rrhh/disciplina/votacion', enabled: true, permiso: 'RRHH_DR_VOTAR' },
   { label: 'Mis resultados', icon: 'leaderboard', path: '/rrhh/disciplina/mis-resultados', enabled: true, permiso: ['RRHH_DR_VOTAR', 'RRHH_DR_MIS_DATOS'] },
   { label: 'Mi resumen', icon: 'insights', path: '/rrhh/disciplina/mi-resumen', enabled: true, permiso: 'RRHH_DR_MIS_DATOS' },
+  { label: 'Mis créditos', icon: 'account_balance_wallet', path: '/rrhh/mis-creditos', enabled: true, permiso: 'RRHH_DR_MIS_DATOS' },
   { label: 'Aprobaciones DR', icon: 'rule', path: '/rrhh/disciplina/aprobaciones', enabled: true, permiso: 'RRHH_DR_APROBAR' },
   // Funciones y tareas (FT) — fase 4 mobile. Configuración y tablero están en desktop.
   { label: 'Mis tareas', icon: 'task_alt', path: '/rrhh/mis-tareas', enabled: true, permiso: 'RRHH_FT_MARCAR_PROPIAS' },
@@ -810,6 +811,12 @@ export const routes: Routes = [
         canActivate: [permisoGuard],
         data: { title: 'Notificaciones', permiso: 'RRHH_NOTIFICACIONES_VER' },
         loadComponent: () => import('./pages/rrhh/notificaciones/notificaciones-list.page').then((m) => m.NotificacionesListPage),
+      },
+      {
+        path: 'rrhh/mis-creditos',
+        canActivate: [permisoGuard],
+        data: { title: 'Mis créditos', permiso: 'RRHH_DR_MIS_DATOS' },
+        loadComponent: () => import('./pages/rrhh/mis-creditos/mis-creditos.page').then((m) => m.MisCreditosPage),
       },
       {
         path: 'rrhh/mi-perfil',
