@@ -8,6 +8,7 @@ import { FacturaItem } from '../../src/app/database/entities/facturacion/factura
 import { FacturacionConfig } from '../../src/app/database/entities/facturacion/facturacion-config.entity';
 import { VentaItem, EstadoVentaItem } from '../../src/app/database/entities/ventas/venta-item.entity';
 import { Venta, VentaEstado } from '../../src/app/database/entities/ventas/venta.entity';
+import { Moneda } from '../../src/app/database/entities/financiero/moneda.entity';
 import { calcularTotalesFactura, excesoSobreVenta, precioUnitarioFacturable, totalLineaFactura } from '../../src/app/shared/utils/factura-totales.util';
 import { setEntityUserTracking } from '../utils/entity.utils';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
@@ -345,7 +346,8 @@ export function registerFacturacionHandlers(
         // #240: los importes salen de las líneas, no del payload (sin líneas,
         // en cero). Solo una llamada vieja sin `items` conserva los del payload.
         if (lineas) {
-          Object.assign(f, calcularTotalesFactura(lineas, lineas.length ? factura?.descuento : 0));
+          const decimales = await decimalesMoneda(manager, cabecera.moneda);
+          Object.assign(f, calcularTotalesFactura(lineas, lineas.length ? factura?.descuento : 0, decimales));
           f.descuento = lineas.length ? Number(factura?.descuento) || 0 : 0;
         }
 
@@ -493,6 +495,17 @@ const CABECERA_FACTURA_PERMITIDA = [
 ];
 
 /**
+ * Decimales de la moneda de la factura (#418), para redondear el IVA. Sin
+ * moneda, o si no se encuentra, 0 (guaraníes): el redondeo de siempre.
+ */
+async function decimalesMoneda(manager: any, moneda: any): Promise<number> {
+  const id = Number(typeof moneda === 'object' ? moneda?.id : moneda) || null;
+  if (!id) return 0;
+  const m: any = await manager.getRepository(Moneda).findOne({ where: { id } });
+  return Number(m?.decimales) || 0;
+}
+
+/**
  * #416: si la factura pasa el total de su venta, o la venta está cancelada,
  * queda en el log. Solo registra: no rechaza (decisión del propietario,
  * 27/12/2026; la «CONSUMISION» con monto a mano es práctica diaria).
@@ -512,7 +525,7 @@ async function registrarSiSuperaVenta(manager: any, factura: any, creada: any, u
     });
     const cobrado = items.reduce((a, vi) => a + Number(vi.cantidad || 0) * precioUnitarioFacturable(vi), 0)
       + (Number(venta.costoDelivery) || 0);
-    const exceso = excesoSobreVenta(creada.total, cobrado);
+    const exceso = excesoSobreVenta(creada.total, cobrado, creada.moneda?.decimales);
     const cancelada = venta.estado === VentaEstado.CANCELADA;
     if (!exceso && !cancelada) return;
     console.warn('[facturacion] Factura por encima de la venta (solo aviso)', JSON.stringify({

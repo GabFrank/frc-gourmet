@@ -39,13 +39,28 @@ console.log('\n[415] IVA con descuento global');
   ok(vacia.iva10 === 0 && vacia.iva5 === 0, 'sin líneas no divide por cero', vacia);
 
   const usd = calcularTotalesFactura([{ cantidad: 1, precioUnitario: 15.5, ivaTipo: 10 }], 0.5);
-  ok(usd.total === 15 && usd.iva10 === Math.round(15 / 11), 'decimales (moneda extranjera)', usd);
+  ok(usd.total === 15 && usd.iva10 === Math.round(15 / 11), 'sin decimales de moneda: IVA entero, como antes', usd);
+
+  // #418: el IVA se redondea a los decimales de la moneda.
+  const usd2 = calcularTotalesFactura([{ cantidad: 1, precioUnitario: 15, ivaTipo: 10 }], 0, 2);
+  ok(usd2.iva10 === 1.36, 'USD (2 decimales): 15 / 11 = 1,36', usd2);
+  const usd5 = calcularTotalesFactura([{ cantidad: 1, precioUnitario: 15.5, ivaTipo: 5 }], 0.5, 2);
+  ok(usd5.iva5 === 0.71 && usd5.total === 15, 'USD 5 % con descuento: 15 / 21 = 0,71', usd5);
+  const pyg = calcularTotalesFactura([{ cantidad: 1, precioUnitario: 110000, ivaTipo: 10 }], 16000, 0);
+  ok(pyg.iva10 === Math.round(94000 / 11), 'guaraníes (0 decimales): igual que antes', pyg);
+  const raro = calcularTotalesFactura([{ cantidad: 1, precioUnitario: 15, ivaTipo: 10 }], 0, 'x');
+  ok(raro.iva10 === 1, 'decimales inválidos caen a 0', raro);
+  const neg = calcularTotalesFactura([{ cantidad: 1, precioUnitario: 15, ivaTipo: 10 }], 0, -2);
+  ok(neg.iva10 === 1, 'decimales negativos caen a 0', neg);
 }
 
 console.log('\n[416] Exceso sobre la venta');
 ok(excesoSobreVenta(118000, 118000) === 0, 'igual: 0');
 ok(excesoSobreVenta(100000, 118000) === 0, 'menor: 0');
 ok(excesoSobreVenta(1000000, 136000) === 864000, 'mayor: la diferencia');
+ok(excesoSobreVenta(100.4, 100) === 0, 'guaraníes: tolerancia 0,5 por defecto');
+ok(excesoSobreVenta(100.4, 100, 2) === 0.4, '#418 USD: 0,40 de más ya avisa');
+ok(excesoSobreVenta(100.004, 100, 2) === 0, '#418 USD: tolerancia 0,005');
 ok(excesoSobreVenta('118000.40', '118000.00') === 0, 'redondeo de medio guaraní: 0');
 ok(excesoSobreVenta(5000, null) === 5000, 'venta sin total: todo es exceso');
 

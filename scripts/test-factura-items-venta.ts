@@ -227,6 +227,18 @@ async function main() {
     ok(!avisos2.some((m) => m.includes('por encima de la venta')), 'igual a la venta: sin aviso', avisos2);
   }
 
+  // ═══════ [P] IVA con los decimales de la moneda (#418) ═══════
+  console.log('\n[P] IVA redondeado a los decimales de la moneda (#418)');
+  {
+    const usd: any = await save(Moneda, { denominacion: 'DOLAR', simbolo: 'US$', principal: false, decimales: 2, activo: true });
+    const f: any = await facturar([{ descripcion: 'CONSUMISION', cantidad: 1, precioUnitario: 15, ivaTipo: 10 }], { moneda: { id: usd.id } });
+    ok(Number(f.iva10) === 1.36, 'USD: IVA 10 % = 1,36 (no 1)', f.iva10);
+    const g: any = await facturar([{ descripcion: 'CONSUMISION', cantidad: 1, precioUnitario: 15, ivaTipo: 10 }]);
+    ok(Number(g.iva10) === 1, 'guaraníes: IVA entero, como siempre', g.iva10);
+    const h: any = await facturar([{ descripcion: 'CONSUMISION', cantidad: 1, precioUnitario: 15, ivaTipo: 10 }], { moneda: null });
+    ok(Number(h.iva10) === 1, 'sin moneda: IVA entero', h.iva10);
+  }
+
   await ds.destroy();
   console.log(`\n[factura-items] ${passed} OK, ${failed} fallas.`);
   process.exit(failed ? 1 : 0);
