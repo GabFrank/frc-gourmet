@@ -22,6 +22,7 @@ Cálculo por empresa par activa:
 - **Disponible** = `max(0, límite − usado)`.
 - Lista: las ventas con pendiente > 0 en esos estados, más recientes primero (tope 100), con comprobante,
   fecha, estado y pendiente. Sin detalle de productos (eso es la #424).
+- `cantidadCompras` = cantidad de abiertas con pendiente > 0 (las mismas que la lista antes del tope).
 - **Usado se calcula sobre TODAS las ventas abiertas** (agregado SQL aparte), nunca sobre la lista topada.
 
 Nota: el saldo que controla la caja de Bodega/Farmacia es el de su propio central; lo que muestra Gourmet
@@ -36,7 +37,8 @@ valor es referencial y que el límite real lo controla la caja de cada empresa.
    `funcionarioDeSesion` (identidad de la sesión, nunca un id que venga del cliente). Solo lectura.
    Se elige `RRHH_DR_MIS_DATOS` porque ya es «ver lo mío», lo tiene el rol COLABORADOR_DR y no depende de
    las solicitudes (que están apagadas). Sin permisos nuevos ni migraciones.
-3. **preload.ts** + regenerar `api-channel-map.generated.ts` (método `redMisCreditos`).
+3. **Sin preload ni api-channel-map**: la PWA llama por el passthrough `callIpc` → `/api/rpc`, igual que los
+   canales dr-*/ft-*/sol-* (decidido al implementar; probado en sandbox con backend real).
 4. **PWA** `projects/mobile`: página nueva `rrhh/mis-creditos` («Mis créditos»), entrada en el menú RRHH
    con el mismo permiso. Una tarjeta por empresa (límite / usado / disponible, barra de uso) y debajo la
    lista de compras abiertas. Estado vacío: «Todavía no tenés crédito habilitado en la red».
