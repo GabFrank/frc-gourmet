@@ -495,11 +495,6 @@ const CABECERA_FACTURA_PERMITIDA = [
 ];
 
 /**
- * #416: si la factura pasa el total de su venta, o la venta está cancelada,
- * queda en el log. Solo registra: no rechaza (decisión del propietario,
- * 27/12/2026; la «CONSUMISION» con monto a mano es práctica diaria).
- */
-/**
  * Decimales de la moneda de la factura (#418), para redondear el IVA. Sin
  * moneda, o si no se encuentra, 0 (guaraníes): el redondeo de siempre.
  */
@@ -510,6 +505,11 @@ async function decimalesMoneda(manager: any, moneda: any): Promise<number> {
   return Number(m?.decimales) || 0;
 }
 
+/**
+ * #416: si la factura pasa el total de su venta, o la venta está cancelada,
+ * queda en el log. Solo registra: no rechaza (decisión del propietario,
+ * 27/12/2026; la «CONSUMISION» con monto a mano es práctica diaria).
+ */
 async function registrarSiSuperaVenta(manager: any, factura: any, creada: any, usuarioId: any): Promise<void> {
   const ventaId = Number(factura?.venta?.id ?? factura?.ventaId ?? factura?.venta_id) || null;
   if (!ventaId || !creada) return;

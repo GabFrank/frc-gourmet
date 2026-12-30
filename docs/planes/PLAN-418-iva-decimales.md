@@ -10,3 +10,5 @@
 **Riesgo.** Para guaraníes y facturas sin moneda (todo lo que emite Don Franco hoy) el resultado es idéntico: el default 0 reproduce `Math.round`. Las columnas `iva10`/`iva5` ya son `decimal(18,2)`.
 
 **Pruebas.** `test:factura-iva-aviso` (casos USD 10 %, 5 % con descuento, PYG, decimales inválidos, tolerancia), `test:factura-items-venta` [P] en SQLite y Postgres (USD 1,36; PYG y sin moneda enteros), tsc, test:all, prueba real cobrar + facturar en copia de Don Franco (la factura en guaraníes tiene que salir igual que antes), CI 4/4.
+
+**Auditoría del diff (1 agente): APROBADO con observaciones, aplicadas.** Comentario de #416 vuelto a su función; tope de decimales en 2 (columnas decimal(18,2)). Queda anotado: si el diálogo de facturar llega a mandar `moneda`, `recalc()` tiene que pasar sus decimales a `calcularTotalesFactura` y `excesoSobreVenta` para que la vista previa coincida con lo guardado. Flotante en ,xx5 exacto (p. ej. 1,005 → 1,00): solo puede salir del reparto del descuento global y es 0,01 de IVA; no se corrige.

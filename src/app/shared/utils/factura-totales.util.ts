@@ -15,11 +15,12 @@ const r2 = (v: number): number => Math.round(v * 100) / 100;
 
 /**
  * Redondeo a los decimales de la moneda (#418): 0 en guaraníes, 2 en USD/BRL.
- * Un valor raro (negativo, no numérico, más de 4) cae a 0, como el guaraní.
+ * Un valor raro (negativo, no numérico, más de 2) cae a 0, como el guaraní:
+ * las columnas de la factura son decimal(18,2).
  */
 const decimalesValidos = (d: any): number => {
   const x = Math.trunc(Number(d));
-  return isFinite(x) && x >= 0 && x <= 4 ? x : 0;
+  return isFinite(x) && x >= 0 && x <= 2 ? x : 0;
 };
 const redondear = (v: number, decimales: any): number => {
   const f = Math.pow(10, decimalesValidos(decimales));
