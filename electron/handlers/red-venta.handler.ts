@@ -4,6 +4,8 @@ import { Usuario } from '../../src/app/database/entities/personas/usuario.entity
 import { ensurePermission } from '../utils/auth.utils';
 import { enTransaccionSiPostgres } from '../utils/tx.utils';
 import * as rv from '../services/red/red-venta.service';
+import { misCreditosRed } from '../services/red/red-mis-creditos';
+import { funcionarioDeSesion } from '../utils/funcionario-sesion.utils';
 
 /** Red de convenios G4 v2 (#381): ventas venta por venta (vendedora y empleadora). */
 export function registerRedVentaHandlers(dataSource: DataSource, getCurrentUser: () => Usuario | null) {
@@ -42,5 +44,11 @@ export function registerRedVentaHandlers(dataSource: DataSource, getCurrentUser:
   });
   ipcMain.handle('red-venta-asignar-limite', async (_e, parId: number, funcionarioId: number, limite: number) => {
     await rrhh(); return tx((m) => rv.asignarLimite(m, Number(parId), Number(funcionarioId), Number(limite)));
+  });
+  /** PWA «Mis créditos» (#425): solo el funcionario de la sesión, nunca un id del cliente. */
+  ipcMain.handle('red-mis-creditos', async () => {
+    const user = await ensurePermission(dataSource, getCurrentUser, 'RRHH_DR_MIS_DATOS');
+    const func = await funcionarioDeSesion(dataSource, user);
+    return misCreditosRed(dataSource, func.id);
   });
 }
