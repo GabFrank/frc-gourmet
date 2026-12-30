@@ -1341,8 +1341,8 @@ export function registerCuentasPorCobrarHandlers(
       const montoTotal = Number(data.montoTotal);
       if (!montoTotal || montoTotal <= 0) throw new Error('El monto debe ser mayor a cero');
 
-      // G4 v2 (#381): cliente vinculado por la red → exige conexión con la empleadora y respeta su LIMITE_ASIGNADO.
-      await gateCreditoRed(queryRunner.manager, cliente.id, montoTotal, Number(cliente.saldoActual) || 0);
+      // G4 v2 (#381): cliente vinculado por la red → respeta su LIMITE_ASIGNADO; sin conexión vende igual con aviso.
+      const avisoRed = await gateCreditoRed(queryRunner.manager, cliente.id, montoTotal, Number(cliente.saldoActual) || 0);
 
       // Límite de crédito (decisión 2026-11-09): se respeta siempre. Sin límite cargado no hay
       // crédito, y pasarse no se puede aprobar «igual» (antes avisaba y se forzaba).
@@ -1537,7 +1537,7 @@ export function registerCuentasPorCobrarHandlers(
         await imprimirFichasSiCorresponde(dataSource, venta.id);
       });
 
-      return { success: true, ventaId: venta.id, cpcId: cpcSaved.id };
+      return { success: true, ventaId: venta.id, cpcId: cpcSaved.id, avisoRed };
     } catch (error) {
       await queryRunner.rollbackTransaction();
       console.error('Error cobrar-venta-credito:', error);

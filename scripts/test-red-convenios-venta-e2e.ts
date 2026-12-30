@@ -9,7 +9,7 @@ import './_electron-mock';
 import * as path from 'path';
 import * as fs from 'fs';
 import Fastify from 'fastify';
-import { DataSource } from 'typeorm';
+import { DataSource, In } from 'typeorm';
 import { getDataSourceOptions } from '../src/app/database/database.config';
 import { registerRedRoutes } from '../electron/server/red-routes';
 import { emitirClaveEntrante, encolar, procesarBandeja, Transporte } from '../electron/services/red/red-convenios.service';
@@ -90,8 +90,10 @@ async function main() {
   await B.getRepository(RedVinculo).insert({ empresaParId: parEnB.id, tipoDoc: 'CI', documentoCanonico: '7654321', idRemoto: '9999', nombre: 'X', version: 1, clienteId: cliPend.id, estado: E.VINCULADO } as any);
 
   console.log('\n[1] Gate de crédito');
-  const sinCon = await err(() => rv.gateCreditoRed(B.manager, cliVin.id, 1000, 0));
-  ok(/Sin conexión con DON FRANCO/.test(sinCon), 'red caída: crédito por convenio rechazado', sinCon);
+  // Decisión 29/12/2026: sin conexión se vende igual con aviso (no lanza).
+  const gate = (monto = 1000, saldo = 0) => rv.gateCreditoRed(B.manager, cliVin.id, monto, saldo);
+  const sinCon = await gate();
+  ok(/Sin conexión con DON FRANCO/.test(String(sinCon)) && /se registró/.test(String(sinCon)), 'red caída: vende igual y devuelve el aviso', sinCon);
   ok(await err(() => rv.gateCreditoRed(B.manager, cliComun.id, 1000, 0)) === '', 'cliente común: sin cambios');
   await B.getRepository(Empresa).update({}, { redConveniosHabilitada: false } as any);
   ok(await err(() => rv.gateCreditoRed(B.manager, cliVin.id, 1000, 0)) === '', 'red apagada: sin cambios');
@@ -99,10 +101,48 @@ async function main() {
   await B.getRepository(Empresa).update({}, { redConveniosHabilitada: true } as any);
   await B.transaction((m) => encolar(m, parEnB.id, 'PING', {}));
   await entregar();
-  ok(await err(() => rv.gateCreditoRed(B.manager, cliVin.id, 1000, 0)) === '', 'con PING OK reciente: pasa');
+  ok(await err(() => rv.gateCreditoRed(B.manager, cliVin.id, 1000, 0)) === '' && (await gate()) === null, 'con PING OK reciente: pasa sin aviso');
   await B.getRepository(RedEnvio).insert({ uuid: crypto.randomUUID(), empresaParId: parEnB.id, tipo: 'PING', payload: '{}', estado: 'ERROR' as any, intentos: 20, proximoIntento: 0 });
-  ok(/Sin conexión/.test(await err(() => rv.gateCreditoRed(B.manager, cliVin.id, 1000, 0))), 'envío trabado en la bandeja: rechazado');
+  ok(/envíos con error/.test(String(await gate())), 'envío trabado en la bandeja: vende igual con aviso de envíos con error');
   await B.getRepository(RedEnvio).delete({ estado: 'ERROR' as any });
+
+  console.log('\n[1b] Latido de conexión (#421)');
+  const envejecer = async () => {
+    await B.query(`UPDATE red_envios SET enviado_en = enviado_en - 600000 WHERE enviado_en IS NOT NULL`);
+    await B.query(`UPDATE red_recibidos SET created_at = '2020-01-01 00:00:00'`);
+  };
+  const pings = async () => B.getRepository(RedEnvio).count({ where: { empresaParId: parEnB.id, tipo: 'PING' } });
+  rv.reiniciarLatidos();
+  await envejecer();
+  ok(/Sin conexión/.test(String(await gate())), 'sin contacto hace 10 min: aviso de sin conexión');
+  const pingsAntes = await pings();
+  ok((await rv.latidoConexion(B, transporte(fA, claveEnA))) === 1, 'latido: manda un PING al par sin contacto');
+  ok((await gate()) === null, 'tras el latido: el crédito por convenio pasa sin aviso');
+  ok((await pings()) === pingsAntes, 'latido: no agrega filas a la bandeja', { antes: pingsAntes, despues: await pings() });
+  ok((await rv.latidoConexion(B, transporte(fA, claveEnA))) === 0, 'contacto reciente: no manda otro latido');
+  const t3 = Date.now() + 3 * 60_000;
+  ok((await rv.latidoConexion(B, transporte(fA, claveEnA), t3)) === 1, 'pasados 2 min: manda otro latido');
+  const filaLat = await B.getRepository(RedEnvio).findOne({ where: { empresaParId: parEnB.id, tipo: 'PING', estado: 'ENVIADO' as any }, order: { id: 'DESC' } });
+  ok(Number(filaLat?.enviadoEn) === t3 && !!(await A.getRepository(RedRecibido).findOne({ where: { uuid: filaLat!.uuid } })), 'la fila del latido lleva el uuid y la hora del último PING recibido por el par');
+  ok((await pings()) === pingsAntes, 'segundo latido: sigue una sola fila');
+  // par caído
+  await B.query(`UPDATE red_envios SET enviado_en = 0 WHERE enviado_en IS NOT NULL`);
+  let llamadas = 0;
+  const caido: Transporte = async () => { llamadas++; throw new Error('ECONNREFUSED'); };
+  ok((await rv.latidoConexion(B, caido)) === 0 && llamadas === 1, 'par caído: el latido falla sin lanzar');
+  ok((await B.getRepository(RedEnvio).count({ where: { empresaParId: parEnB.id, estado: In(['PENDIENTE', 'ERROR', 'ENVIANDO']) as any } })) === 0, 'par caído: no deja envíos pendientes ni en error');
+  ok(/Sin conexión/.test(String(await gate())), 'par caído: el gate avisa sin bloquear');
+  ok((await rv.latidoConexion(B, caido)) === 0 && llamadas === 1, 'par caído: no reintenta antes de 1 minuto');
+  ok((await rv.latidoConexion(B, transporte(fA, claveEnA), Date.now() + 61_000)) === 1, 'pasado 1 minuto: reintenta y recupera la conexión');
+  // par inactiva
+  await B.query(`UPDATE red_envios SET enviado_en = 0 WHERE enviado_en IS NOT NULL`);
+  await B.getRepository(RedEmpresaPar).update(parEnB.id, { activo: false });
+  ok(/inactivo/.test(await err(() => gate())), 'par inactiva: el crédito por convenio se sigue rechazando');
+  llamadas = 0;
+  ok((await rv.latidoConexion(B, caido)) === 0 && llamadas === 0, 'par inactiva: no recibe latido');
+  await B.getRepository(RedEmpresaPar).update(parEnB.id, { activo: true });
+  rv.reiniciarLatidos();
+  ok((await rv.latidoConexion(B, transporte(fA, claveEnA))) === 1, 'par reactivada: vuelve el latido');
 
   console.log('\n[2] Venta → VIGENTE en la empleadora, huella ok');
   const v1 = (await B.transaction((m) => rv.crearVentaRedEnCobro(m, { id: 1001, createdAt: new Date('2026-12-10T15:00:00Z') }, cliVin, { id: 11, montoTotal: 150000 })))!;
@@ -170,6 +210,12 @@ async function main() {
   const lim = await B.getRepository(RedLimite).findOne({ where: { empresaParId: parEnB.id, idRemotoFuncionario: String(func.id), rol: 'VENDEDORA' } });
   ok(lim?.limite === 100000, 'la vendedora guarda el límite', lim);
   ok(/No alcanza el crédito del convenio/.test(await err(() => rv.gateCreditoRed(B.manager, cliVin.id, 50000, 60000))), 'el gate aplica el límite asignado');
+  // Sin conexión el límite se sigue controlando: el saldo local suma las ventas aún no entregadas al par.
+  await B.query(`UPDATE red_envios SET enviado_en = 0 WHERE enviado_en IS NOT NULL`);
+  await B.query(`UPDATE red_recibidos SET created_at = '2020-01-01 00:00:00'`);
+  ok(/Sin conexión/.test(String(await gate(60000, 0))), 'sin conexión: la primera venta offline (60.000 de 100.000) pasa con aviso');
+  ok(/No alcanza el crédito del convenio/.test(await err(() => gate(50000, 60000))), 'sin conexión: dos ventas offline que juntas pasan el límite → la segunda se rechaza');
+  ok(/Sin conexión/.test(String(await gate(40000, 60000))), 'sin conexión: la segunda que entra justo en el límite pasa con aviso');
 
   console.log('\n[8] Sincronización inicial idempotente');
   ok(await err(() => B.transaction((m) => rv.sincronizarVentasIniciales(m, parEnB.id, '2026-01-01'))) === '', 'corre sin error');
@@ -197,7 +243,15 @@ async function main() {
   ok((await B.getRepository(RedVenta).count({ where: { rol: 'VENDEDORA' } as any })) === antes + 1, 'una sola venta de la red');
   await B.getRepository(RedEnvio).insert({ uuid: crypto.randomUUID(), empresaParId: parEnB.id, tipo: 'PING', payload: '{}', estado: 'ERROR' as any, intentos: 20, proximoIntento: 0 });
   const rPed2 = await err(() => B.transaction(async (m) => { await sinFk(m); return cargarDeudaPedidoACuenta(m, { pedido: { ...ped, id: 9902, numero: 'W-9902' }, ventaId: 9902, cajaId: 1, monedaId: 1 }); }));
-  ok(/Sin conexión/.test(rPed2) && !(await B.getRepository(RedVenta).findOne({ where: { ventaId: 9902 } as any })), 'sin conexión: el pedido a cuenta se rechaza y no queda deuda', rPed2);
+  const vPed2 = await B.getRepository(RedVenta).findOne({ where: { rol: 'VENDEDORA', ventaId: 9902 } as any });
+  ok(rPed2 === '' && !!vPed2 && vPed2.estado === 'VIGENTE', 'envíos con error: el pedido a cuenta se carga igual y su venta queda en la bandeja', rPed2);
+  ok((await B.getRepository(RedEnvio).count({ where: { empresaParId: parEnB.id, tipo: 'VENTA_CONVENIO', estado: 'PENDIENTE' as any } })) >= 1, 'la venta offline queda PENDIENTE en la bandeja');
+  await B.getRepository(RedEnvio).delete({ estado: 'ERROR' as any });
+  await entregar();
+  const enA = await A.getRepository(RedVenta).count({ where: { rol: 'EMPLEADORA', uuid: vPed2!.uuid } as any });
+  ok(enA === 1, 'al volver la conexión la venta offline llega una sola vez a la empleadora');
+  await entregar();
+  ok((await A.getRepository(RedVenta).count({ where: { rol: 'EMPLEADORA', uuid: vPed2!.uuid } as any })) === 1, 'reentrega: sin duplicar la venta en la empleadora');
   await B.getRepository(RedEnvio).delete({ estado: 'ERROR' as any });
 
   await fA.close(); await fB.close(); await A.destroy(); await B.destroy();

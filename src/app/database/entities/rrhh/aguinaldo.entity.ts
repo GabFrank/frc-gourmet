@@ -5,6 +5,8 @@ import { Funcionario } from './funcionario.entity';
 export enum AguinaldoEstado {
   CALCULADO = 'CALCULADO',
   APROBADO = 'APROBADO',
+  /** Pagado en parte: queda saldo pendiente (PLAN-aguinaldo-manual-parcial). */
+  PARCIAL = 'PARCIAL',
   PAGADO = 'PAGADO',
 }
 
@@ -26,6 +28,22 @@ export class Aguinaldo extends BaseModel {
     default: 0,
   })
   montoCalculado!: number;
+
+  /**
+   * Monto fijado a mano (PLAN-aguinaldo-manual-parcial). Si existe, es el monto
+   * a pagar; `monto_calculado` queda como referencia y el recálculo no lo pisa.
+   */
+  @Column({ name: 'monto_manual', type: 'decimal', precision: 18, scale: 2, nullable: true })
+  montoManual?: number | null;
+
+  @Column({ name: 'monto_manual_motivo', type: 'text', nullable: true })
+  montoManualMotivo?: string | null;
+
+  @Column({ name: 'monto_manual_por_id', type: 'int', nullable: true })
+  montoManualPorId?: number | null;
+
+  @Column({ name: 'monto_manual_en', nullable: true })
+  montoManualEn?: Date;
 
   @Column({ name: 'meses_trabajados', type: 'int', default: 0 })
   mesesTrabajados!: number;
@@ -71,4 +89,10 @@ export class Aguinaldo extends BaseModel {
     default: AguinaldoEstado.CALCULADO,
   })
   estado!: AguinaldoEstado;
+}
+
+/** Monto a pagar: el manual si se fijó, si no el calculado. */
+export function montoAPagarAguinaldo(a: { montoManual?: number | string | null; montoCalculado?: number | string | null }): number {
+  if (a.montoManual !== null && a.montoManual !== undefined && String(a.montoManual) !== '') return Number(a.montoManual);
+  return Number(a.montoCalculado || 0);
 }

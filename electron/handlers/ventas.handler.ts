@@ -14,6 +14,7 @@ import { PdvCategoria } from '../../src/app/database/entities/ventas/pdv-categor
 import { PdvCategoriaItem } from '../../src/app/database/entities/ventas/pdv-categoria-item.entity';
 import { PdvItemProducto } from '../../src/app/database/entities/ventas/pdv-item-producto.entity';
 import { setEntityUserTracking } from '../utils/entity.utils';
+import { facturasEmitidasDelItem, historialConCancelacionFacturada, MENSAJE_ITEM_FACTURADO } from '../utils/venta-item-facturado.utils';
 import { crearDeliveryEnTx } from '../utils/delivery-alta.utils';
 import { DeliveryModo } from '../../src/app/database/entities/ventas/delivery.entity';
 import { getRangosPrecioVariacion } from '../utils/variacion-precio.utils';
@@ -2222,9 +2223,28 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
       await validarVariacionDelItem(dataSource, data, entity);
       const ventaIdItem = await ventaIdDeItem(dataSource, id);
       await verificarEdicionVentaConDeuda(dataSource, ventaIdItem);
+      // #412: cancelar un ítem ya facturado se permite, con aviso y registro.
+      const pasaACancelado = data?.estado === EstadoVentaItem.CANCELADO
+        && (entity as any).estado !== EstadoVentaItem.CANCELADO;
+      const facturasDelItem = pasaACancelado ? await facturasEmitidasDelItem(dataSource, id) : [];
+      // El registro parte del historial de la base, no de la copia que manda el
+      // PdV (puede estar vieja o venir de otra terminal).
+      const historialBase = (entity as any).historialCambios;
       repo.merge(entity, data);
+      if (facturasDelItem.length) {
+        const u: any = getCurrentUser();
+        (entity as any).historialCambios = historialConCancelacionFacturada(
+          historialBase,
+          facturasDelItem,
+          { id: u?.id, nombre: u?.persona?.nombre || u?.nickname },
+        );
+        console.warn(`[updateVentaItem] ítem ${id} (venta ${ventaIdItem}) cancelado con factura emitida ${facturasDelItem.map(f => f.numero).join(', ')} por usuario ${u?.id ?? '?'}`);
+      }
       await setEntityUserTracking(dataSource, entity, getCurrentUser()?.id, true);
       const saved = await repo.save(entity);
+      if (facturasDelItem.length) {
+        (saved as any).avisoFactura = { mensaje: MENSAJE_ITEM_FACTURADO, facturas: facturasDelItem.map(f => f.numero) };
+      }
 
       // KDS: si el item se canceló, cancelar sus ComandaItems para sacarlos de cocina.
       try {

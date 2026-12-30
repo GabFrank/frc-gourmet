@@ -84,3 +84,19 @@ h3 {
   font-size: 0.85rem;
   color: var(--text-secondary);
 }
+
+// #416: aviso, no bloquea la emisión.
+.aviso-venta {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid #f9a825;
+  background: rgba(249, 168, 37, 0.12);
+  font-size: 0.9rem;
+
+  mat-icon { color: #f9a825; flex: 0 0 auto; }
+  .aviso-venta-nota { font-size: 0.8rem; color: var(--text-secondary); margin-top: 2px; }
+}

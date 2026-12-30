@@ -1,7 +1,7 @@
 /**
  * Prueba REAL G4 v2 (#381) sobre una copia de Don Franco (g4v2_real, nunca producción).
  * Cobro a crédito por el handler real `cobrar-venta-credito` con la red de convenios:
- *  (a) cliente común igual que antes; (b) vinculado sin contacto → «Sin conexión…»;
+ *  (a) cliente común igual que antes; (b) vinculado sin contacto → se vende igual con aviso «Sin conexión…»;
  *  (c) con contacto reciente → CPC + red_ventas VENDEDORA VIGENTE + VENTA_CONVENIO en bandeja;
  *  (d) la caja no se movió; (e) red apagada → crédito normal sin red_ventas.
  * Uso: G4V2_DB=g4v2_real npx ts-node --transpile-only --project tsconfig.typeorm.json scripts/prueba-real-g4v2.ts
@@ -94,37 +94,38 @@ async function main() {
   ok(ra?.success === true && !!ra.cpcId, 'venta común cobrada a crédito con CPC', ra);
   ok((await redVentas()) === rv0, 'no crea red_ventas');
 
-  console.log('\n[b] Vinculado SIN contacto reciente → rechazo');
+  console.log('\n[b] Vinculado SIN contacto reciente → vende igual con aviso (decisión 29/12/2026)');
   const vb = await nuevaVenta(cliVin.id);
-  const eb = await err(() => cobrar(vb.id, cliVin.id, 80000));
-  console.log('  error:', eb);
-  ok(/^Sin conexión con EMPRESA PRUEBA G4V2/.test(eb), 'rechazada con «Sin conexión…»', eb);
+  const rb: any = await cobrar(vb.id, cliVin.id, 80000).catch((e) => ({ error: e?.message }));
+  console.log('  resp', JSON.stringify(rb));
+  ok(rb?.success === true && !!rb.cpcId && /^Sin conexión con EMPRESA PRUEBA G4V2/.test(String(rb.avisoRed)), 'cobrada a crédito con aviso «Sin conexión…»', rb);
   const vbDb = await ds.getRepository(Venta).findOneOrFail({ where: { id: vb.id } });
-  const cpcB = await ds.query(`SELECT COUNT(*)::int n FROM cuentas_por_cobrar WHERE venta_id = $1`, [vb.id]);
-  ok(vbDb.estado === 'ABIERTA' && cpcB[0].n === 0, 'la venta sigue ABIERTA y sin CPC (rollback)', [vbDb.estado, cpcB]);
+  ok(vbDb.estado === 'CONCLUIDA', 'la venta quedó CONCLUIDA', vbDb.estado);
 
-  console.log('\n[c] Con contacto reciente (envío PING ENVIADO hace instantes) → se cobra');
+  console.log('\n[c] Con contacto reciente (envío PING ENVIADO hace instantes) → se cobra sin aviso');
   await ds.getRepository(RedEnvio).insert({ uuid: crypto.randomUUID(), empresaParId: par.id, tipo: 'PING', payload: '{}', estado: 'ENVIADO' as any, intentos: 1, proximoIntento: 0, enviadoEn: Date.now() } as any);
-  const rc: any = await cobrar(vb.id, cliVin.id, 80000).catch((e) => ({ error: e?.message }));
+  const vc = await nuevaVenta(cliVin.id);
+  const rc: any = await cobrar(vc.id, cliVin.id, 80000).catch((e) => ({ error: e?.message }));
   console.log('  resp', JSON.stringify(rc));
-  ok(rc?.success === true && !!rc.cpcId, 'cobrada a crédito, nace la CPC', rc);
-  const cpcC = await ds.query(`SELECT id, estado, monto_total, tipo FROM cuentas_por_cobrar WHERE venta_id = $1`, [vb.id]);
+  ok(rc?.success === true && !!rc.cpcId && rc.avisoRed == null, 'cobrada a crédito sin aviso, nace la CPC', rc);
+  const cpcC = await ds.query(`SELECT id, estado, monto_total, tipo FROM cuentas_por_cobrar WHERE venta_id = $1`, [vc.id]);
   console.log('  cpc', JSON.stringify(cpcC));
-  const rvC = await ds.query(`SELECT id, uuid, rol, estado, monto, periodo, version, huella, empresa_par_id FROM red_ventas ORDER BY id DESC LIMIT 1`);
+  const rvC = await ds.query(`SELECT id, uuid, rol, estado, monto, periodo, version, huella, empresa_par_id FROM red_ventas ORDER BY id DESC LIMIT 2`);
   console.log('  red_ventas', JSON.stringify(rvC));
-  ok(rvC.length === 1 && rvC[0].rol === 'VENDEDORA' && rvC[0].estado === 'VIGENTE' && Number(rvC[0].monto) === 80000, 'red_ventas VENDEDORA VIGENTE por 80.000', rvC);
+  ok(rvC.length === 2 && rvC.every((r: any) => r.rol === 'VENDEDORA' && r.estado === 'VIGENTE' && Number(r.monto) === 80000), 'red_ventas: las dos (offline y online) VENDEDORA VIGENTE por 80.000', rvC);
   const envC = await ds.query(`SELECT id, tipo, estado, payload FROM red_envios WHERE empresa_par_id = $1 AND tipo = 'VENTA_CONVENIO'`, [par.id]);
   console.log('  bandeja', JSON.stringify(envC.map((e: any) => ({ ...e, payload: JSON.parse(e.payload) }))));
-  ok(envC.length === 1 && envC[0].estado === 'PENDIENTE' && JSON.parse(envC[0].payload).ventaUuid === rvC[0]?.uuid, 'envío VENTA_CONVENIO PENDIENTE en la bandeja con el mismo uuid', envC);
+  const uuidsEnv = envC.map((e: any) => JSON.parse(e.payload).ventaUuid).sort();
+  ok(envC.length === 2 && envC.every((e: any) => e.estado === 'PENDIENTE') && JSON.stringify(uuidsEnv) === JSON.stringify(rvC.map((r: any) => r.uuid).sort()), 'dos VENTA_CONVENIO PENDIENTE en la bandeja con sus uuid (la offline sale al volver la conexión)', envC);
   const cliVinDb = await ds.getRepository(Cliente).findOneOrFail({ where: { id: cliVin.id } });
-  ok(Number(cliVinDb.saldoActual) === 80000, 'saldo del vinculado 80.000', cliVinDb.saldoActual);
+  ok(Number(cliVinDb.saldoActual) === 160000, 'saldo del vinculado 160.000 (suma la venta offline)', cliVinDb.saldoActual);
 
   console.log('\n[d] La caja no se movió por las ventas a crédito');
   const despues = await fotoCaja();
   console.log('  foto caja después', JSON.stringify(despues));
   ok(despues.efectivo_caja === antes.efectivo_caja && despues.lineas_caja === antes.lineas_caja, 'arqueo (formas que mueven caja) sin cambios', [antes, despues]);
   ok(despues.gastos_caja === antes.gastos_caja && despues.retiros_caja === antes.retiros_caja, 'sin gastos ni retiros nuevos');
-  ok(despues.credito_no_mueve === 130000, 'las dos ventas quedan en CREDITO (no mueve caja): 130.000', despues.credito_no_mueve);
+  ok(despues.credito_no_mueve === 210000, 'las tres ventas quedan en CREDITO (no mueve caja): 210.000', despues.credito_no_mueve);
 
   console.log('\n[e] Red apagada → crédito del vinculado como siempre, sin red_ventas');
   await ds.query(`UPDATE empresa SET red_convenios_habilitada = false`);
@@ -135,7 +136,7 @@ async function main() {
   console.log('  resp', JSON.stringify(re));
   ok(re?.success === true && !!re.cpcId, 'cobrada a crédito con la red apagada', re);
   ok((await redVentas()) === rv1, 'no crea red_ventas');
-  ok((await ds.query(`SELECT COUNT(*)::int n FROM red_envios WHERE tipo='VENTA_CONVENIO'`))[0].n === 1, 'no encola VENTA_CONVENIO');
+  ok((await ds.query(`SELECT COUNT(*)::int n FROM red_envios WHERE tipo='VENTA_CONVENIO'`))[0].n === 2, 'no encola VENTA_CONVENIO (siguen las 2 de antes)');
   const fin = await fotoCaja();
   ok(fin.efectivo_caja === antes.efectivo_caja, 'la caja sigue sin moverse', fin);
   // Dejar la red encendida para las capturas (la venta de (c) queda en Emitidas).

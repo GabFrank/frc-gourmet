@@ -88,21 +88,25 @@ async function main() {
   const otraVez = await esquema();
   ok(TABLAS.every((t) => JSON.stringify(otraVez[t]) === JSON.stringify(con[t])), 'up de nuevo deja las mismas tablas');
 
-  // Aviso al aprobar (RedConveniosDescuentoAvisado) es la última; luego G4 v2 (RedConveniosVenta), G3 (RedConveniosVinculo) y
-  // G2c (RedConveniosCompensacion). G2a y G2b quedan cubiertas por el up completo.
-  const DEUDA = ['red_compensaciones', 'red_compensacion_items', 'red_compensacion_eventos'];
-  // Las migraciones de otros módulos posteriores a la red se deshacen primero: los undo de abajo tienen que caer en las de la red.
-  const finRed = migs.findIndex((n) => /RedConveniosDescuentoAvisado/.test(n));
-  for (let i = migs.length - 1; i > finRed; i--) await ds.undoLastMigration({ transaction: 'each' });
-  const posterioresRed = migs.length - 1 - finRed;
-  migs.splice(finRed + 1);
-  const subirHastaRed = async () => {
-    await ds.runMigrations({ transaction: 'each' });
-    for (let i = 0; i < posterioresRed; i++) await ds.undoLastMigration({ transaction: 'each' });
+  // Aviso al aprobar (RedConveniosDescuentoAvisado) es la última de la red; luego G4 v2 (RedConveniosVenta), G3 (RedConveniosVinculo) y
+  // G2c (RedConveniosCompensacion). G2a y G2b quedan cubiertas por el up completo. Las de otros módulos posteriores se bajan antes.
+  // Entre las migraciones de la red quedan otras de develop con fecha intermedia (pago de jornal, adicionales,
+  // aprobación automática): se deshacen hasta llegar a la de la red y se compara contra el esquema de ese momento.
+  const hastaLaRed = async (prefijo: string) => {
+    for (let i = 0; i < 20; i++) {
+      const ult = (await ds.query(`SELECT "name" FROM "${tablaMig}" ORDER BY "id" DESC LIMIT 1`))[0]?.name || '';
+      if (ult.startsWith(prefijo)) return;
+      await ds.undoLastMigration({ transaction: 'each' });
+    }
+    throw new Error(`no se llegó a ${prefijo}`);
   };
-  ok(/RedConveniosDescuentoAvisado/.test(migs[migs.length - 1]) && /RedConveniosVenta/.test(migs[migs.length - 2])
-    && /RedConveniosVinculo/.test(migs[migs.length - 3]) && /RedConveniosCompensacion/.test(migs[migs.length - 4]),
-    'RedConveniosDescuentoAvisado es la última, luego RedConveniosVenta (G4 v2), RedConveniosVinculo (G3) y RedConveniosCompensacion (G2c)', migs.slice(-4));
+  const iAvisado = migs.findIndex((n) => /RedConveniosDescuentoAvisado/.test(n));
+  await hastaLaRed('RedConveniosDescuentoAvisado');
+  const red = migs.slice(0, iAvisado + 1);
+  const DEUDA = ['red_compensaciones', 'red_compensacion_items', 'red_compensacion_eventos'];
+  ok(iAvisado >= 0 && /RedConveniosVenta/.test(red[red.length - 2])
+    && /RedConveniosVinculo/.test(red[red.length - 3]) && /RedConveniosCompensacion/.test(red[red.length - 4]),
+    'RedConveniosDescuentoAvisado es la última de la red, luego RedConveniosVenta (G4 v2), RedConveniosVinculo (G3) y RedConveniosCompensacion (G2c)', red.slice(-4));
   const conD = await esquema();
   const difsD: string[] = [];
   for (const meta of ds.entityMetadatas.filter((m) => DEUDA.includes(m.tableName))) {
@@ -127,7 +131,8 @@ async function main() {
   ok(!((await esquema())['red_venta_descuentos'] || []).includes('avisado'), 'avisado: down quita la columna');
   const insDesc = (uuid: string, rol: string, vigente: boolean) => ds.query(`INSERT INTO "red_venta_descuentos" ("descuento_uuid", "rol", "venta_uuid", "empresa_par_id", "periodo", "monto_descontado", "vigente", "liquidacion_id") VALUES ('${uuid}', '${rol}', 'v-1', 1, '2026-11', 1000, ${vigente ? (pgDb ? 'true' : 1) : (pgDb ? 'false' : 0)}, 5)`);
   await insDesc('d-1', 'EMPLEADORA', true); await insDesc('d-2', 'EMPLEADORA', false); await insDesc('d-3', 'VENDEDORA', true);
-  await subirHastaRed();
+  await ds.runMigrations({ transaction: 'each' });
+  await hastaLaRed('RedConveniosDescuentoAvisado');
   const avis = await ds.query(`SELECT "avisado" AS a FROM "red_venta_descuentos"`);
   ok(avis.length === 3 && avis.every((r: any) => r.a === true || r.a === 1), 'avisado: marca avisadas todas las filas existentes', avis);
   await ds.query(`INSERT INTO "red_venta_descuentos" ("descuento_uuid", "rol", "venta_uuid", "empresa_par_id", "periodo", "monto_descontado") VALUES ('d-4', 'EMPLEADORA', 'v-1', 1, '2026-11', 1000)`);
@@ -146,16 +151,6 @@ async function main() {
   const esperadoL = { ...conD };
   VENTA.forEach((t) => delete esperadoL[t]);
   ok(canon(sinL) === canon(esperadoL), 'G4: down borra solo sus cinco tablas');
-  // Entre las migraciones de la red quedan otras de develop con fecha intermedia (pago de jornal, adicionales,
-  // aprobación automática): se deshacen hasta llegar a la de la red y se compara contra el esquema de ese momento.
-  const hastaLaRed = async (prefijo: string) => {
-    for (let i = 0; i < 20; i++) {
-      const ult = (await ds.query(`SELECT "name" FROM "${tablaMig}" ORDER BY "id" DESC LIMIT 1`))[0]?.name || '';
-      if (ult.startsWith(prefijo)) return;
-      await ds.undoLastMigration({ transaction: 'each' });
-    }
-    throw new Error(`no se llegó a ${prefijo}`);
-  };
   // G3: su down borra solo convenio_vinculo.
   await hastaLaRed('RedConveniosVinculo');
   const antesV = await esquema();
@@ -171,7 +166,8 @@ async function main() {
   const esperado = { ...antesD };
   DEUDA.forEach((t) => delete esperado[t]);
   ok(canon(sinD) === canon(esperado), 'G2c: down borra solo sus tres tablas');
-  await subirHastaRed();
+  await ds.runMigrations({ transaction: 'each' });
+  await hastaLaRed('RedConveniosDescuentoAvisado');
   ok(canon(await esquema()) === canon(conD), 'G2c: up de nuevo deja el mismo esquema');
 
   await ds.destroy();
