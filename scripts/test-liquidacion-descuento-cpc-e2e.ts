@@ -260,6 +260,101 @@ async function main() {
   ok(approx((await get(Cliente, cliF.id)).saldoActual, 1100000), 'anular: saldo vuelve a 1.100.000', (await get(Cliente, cliF.id)).saldoActual);
   ok((await ds.getRepository(MovimientoCliente).count({ where: { liquidacionItemId: itConv.id } })) === 0, 'anular borra los movimientos enlazados');
 
+  // ===== G =====
+  console.log('\n[G] Con mes trabajado: préstamos y consumos se cortan por el fin del mes de pago');
+  const G = await nuevoFunc('GISELA', 3000000);
+  const cliG: any = await nuevoCliente(G.persona, 0);
+  const gNov: any = await consumo(cliG, '2026-11-10', 30000);
+  const gDic: any = await consumo(cliG, '2026-12-05', 20000);     // vence en el mes de pago: entra
+  const gEne: any = await consumo(cliG, '2027-01-03', 10000);     // después del mes de pago: no
+  const cppG: any = await save(CuentaPorPagar, { descripcion: 'MOTO', tipo: 'PRESTAMO_FUNCIONARIO', funcionario: G.func, montoTotal: 1500000, montoPagado: 0, moneda: pyg, fechaInicio: '2026-11-01', cantidadCuotas: 3, estado: 'ACTIVO' });
+  const pNov: any = await save(CuentaPorPagarCuota, { cuentaPorPagar: cppG, numero: 1, fechaVencimiento: '2026-11-15', monto: 500000, montoPagado: 0, estado: 'PENDIENTE' });
+  const pDic: any = await save(CuentaPorPagarCuota, { cuentaPorPagar: cppG, numero: 2, fechaVencimiento: '2026-12-20', monto: 500000, montoPagado: 0, estado: 'PENDIENTE' });
+  const pEne: any = await save(CuentaPorPagarCuota, { cuentaPorPagar: cppG, numero: 3, fechaVencimiento: '2027-01-20', monto: 500000, montoPagado: 0, estado: 'PENDIENTE' });
+  const liqG = await call('generar-liquidacion-borrador', { funcionarioId: G.func.id, periodo: '2026-12', periodoTrabajado: '2026-11', monedaPagoId: pyg.id });
+  ok(new Date(liqG.fechaInicio).toISOString().startsWith('2026-11'), 'la liquidación sigue siendo de noviembre (mes trabajado)', liqG.fechaInicio);
+  const refsG = async (tipo: string) => (await items(liqG.id)).filter((i) => i.referenciaTipo === tipo).map((i) => i.referenciaId).sort((a, b) => a - b);
+  ok(JSON.stringify(await refsG('CPP_CUOTA')) === JSON.stringify([pNov.id, pDic.id].sort((a, b) => a - b)), 'préstamo: entran nov y dic (mes de pago), no ene', await refsG('CPP_CUOTA'));
+  ok(JSON.stringify(await refsG('CPC_CUOTA')) === JSON.stringify([gNov.id, gDic.id].sort((a, b) => a - b)), 'consumos: entran nov y dic (mes de pago), no ene', await refsG('CPC_CUOTA'));
+  // Regenerar no duplica
+  await call('generar-liquidacion-borrador', { funcionarioId: G.func.id, periodo: '2026-12', periodoTrabajado: '2026-11', monedaPagoId: pyg.id });
+  ok((await refsG('CPP_CUOTA')).length === 2 && (await refsG('CPC_CUOTA')).length === 2, 'regenerar no duplica préstamo ni consumos');
+  await call('aprobar-liquidacion-sueldo', liqG.id);
+  await call('pagar-liquidacion-sueldo', liqG.id, pagoCaja);
+  ok((await get(CuentaPorPagarCuota, pNov.id)).estado === 'PAGADA' && (await get(CuentaPorPagarCuota, pDic.id)).estado === 'PAGADA', 'pagar deja PAGADAS las cuotas de préstamo de nov y dic');
+  ok((await get(CuentaPorPagarCuota, pEne.id)).estado === 'PENDIENTE', 'la cuota de enero sigue pendiente');
+  ok((await get(CuentaPorCobrarCuota, gNov.id)).estado === 'COBRADO' && (await get(CuentaPorCobrarCuota, gDic.id)).estado === 'COBRADO', 'pagar cobra los consumos de nov y dic');
+  // El mes siguiente (pago 2027-01, trabajado 2026-12) no vuelve a descontar lo ya pagado
+  const liqG2 = await call('generar-liquidacion-borrador', { funcionarioId: G.func.id, periodo: '2027-01', periodoTrabajado: '2026-12', monedaPagoId: pyg.id });
+  const itG2 = (await items(liqG2.id));
+  ok(JSON.stringify(itG2.filter((i) => i.referenciaTipo === 'CPP_CUOTA').map((i) => i.referenciaId)) === JSON.stringify([pEne.id]), 'mes siguiente: solo la cuota de enero', itG2.map((i) => i.referenciaId));
+  ok(JSON.stringify(itG2.filter((i) => i.referenciaTipo === 'CPC_CUOTA').map((i) => i.referenciaId)) === JSON.stringify([gEne.id]), 'mes siguiente: solo el consumo de enero');
+  // Sin mes trabajado: igual que antes (corte = fin del período)
+  const H2 = await nuevoFunc('HUGO', 3000000);
+  const cliH2: any = await nuevoCliente(H2.persona, 0);
+  const hNov: any = await consumo(cliH2, '2026-11-20', 15000);
+  await consumo(cliH2, '2026-12-02', 15000);
+  const liqH2 = await call('generar-liquidacion-borrador', { funcionarioId: H2.func.id, periodo: '2026-11', monedaPagoId: pyg.id });
+  const refsH2 = (await items(liqH2.id)).filter((i) => i.referenciaTipo === 'CPC_CUOTA').map((i) => i.referenciaId);
+  ok(JSON.stringify(refsH2) === JSON.stringify([hNov.id]), 'sin mes trabajado: corta en el fin del período, como antes', refsH2);
+
+  // ===== K =====
+  console.log('\n[K] El crédito se libera al APROBAR la liquidación (decisión 16/12/2026)');
+  {
+    const { comprometidoEnLiquidacion, estadoCreditoCliente } = require('../electron/utils/credito-tienda.utils');
+    const disp = async (cli: any) => (await estadoCreditoCliente(ds.manager, await get(Cliente, cli.id))).disponible;
+    const K = await nuevoFunc('KARINA', 100000);
+    const cliK: any = await save(Cliente, { persona: K.persona, tipo_cliente: tipoCli, credito: true, limite_credito: 200000, saldoActual: 180000, activo: true });
+    const k1: any = await consumo(cliK, '2026-10-01', 60000);
+    const k2: any = await consumo(cliK, '2026-10-02', 60000);
+    const k3: any = await consumo(cliK, '2026-10-03', 60000);
+    ok(approx(await disp(cliK), 20000), 'antes del borrador: disponible 200.000 − 180.000 = 20.000', await disp(cliK));
+    const liqK = await call('generar-liquidacion-borrador', { funcionarioId: K.func.id, periodo: '2026-11', monedaPagoId: pyg.id });
+    ok(approx(await comprometidoEnLiquidacion(ds.manager, cliK.id), 0), 'borrador: NO libera nada', await comprometidoEnLiquidacion(ds.manager, cliK.id));
+    ok(approx(await disp(cliK), 20000), 'borrador: disponible sigue en 20.000', await disp(cliK));
+    await call('aprobar-liquidacion-sueldo', liqK.id);
+    ok(approx(await comprometidoEnLiquidacion(ds.manager, cliK.id), 100000), 'aprobada: libera lo descontado (60.000 + 40.000 parcial)', await comprometidoEnLiquidacion(ds.manager, cliK.id));
+    ok(approx(await disp(cliK), 120000), 'aprobada: disponible sube a 120.000', await disp(cliK));
+    ok(approx((await get(Cliente, cliK.id)).saldoActual, 180000), 'aprobada: saldoActual no cambia (la deuda sigue)');
+    // Volver a borrador: vuelve a ocupar; consumió entretanto → avisa que queda por encima del límite
+    await ds.getRepository(Cliente).update(cliK.id, { saldoActual: 280000 } as any);
+    const vb = await call('volver-borrador-liquidacion-sueldo', liqK.id);
+    ok(approx(await comprometidoEnLiquidacion(ds.manager, cliK.id), 0), 'vuelta a borrador: el crédito vuelve a ocuparse');
+    ok((vb.advertencias || []).some((a: string) => a.includes(`#${cliK.id}`) && /límite/.test(a)), 'vuelta a borrador: avisa que queda por encima del límite', vb.advertencias);
+    await ds.getRepository(Cliente).update(cliK.id, { saldoActual: 180000 } as any);
+    await call('aprobar-liquidacion-sueldo', liqK.id);
+    // Cobro parcial por otra vía de la cuota k2 (ítem 40.000, quedaban 60.000 → cobra 30.000): no libera de más
+    await ds.getRepository(CuentaPorCobrarCuota).update(k2.id, { montoCobrado: 30000, estado: 'PARCIAL' } as any);
+    await ds.getRepository(Cliente).update(cliK.id, { saldoActual: 150000 } as any);
+    ok(approx(await comprometidoEnLiquidacion(ds.manager, cliK.id), 90000), 'cobro aparte: la cuota libera como mucho lo que aún debe (60.000 + 30.000)', await comprometidoEnLiquidacion(ds.manager, cliK.id));
+    // Misma cuota en un ítem manual de otra liquidación aprobada: cuenta una sola vez
+    const K2 = await nuevoFunc('KARINA2', 500000);
+    const liqK2 = await call('generar-liquidacion-borrador', { funcionarioId: K2.func.id, periodo: '2026-11', monedaPagoId: pyg.id });
+    await save(LiquidacionItem, { liquidacion: { id: liqK2.id }, concepto: conceptoCredito, descripcion: 'dup', monto: 60000, tipo: 'DESCUENTO', manual: true, referenciaId: k1.id, referenciaTipo: 'CPC_CUOTA' });
+    await ds.getRepository(LiquidacionSueldo).update(liqK2.id, { estado: 'APROBADA' } as any);
+    ok(approx(await comprometidoEnLiquidacion(ds.manager, cliK.id), 90000), 'cuota en dos aprobadas: cuenta una sola vez', await comprometidoEnLiquidacion(ds.manager, cliK.id));
+    await call('anular-liquidacion-sueldo', liqK2.id, 'test');
+    // Pagada deja de sumar y saldo baja: sin doble liberación
+    ok(approx(await comprometidoEnLiquidacion(ds.manager, cliK.id), 90000), 'aprobada: sigue liberado');
+    await call('pagar-liquidacion-sueldo', liqK.id, pagoCaja);
+    ok(approx(await comprometidoEnLiquidacion(ds.manager, cliK.id), 0), 'pagada: ya no suma');
+    const saldoPag = Number((await get(Cliente, cliK.id)).saldoActual);
+    ok(approx(await disp(cliK), 200000 - saldoPag), 'pagada: disponible = límite − saldo real (sin doble liberación)', { saldoPag, disp: await disp(cliK) });
+    // Anular: vuelve a ocupar
+    // Consumió de nuevo con el crédito liberado; al anular queda por encima del límite y se avisa
+    await ds.getRepository(Cliente).update(cliK.id, { saldoActual: saldoPag + 150000 } as any);
+    const anK = await call('anular-liquidacion-sueldo', liqK.id, 'test');
+    ok((anK.advertencias || []).some((a: string) => a.includes(`#${cliK.id}`) && /límite/.test(a)), 'anular: avisa que el cliente queda por encima del límite', anK.advertencias);
+    ok(approx(await comprometidoEnLiquidacion(ds.manager, cliK.id), 0), 'anulada: no libera nada');
+    // Anular un BORRADOR libera las cuotas: el borrador siguiente las vuelve a tomar (antes quedaban trabadas)
+    const liqK3 = await call('generar-liquidacion-borrador', { funcionarioId: K.func.id, periodo: '2026-11', monedaPagoId: pyg.id });
+    ok((await cpcItems(liqK3.id)).length >= 2, 'tras anular, el borrador nuevo vuelve a tomar las cuotas', (await cpcItems(liqK3.id)).map((i: any) => i.referenciaId));
+    await call('anular-liquidacion-sueldo', liqK3.id, 'test');
+    ok(!(await get(CuentaPorCobrarCuota, k1.id)).liquidacionId && !(await get(CuentaPorCobrarCuota, k3.id)).liquidacionId, 'anular un borrador deja las cuotas libres (liquidacion_id null)');
+    ok(approx(await disp(cliK), Math.max(0, 200000 - Number((await get(Cliente, cliK.id)).saldoActual))), 'anulada: el crédito vuelve a ocuparse');
+    ok(!!k3, 'la 3.ª cuota no entró y nunca liberó');
+  }
+
   await ds.destroy();
   console.log(`\n[liquidacion-descuento-cpc] Resultado: ${passed} OK, ${failed} FALLARON.`);
   process.exit(failed === 0 ? 0 : 1);

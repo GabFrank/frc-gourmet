@@ -490,6 +490,49 @@ async function main() {
     ok((await leerVenta(v.id) as any).fichasCantidad === 3, '9: el claim vio la venta CONCLUIDA (post-commit)');
   }
 
+  // ═══════ [P] Pagaré en la terminal que cobra ═══════
+  // El delivery se atiende en una terminal sin caja: el pagaré lo firma el
+  // cliente ahí, así que tiene que salir en la impresora de ESA terminal.
+  console.log('\n[P] Pagaré del cobro a crédito en la terminal que cobra');
+  {
+    usuarioActual = cajero;
+    const docs = require('../electron/handlers/documentos-tickets.handler');
+    const original = docs.printPagareCpcTicketInternal;
+    const llamadas: any[] = [];
+    docs.printPagareCpcTicketInternal = async (_ds: any, cpcId: number, opts: any = {}) => {
+      llamadas.push({ cpcId, ...opts });
+      return { ok: true, printed: [], errors: [] };
+    };
+    try {
+      const terminalDelivery: any = await save(Dispositivo, { nombre: 'DELIVERY', activo: true });
+      const persona: any = await save(Persona, { nombre: 'CLIENTE PAGARE', tipoPersona: 'FISICA', activo: true });
+      const cliente: any = await save(Cliente, {
+        persona: { id: persona.id }, activo: true, credito: true, limite_credito: 999999, saldoActual: 0,
+      });
+      const gs: any = await ds.getRepository(Moneda).findOneBy({ principal: true });
+      const v = await nuevaVenta([{ producto: gaseosa, cantidad: 1, precio: 8000 }], { cliente: { id: cliente.id } });
+      await invokeHandlerWithContext('cobrar-venta-credito', { deviceId: terminalDelivery.id }, {
+        ventaId: v.id, clienteId: cliente.id, montoTotal: 8000, monedaId: gs.id,
+        cantidadCuotas: 1, frecuenciaDias: 30, imprimirPagare: true,
+      });
+      for (let i = 0; i < 40 && llamadas.length === 0; i++) await new Promise(r => setTimeout(r, 50));
+      ok(llamadas.length === 1, 'P: se pidió imprimir el pagaré', llamadas);
+      ok(llamadas[0]?.dispositivoId === terminalDelivery.id,
+        'P: el pagaré va a la terminal que hizo el cobro (no a la impresora general)', llamadas[0]);
+
+      llamadas.length = 0;
+      const v2 = await nuevaVenta([{ producto: gaseosa, cantidad: 1, precio: 8000 }], { cliente: { id: cliente.id } });
+      await invokeHandlerWithContext('cobrar-venta-credito', { deviceId: terminalDelivery.id }, {
+        ventaId: v2.id, clienteId: cliente.id, montoTotal: 8000, monedaId: gs.id,
+        cantidadCuotas: 1, frecuenciaDias: 30, imprimirPagare: false,
+      });
+      await new Promise(r => setTimeout(r, 300));
+      ok(llamadas.length === 0, 'P: sin «imprimir pagaré», no se imprime (como antes)', llamadas);
+    } finally {
+      docs.printPagareCpcTicketInternal = original;
+    }
+  }
+
   // ═══════ [10] Impresora que falla a la mitad ═══════
   console.log('\n[10] Fallo de impresión');
   {

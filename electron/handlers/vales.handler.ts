@@ -103,6 +103,9 @@ export function registerValesHandlers(
       .leftJoinAndSelect('v.cajaMayor', 'cm')
       .leftJoinAndSelect('v.moneda', 'mon')
       .leftJoinAndSelect('v.formaPago', 'fp')
+      // Solo id y nickname de quien autorizó (solicitudes de la app): sin la Persona del usuario.
+      .leftJoin('v.autorizadoPor', 'au')
+      .addSelect(['au.id', 'au.nickname'])
       .orderBy('v.fecha', 'DESC');
     if (filtros?.funcionarioId) qb.andWhere('f.id = :fid', { fid: filtros.funcionarioId });
     if (filtros?.estado) qb.andWhere('v.estado = :e', { e: filtros.estado });

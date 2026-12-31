@@ -41,6 +41,7 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
             <div class="header-left">
               <h2>
                 Liquidacion {{ liquidacion.periodo }}
+                <small *ngIf="liquidacion.periodoTrabajado"> (mes trabajado {{ liquidacion.periodoTrabajado }})</small>
                 <mat-chip-listbox class="estado-chip">
                   <mat-chip [color]="getColorEstado(liquidacion.estado)" highlighted>
                     {{ liquidacion.estado }}
@@ -56,6 +57,11 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
                 | Descuentos: <strong class="desc">{{ liquidacion.totalDescuentos | number:'1.0-2' }}</strong>
                 | Neto: <strong class="neto">{{ liquidacion.totalNeto | number:'1.0-2' }}</strong>
                 {{ liquidacion.monedaPago?.simbolo }}
+              </p>
+              <p class="marca-auto" *ngIf="liquidacion.aprobadaAutomatica && liquidacion.estado === 'APROBADA'">
+                <mat-icon inline>smart_toy</mat-icon> Aprobada por el sistema
+                <strong *ngIf="liquidacion.revisado" class="revisado-ok">· Revisada</strong>
+                <strong *ngIf="!liquidacion.revisado" class="revisado-falta">· Falta marcarla «Revisado» para pagarla</strong>
               </p>
             </div>
             <div class="header-actions">
@@ -80,7 +86,12 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
                 <button mat-menu-item (click)="volverBorrador()" [disabled]="liquidacion.estado !== 'APROBADA'">
                   <mat-icon>undo</mat-icon> Volver a BORRADOR
                 </button>
-                <button *appHasPermission="'RRHH_LIQUIDACION_PAGAR'" mat-menu-item (click)="pagar()" [disabled]="liquidacion.estado !== 'APROBADA'">
+                <ng-container *ngIf="liquidacion.estado === 'APROBADA'">
+                  <button *appHasPermission="'RRHH_LIQUIDACION_APROBAR'" mat-menu-item (click)="marcarRevisado(!liquidacion.revisado)">
+                    <mat-icon>{{ liquidacion.revisado ? 'remove_done' : 'task_alt' }}</mat-icon> {{ liquidacion.revisado ? 'Quitar revisado' : 'Revisado' }}
+                  </button>
+                </ng-container>
+                <button *appHasPermission="'RRHH_LIQUIDACION_PAGAR'" mat-menu-item (click)="pagar()" [disabled]="liquidacion.estado !== 'APROBADA' || sinRevisar()">
                   <mat-icon>payments</mat-icon> Pagar
                 </button>
                 <button *appHasPermission="'RRHH_LIQUIDACION_ANULAR'" mat-menu-item (click)="anular()" [disabled]="liquidacion.estado === 'ANULADA'">
@@ -117,6 +128,7 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
               <td mat-cell *matCellDef="let i">
                 {{ i.descripcion }}
                 <mat-icon *ngIf="i.manual" class="manual-icon" matTooltip="Manual">edit_note</mat-icon>
+                <div *ngIf="i.referenciaTipo === 'VALE' && i.observacion" class="item-obs">{{ i.observacion }}</div>
               </td>
             </ng-container>
             <ng-container matColumnDef="monto">
@@ -149,6 +161,7 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
     </ng-template>
   `,
   styles: [`
+    .item-obs { font-size: 12px; opacity: 0.75; }
     .page { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
     .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
     .header-left h2 {
@@ -157,6 +170,9 @@ import { HasPermissionDirective } from 'src/app/shared/directives/has-permission
     }
     .meta { margin: 8px 0; opacity: 0.85; }
     .totales { margin: 8px 0; font-size: 15px; }
+    .marca-auto { margin: 4px 0; font-size: 13px; display: flex; align-items: center; gap: 4px; }
+    .revisado-ok { color: var(--success-color, #2e7d32); }
+    .revisado-falta { color: var(--warn-color, #e65100); }
     .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
     .full { width: 100%; }
     .acc-col { width: 60px; }
@@ -304,9 +320,30 @@ export class LiquidacionSueldoDetalleComponent implements OnInit {
   async volverBorrador(): Promise<void> {
     if (!this.liquidacionId) return;
     try {
-      await firstValueFrom(this.repositoryService.volverBorradorLiquidacionSueldo(this.liquidacionId));
+      const liq: any = await firstValueFrom(this.repositoryService.volverBorradorLiquidacionSueldo(this.liquidacionId));
+      const adv: string[] = liq?.advertencias || [];
+      if (adv.length) this.snackBar.open('Volvió a BORRADOR. ' + adv.join(' '), 'Cerrar', { duration: 15000 });
       this.load();
     } catch (e) { console.error(e); }
+  }
+
+  /** La aprobó el sistema (día 1) y todavía no tiene la marca «Revisado»: no se paga. */
+  sinRevisar(): boolean {
+    return !!this.liquidacion?.aprobadaAutomatica && !this.liquidacion?.revisado;
+  }
+
+  async marcarRevisado(marcar: boolean): Promise<void> {
+    if (!this.liquidacionId) return;
+    try {
+      await firstValueFrom(marcar
+        ? this.repositoryService.marcarRevisadoLiquidacion(this.liquidacionId)
+        : this.repositoryService.quitarRevisadoLiquidacion(this.liquidacionId));
+      this.snackBar.open(marcar ? 'Liquidación marcada como revisada' : 'Se quitó la marca «Revisado»', 'Cerrar', { duration: 2500 });
+      this.load();
+    } catch (e: any) {
+      console.error(e);
+      this.snackBar.open('Error: ' + (e?.message || ''), 'Cerrar', { duration: 4500 });
+    }
   }
 
   /**

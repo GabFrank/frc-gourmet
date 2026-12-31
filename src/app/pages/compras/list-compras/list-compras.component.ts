@@ -5,6 +5,7 @@ import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatTableModule } from '@angular/material/table';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { validarFiltroClaseInicial } from './list-compras.filtros';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -92,6 +93,16 @@ export class ListComprasComponent implements OnInit {
 
   importing = false;
 
+  /** #306: filtros por clase de ítem y destino. */
+  clases: any[] = [];
+  readonly destinoOpciones = [
+    { value: 'CMV', label: 'CMV' },
+    { value: 'GASTO_OPERATIVO', label: 'Gasto operativo' },
+    { value: 'REVENTA', label: 'Reventa' },
+  ];
+  filtroReporteTexto = '';
+  private datosIniciales: any = null;
+
   constructor(
     private repositoryService: RepositoryService,
     private dialog: MatDialog,
@@ -111,20 +122,66 @@ export class ListComprasComponent implements OnInit {
       fechaHasta: [null],
       search: [''],
       dispositivoId: [null],
+      destino: [null],
+      claseId: [null],
+      monedaId: [null],
+      estados: [null],
     });
+    this.aplicarDatosIniciales();
     this.loadCatalogos();
     this.loadData();
   }
 
-  setData(_d: any): void {}
+  /** Datos del tab (llega antes de ngOnInit). #306: `filtroClase` viene del reporte por clase del dashboard. */
+  setData(d: any): void {
+    this.datosIniciales = d || null;
+    if (this.filtrosForm) { this.aplicarDatosIniciales(); this.aplicarFiltros(); }
+  }
+
+  private aplicarDatosIniciales(): void {
+    const f = this.datosIniciales?.filtroClase;
+    if (!f || !this.filtrosForm) return;
+    const v = validarFiltroClaseInicial(f);
+    if (v.ignorados.length) {
+      this.snackBar.open(`Filtro no válido, se ignoró: ${v.ignorados.join(', ')}`, 'Cerrar', { duration: 5000 });
+    }
+    this.filtrosForm.patchValue({
+      claseId: v.claseId, destino: v.destino, monedaId: v.monedaId,
+      estados: v.estados, fechaDesde: v.fechaDesde, fechaHasta: v.fechaHasta,
+    });
+    this.filtroReporteTexto = f.etiqueta ? String(f.etiqueta) : 'Desde el reporte por clase';
+    this.showFiltros = true;
+  }
+
+  /** Quita moneda y estados que vinieron del reporte (la clase y las fechas quedan editables). */
+  quitarFiltroReporte(): void {
+    this.filtroReporteTexto = '';
+    this.filtrosForm.patchValue({ monedaId: null, estados: null });
+    this.aplicarFiltros();
+  }
+
+  /** Clases para el combo: si hay destino elegido, solo las de ese destino. */
+  get clasesFiltradas(): any[] {
+    const d = this.filtrosForm?.value?.destino;
+    return d ? this.clases.filter((c) => c.destino === d) : this.clases;
+  }
+
+  onDestinoChange(): void {
+    const claseId = this.filtrosForm.value.claseId;
+    if (claseId && claseId !== 'SIN_CLASE' && !this.clasesFiltradas.some((c) => c.id === claseId)) {
+      this.filtrosForm.patchValue({ claseId: null });
+    }
+  }
 
   async loadCatalogos(): Promise<void> {
     try {
-      const [provs, cats, disps] = await Promise.all([
+      const [provs, cats, disps, clases] = await Promise.all([
         firstValueFrom(this.repositoryService.getProveedores()),
         firstValueFrom(this.repositoryService.getCompraCategorias()),
         firstValueFrom(this.repositoryService.getDispositivos()),
+        firstValueFrom(this.repositoryService.getCompraItemClases({ incluirInactivas: true })).catch(() => []),
       ]);
+      this.clases = ((clases as any[]) || []).slice().sort((a: any, b: any) => (a.orden ?? 0) - (b.orden ?? 0));
       this.proveedores = (provs as any[]) || [];
       this.filteredProveedores = this.proveedores.slice(0, 50);
       this.setupProveedorAutocomplete();
@@ -182,6 +239,10 @@ export class ListComprasComponent implements OnInit {
       if (f.fechaHasta) params.fechaHasta = this.formatDate(f.fechaHasta);
       if (f.search) params.search = String(f.search).trim();
       if (f.dispositivoId) params.dispositivoId = f.dispositivoId;
+      if (f.destino) params.destino = f.destino;
+      if (f.claseId) params.claseId = f.claseId;
+      if (f.monedaId) params.monedaId = f.monedaId;
+      if (f.estados?.length) params.estados = f.estados;
 
       const res: any = await firstValueFrom(this.repositoryService.getComprasPaginado(params));
       this.compras = res?.items || [];
@@ -220,7 +281,12 @@ export class ListComprasComponent implements OnInit {
       fechaHasta: null,
       search: '',
       dispositivoId: null,
+      destino: null,
+      claseId: null,
+      monedaId: null,
+      estados: null,
     });
+    this.filtroReporteTexto = '';
     this.selectedProveedor = null;
     this.proveedorControl.setValue('', { emitEvent: false });
     this.aplicarFiltros();
@@ -387,3 +453,4 @@ export class ListComprasComponent implements OnInit {
     return msg.replace(/^Error invoking remote method '[^']+': Error: /, '');
   }
 }
+

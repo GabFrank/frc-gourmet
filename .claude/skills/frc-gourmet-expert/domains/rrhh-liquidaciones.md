@@ -88,7 +88,7 @@ LiquidacionConcepto {
    5. VALE / ADELANTO (DESCUENTO): cada Vale en estado **CONFIRMADO** del funcionario (sin filtrar por período); concepto ADELANTO_DESCUENTO si `esAdelanto`, si no VALE_DESCUENTO. referenciaTipo=VALE
    6. PRESTAMO_CUOTA (DESCUENTO): cuotas de CPP PRESTAMO_FUNCIONARIO con vencimiento dentro del período (estados PENDIENTE/PARCIAL/VENCIDA), saldo > 0 (referenciaTipo=CPP_CUOTA)
    7. PENALIZACION (DESCUENTO): cada Penalizacion del período no anulada con monto > 0 (referenciaTipo=PENALIZACION)
-   8. AGUINALDO (HABER): solo si `periodo` termina en `-12` (**hardcodeado a diciembre**); calcula/usa el Aguinaldo del año si su estado ≠ PAGADO (referenciaTipo=AGUINALDO)
+   8. AGUINALDO (HABER): **solo si se tildó «Incluir aguinaldo»** al generar (`payload.incluirAguinaldo`, desde #378; ya no depende de que `periodo` sea diciembre). Toma el `Aguinaldo` APROBADO del año sin `liquidacion_id` y lo reserva (referenciaTipo=AGUINALDO). Ver «Aguinaldo aparte y mes trabajado» abajo
    9. COMISION (HABER): si existe LiquidacionComision **APROBADA** del período
    10. VACACION_VENTA (HABER): cada VacacionVenta PENDIENTE del funcionario (referenciaTipo=VACACION_VENTA). No tiene concepto seedeado → el item se crea con `concepto=null`.
    11. **CREDITO_CONSUMO (DESCUENTO) — agregado 2026-07:** busca el `Cliente` con el mismo `persona_id` del funcionario; de sus CPC ACTIVAS toma las **cuotas que vencen en el período** (PENDIENTE/PARCIAL) con saldo > 0 (referenciaTipo=CPC_CUOTA). Guard anti-doble-toma con `cuentas_por_cobrar_cuotas.liquidacion_id` (nueva columna). Es el análogo de las cuotas de préstamo pero del lado CPC.
@@ -193,6 +193,19 @@ Plan: `docs/planes/PLAN-liquidacion-descuento-cpc.md`. Antes, el paso 11 de `gen
 - **`cobrar-cpc-por-liquidacion [{ liquidacionId, itemId, cuotas:[{cuotaId, monto?}], observacion? }]`** (`RRHH_LIQUIDACION_PAGAR`, transacción única): cierra CPC ya descontadas a mano en una liquidación **PAGADA** contra un ítem DESCUENTO manual sin referencia, con tope = monto del ítem. Cobra la cuota (COBRADO/PARCIAL), baja `saldoActual` del cliente y crea `MovimientoCliente PAGO`; **no mueve Caja Mayor** (el dinero ya quedó neteado en el EGRESO_SALARIO). Parcial deja la cuota sin enlace para la próxima liquidación.
 - **Trazabilidad:** columna nullable `movimiento_cliente.liquidacion_item_id` (migración `MovimientoClienteLiquidacionItem`), seteada también en los cobros normales al pagar. Anular una liquidación PAGADA revierte esos movimientos.
 - Test: `scripts/test-liquidacion-descuento-cpc-e2e.ts`.
+
+### Aguinaldo aparte y mes trabajado (PR #378, dic 2026)
+
+Plan: `docs/planes/PLAN-aguinaldo-separado-y-mes-trabajado.md`. Copia el modelo de FRC Comercial con dos diferencias: incluirlo en el sueldo es una elección explícita y el cálculo es lo percibido.
+
+- **`periodo` = mes de pago; `periodo_trabajado` = mes trabajado** (`liquidaciones_sueldo.periodo_trabajado`, `varchar(7)`, nullable). La unicidad sigue siendo funcionario + `periodo`; además no puede haber dos liquidaciones no anuladas con el mismo `periodo_trabajado` no nulo. Horas extra, bonos y penalizaciones se buscan por el mes trabajado (si es NULL, por `periodo`) y se excluyen los que ya figuran en otra liquidación no anulada. Las viejas sin mes trabajado no se infieren: en Don Franco se completaron a mano las 35 pagadas el 07/12 con script y backup.
+- **Diálogo de generar:** pide **mes de pago** (`periodo`) y **mes trabajado** (`periodo_trabajado`), más la casilla «Incluir aguinaldo», que viene sin tildar. (El PR #379, sin mergear, deja solo el mes trabajado y calcula el de pago como el mes siguiente.)
+- **`Aguinaldo` es un documento aparte** CALCULADO → APROBADO → PAGADO. Cálculo (`calcularAguinaldo`): lo **percibido** en el año civil / 12 = ítems HABER remunerativos (SALARIO_BASE, HORA_EXTRA, BONO_MANUAL, COMISION) de liquidaciones APROBADA/PAGADA cuyo **mes de pago** cae en el año; excluye VACACION_VENTA y el propio AGUINALDO. Recalcular pisa solo CALCULADO (guarda `monto_anterior`, `recalculado_en`).
+- **Aprobar** (`aprobar-aguinaldo`, permiso `RRHH_AGUINALDO_APROBAR`): solo desde `MES_AGUINALDO` (config RRHH, 12); recalcula y congela. `volver-calculado-aguinaldo` si no está pagado ni reservado.
+- **Reserva:** generar el borrador con la casilla pone `liquidacion_id` (sigue APROBADO); pagar la liquidación lo pasa a PAGADO; regenerar sin casilla, borrar el ítem o anular la libera.
+- **Pagar aparte** (`pagar-aguinaldo`, permiso `RRHH_AGUINALDO_PAGAR`): solo APROBADO no reservado; Caja Mayor (EGRESO_SALARIO con `caja_mayor_movimientos.aguinaldo_id`) o cuenta bancaria. Monto entero, sin neteo de vales ni préstamos, sin IPS. `anular-pago-aguinaldo` revierte y vuelve a APROBADO; anular ese movimiento desde Caja Mayor está bloqueado. `marcar-aguinaldo-pagado-externo` registra uno pagado por fuera.
+- Otros canales: `calcular-aguinaldos-anio`, `get-aguinaldos`, reportes anuales (`get-reporte-aguinaldo-anual-data`, `export-reporte-aguinaldo-anual-pdf/-excel`), `export-recibo-aguinaldo-pdf`. Migración `1795300000000-AguinaldoSeparado`. Pruebas: `npm run test:aguinaldo-separado`.
+- **Pendiente (PR #379, sin mergear):** cuotas de préstamo y consumos a crédito se descuentan hasta el fin del **mes de pago** (no del trabajado), para que entren la cuota de diciembre y los consumos del mes.
 
 ## Liquidación Final (egreso)
 

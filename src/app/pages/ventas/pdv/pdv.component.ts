@@ -1,4 +1,6 @@
 import { Component, OnInit, OnDestroy, HostListener, ElementRef } from '@angular/core';
+import { huboCambioParaCocina } from '../../../shared/utils/cambio-cocina.util';
+import { DecisionPagoOnlineService } from 'src/app/shared/components/decision-pago-online-dialog/decision-pago-online.service';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -63,7 +65,7 @@ import { AtajoConfigDialogComponent } from 'src/app/shared/components/atajo-conf
 import { Sector } from 'src/app/database/entities/ventas/sector.entity';
 import { DeliveryDialogComponent, DeliveryDialogData } from 'src/app/shared/components/delivery-dialog/delivery-dialog.component';
 import { Delivery } from 'src/app/database/entities/ventas/delivery.entity';
-import { PersonalizarProductoDialogComponent, PersonalizarProductoDialogResult } from 'src/app/shared/components/personalizar-producto-dialog/personalizar-producto-dialog.component';
+import { PersonalizarProductoDialogComponent, PersonalizarProductoDialogResult, precioAdicionalesEnSabor } from 'src/app/shared/components/personalizar-producto-dialog/personalizar-producto-dialog.component';
 import { SeleccionarVariacionDialogComponent, SeleccionarVariacionDialogData, SeleccionarVariacionDialogResult } from 'src/app/shared/components/seleccionar-variacion-dialog/seleccionar-variacion-dialog.component';
 import { PesajeBuffetDialogComponent, PesajeBuffetDialogResult } from 'src/app/shared/components/pesaje-buffet-dialog/pesaje-buffet-dialog.component';
 import { resolverPrecioVigente } from 'src/app/shared/utils/precio-vigencia.util';
@@ -72,6 +74,7 @@ import { ProductoTipo } from 'src/app/database/entities/productos/producto-tipo.
 import { AbrirComandaDialogComponent, AbrirComandaDialogData, AbrirComandaDialogResult } from 'src/app/shared/components/abrir-comanda-dialog/abrir-comanda-dialog.component';
 import { Comanda, ComandaEstado } from 'src/app/database/entities/ventas/comanda.entity';
 import { UtilitariosDialogComponent } from './utilitarios-dialog/utilitarios-dialog.component';
+import { debeCerrarComanda } from './pdv-comanda.util';
 
 interface MonedaWithTotal {
   moneda: Moneda;
@@ -350,6 +353,7 @@ export class PdvComponent implements OnInit, OnDestroy {
     private repositoryService: RepositoryService,
     private dialog: MatDialog,
     private fb: FormBuilder,
+    private decisionPago: DecisionPagoOnlineService,
     private authService: AuthService,
     private permissionService: PermissionService,
     private tabsService: TabsService,
@@ -1093,13 +1097,18 @@ export class PdvComponent implements OnInit, OnDestroy {
    */
   private async refrescarContadoresDelivery(): Promise<void> {
     if (!this.deliveryHabilitado) return;
-    if (this.tiendaOnlineActiva) {
+    // F10: se cuenta aunque la tienda esté apagada (la cola del diálogo también muestra lo que quedó:
+    // cancelaciones pedidas, devoluciones). Sin el permiso de ver pedidos web, el conteo falla y no se muestra.
+    {
       try {
         const res: any = await firstValueFrom(this.repositoryService.contarPedidosOnlinePendientes());
-        const nuevos = Number(res?.total ?? res ?? 0) || 0;
-        if (nuevos > this.ultimoConteoPedidosOnline) this.sonarAvisoPedido();
-        this.ultimoConteoPedidosOnline = nuevos;
-        this.pedidosOnlinePendientesCount = nuevos;
+        // F10: `pendientes` (nuevos, piden cancelar, sin cocina) hace sonar el aviso; `total` es lo
+        // que muestra la cola del diálogo de delivery, devoluciones incluidas (mismo criterio).
+        const urgentes = Number(res?.pendientes ?? 0) || 0;
+        // Con la tienda apagada sólo una cancelación pedida puede crecer: también avisa.
+        if (urgentes > this.ultimoConteoPedidosOnline) this.sonarAvisoPedido();
+        this.ultimoConteoPedidosOnline = urgentes;
+        this.pedidosOnlinePendientesCount = Number(res?.total ?? urgentes) || 0;
       } catch {
         /* el badge no puede romper el PdV */
       }
@@ -1598,6 +1607,33 @@ export class PdvComponent implements OnInit, OnDestroy {
     return false;
   }
 
+  /** El mismo texto que manda el servidor (deuda-venta.utils, MENSAJE_VENTA_DEUDA_COBRADA). */
+  private static readonly MENSAJE_DEUDA_COBRADA =
+    'Esta venta tiene una deuda a cuenta con cobros y no se puede modificar. Para corregirla, anulá primero el cobro de la cuenta por cobrar.';
+
+  private ventaIdDe(item?: VentaItem | null): number | null {
+    const v: any = (item as any)?.venta || this.ventaRapidaActual || this.selectedComanda?.venta || this.selectedMesa?.venta;
+    return Number(v?.id) || null;
+  }
+
+  /**
+   * Una venta a cuenta cuya deuda ya tiene cobros no se edita (PLAN-tienda-deuda-editada). Se
+   * pregunta ANTES de tocar nada: personalizar borra y vuelve a crear, y un rechazo a mitad de
+   * camino dejaba el ítem sin sus personalizaciones. Si no se puede saber (modo cliente, error de
+   * red) se deja seguir: el servidor lo frena igual.
+   */
+  private async bloqueadaPorDeuda(ventaId: number | null): Promise<boolean> {
+    if (!ventaId) return false;
+    try {
+      const r = await firstValueFrom(this.repositoryService.getEstadoDeudaVenta(ventaId));
+      if (!r?.bloqueada) return false;
+    } catch {
+      return false;
+    }
+    this.snackBar.open(PdvComponent.MENSAJE_DEUDA_COBRADA, 'CERRAR', { duration: 8000, panelClass: 'error-snackbar' });
+    return true;
+  }
+
   private async cerrarComandaActual(): Promise<void> {
     if (!this.selectedComanda) return;
     try {
@@ -1607,8 +1643,15 @@ export class PdvComponent implements OnInit, OnDestroy {
       this.selectedComanda.pdv_mesa = null;
       this.selectedComanda.sector = null;
       this.selectedComanda = null;
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error cerrando comanda:', error);
+      if (String(error?.message || error).includes('COMANDA_TIENE_VENTA_ABIERTA')) {
+        this.snackBar.open(
+          `La comanda ${this.selectedComanda?.numero ?? ''} tiene otra cuenta abierta: no se liberó. Cobrala o cancelala desde la comanda.`,
+          'CERRAR',
+          { duration: 8000 },
+        );
+      }
     }
   }
 
@@ -1865,19 +1908,24 @@ export class PdvComponent implements OnInit, OnDestroy {
   }
 
   // Remove item from cart
-  removeItem(item: VentaItem): void {
+  async removeItem(item: VentaItem): Promise<void> {
+    if (await this.bloqueadaPorDeuda(this.ventaIdDe(item))) return;
     //perform delete from database, if success then remove from ventaItems
-    this.repositoryService.deleteVentaItem(item.id!).subscribe((success) => {
-      if (success) {
-        this.ventaItemsDataSource.data = this.ventaItemsDataSource.data.filter(i => i.id !== item.id);
-        this.calculateTotals();
-      }
+    this.repositoryService.deleteVentaItem(item.id!).subscribe({
+      next: (success) => {
+        if (success) {
+          this.ventaItemsDataSource.data = this.ventaItemsDataSource.data.filter(i => i.id !== item.id);
+          this.calculateTotals();
+        }
+      },
+      error: (error) => this.mostrarErrorItem(error, 'NO SE PUDO QUITAR EL ITEM'),
     });
   }
 
   // Edit item from cart
   async personalizarItem(item: VentaItem): Promise<void> {
     if (this.bloqueadoPorCobro(item, 'personalizar')) return;
+    if (await this.bloqueadaPorDeuda(this.ventaIdDe(item))) return;
     const recetaId = (item.producto as any)?.receta?.id;
     if (!recetaId) {
       // Si no tiene receta, buscar el producto completo con relación receta
@@ -1960,6 +2008,8 @@ export class PdvComponent implements OnInit, OnDestroy {
 
       // Persistir nuevas personalizaciones
       await this.persistirPersonalizacion(item.id, result);
+      // Si el ítem ya estaba en cocina, sale de nuevo marcado MODIFICADO.
+      await this.reimprimirItemModificado(item);
 
       // Recargar datos para la vista
       await this.cargarPersonalizacionesItem(item);
@@ -1967,11 +2017,13 @@ export class PdvComponent implements OnInit, OnDestroy {
       this.calculateTotals();
     } catch (error) {
       console.error('Error al personalizar item:', error);
+      this.mostrarErrorItem(error, 'NO SE PUDO PERSONALIZAR EL ITEM');
     }
   }
 
-  editItem(item: VentaItem): void {
+  async editItem(item: VentaItem): Promise<void> {
     if (this.bloqueadoPorCobro(item, 'editar')) return;
+    if (await this.bloqueadaPorDeuda(this.ventaIdDe(item))) return;
     const dialogRef = this.dialog.open(EditVentaItemDialogComponent, {
       width: '400px',
       data: { ventaItem: item },
@@ -1980,6 +2032,7 @@ export class PdvComponent implements OnInit, OnDestroy {
     dialogRef.afterClosed().subscribe(async (result) => {
       if (result) {
         try {
+          const cantidadAntes = item.cantidad;
           // Construir entrada de historial con valores anteriores
           const historialEntry = {
             fecha: new Date().toISOString(),
@@ -2020,6 +2073,15 @@ export class PdvComponent implements OnInit, OnDestroy {
           // multiplicaban en pantalla y en la comanda. Mismo criterio que
           // `personalizarItem()` y que el flujo de mobile.
           const obsActuales = await firstValueFrom(this.repositoryService.getObservacionesByVentaItem(item.id));
+          // Para cocina importa la cantidad y las observaciones (no el descuento).
+          const huboCambioCocina = huboCambioParaCocina(
+            {
+              cantidad: cantidadAntes,
+              observacionIds: (obsActuales || []).filter((o: any) => o.observacion?.id).map((o: any) => o.observacion.id),
+              observacionLibre: (obsActuales || []).find((o: any) => o.observacionLibre)?.observacionLibre,
+            },
+            { cantidad: result.cantidad, observacionIds: result.observacionIds || [], observacionLibre: result.observacionLibre },
+          );
           for (const o of (obsActuales || [])) {
             await firstValueFrom(this.repositoryService.deleteVentaItemObservacion(o.id));
           }
@@ -2039,6 +2101,10 @@ export class PdvComponent implements OnInit, OnDestroy {
             }));
           }
 
+          // Si el ítem ya estaba en cocina, sale de nuevo marcado MODIFICADO
+          // (cantidad u observaciones nuevas que, si no, nunca llegaban).
+          if (huboCambioCocina) await this.reimprimirItemModificado(item);
+
           // Recargar personalizaciones del item
           await this.cargarPersonalizacionesItem(item);
 
@@ -2047,22 +2113,53 @@ export class PdvComponent implements OnInit, OnDestroy {
           this.calculateTotals();
         } catch (error) {
           console.error('Error al editar item:', error);
+          this.mostrarErrorItem(error, 'NO SE PUDO EDITAR EL ITEM');
         }
       }
     });
   }
 
+  /**
+   * #412: el servidor cancela igual un ítem que ya salió en una factura emitida,
+   * pero lo marca (avisoFactura). Acá se le avisa al cajero, una sola vez aunque
+   * sean varios ítems, con los números de factura.
+   */
+  private avisarItemFacturado(...respuestas: any[]): void {
+    const avisos = respuestas.map(r => r?.avisoFactura).filter(Boolean);
+    if (!avisos.length) return;
+    const numeros = Array.from(new Set(avisos.flatMap((a: any) => a.facturas || [])));
+    this.snackBar.open(
+      `${avisos[0].mensaje}${numeros.length ? ` Factura: ${numeros.join(', ')}.` : ''}`,
+      'OK',
+      { duration: 12000, panelClass: ['error-snackbar'] }
+    );
+  }
+
   // Cancel item from cart
-  cancelItem(item: VentaItem): void {
+  async cancelItem(item: VentaItem): Promise<void> {
     if (this.bloqueadoPorCobro(item, 'cancelar')) return;
+    if (await this.bloqueadaPorDeuda(this.ventaIdDe(item))) return;
     // update item with estado = CANCELADO, cancelado_por = current user, cancelado_fecha = current date,
+    const antes = { estado: item.estado, canceladoPor: item.canceladoPor, horaCancelado: item.horaCancelado };
     item.estado = EstadoVentaItem.CANCELADO;
     item.canceladoPor = this.authService.currentUser;
     item.horaCancelado = new Date();
-    this.repositoryService.updateVentaItem(item.id!, item).subscribe((success) => {
-      if (success) {
+    this.repositoryService.updateVentaItem(item.id!, item).subscribe({
+      next: (success) => {
+        if (success) {
+          // El servidor pudo anotar la cancelación en el historial: la copia en
+          // pantalla se actualiza para que un guardado posterior no la pise.
+          if ((success as any).historialCambios !== undefined) item.historialCambios = (success as any).historialCambios;
+          this.calculateTotals();
+          this.avisarItemFacturado(success);
+        }
+      },
+      error: (error) => {
+        // El servidor no lo canceló: la pantalla vuelve a mostrar el ítem como estaba.
+        Object.assign(item, antes);
         this.calculateTotals();
-      }
+        this.mostrarErrorItem(error, 'NO SE PUDO CANCELAR EL ITEM');
+      },
     });
   }
 
@@ -2145,6 +2242,9 @@ export class PdvComponent implements OnInit, OnDestroy {
       newVentaItem.precioAdicionales = personalizacion?.precioAdicionalTotal || 0;
 
       // Save the new item
+      // Con personalización, la comanda espera a que se guarden adicionales y
+      // observaciones (si no, cocina podía recibir el ítem incompleto).
+      if (personalizacion) (newVentaItem as any).comandaDiferida = true;
       try {
         const savedItem = await firstValueFrom(this.repositoryService.createVentaItem(newVentaItem));
         savedItem.producto = producto;
@@ -2154,7 +2254,11 @@ export class PdvComponent implements OnInit, OnDestroy {
 
         // Persistir personalizaciones
         if (personalizacion) {
-          await this.persistirPersonalizacion(savedItem.id, personalizacion);
+          try {
+            await this.persistirPersonalizacion(savedItem.id, personalizacion);
+          } finally {
+            await this.avisarComandaItemListo(venta?.id, savedItem.id);
+          }
           // Cargar personalizaciones guardadas para mostrar en la tabla expandible
           await this.cargarPersonalizacionesItem(savedItem);
         }
@@ -2255,6 +2359,7 @@ export class PdvComponent implements OnInit, OnDestroy {
       this.ventaItemsDataSource.data = auxList;
     } catch (error) {
       console.error('Error al guardar el item de buffet:', error);
+      this.mostrarErrorItem(error, 'NO SE PUDO AGREGAR EL ITEM');
     }
 
     this.calculateTotals();
@@ -2304,7 +2409,7 @@ export class PdvComponent implements OnInit, OnDestroy {
     let totalAdicionales = 0;
     for (const sabor of result.sabores) {
       if (sabor.personalizacion) {
-        totalAdicionales += sabor.personalizacion.precioAdicionalTotal * sabor.proporcion;
+        totalAdicionales += precioAdicionalesEnSabor(sabor.personalizacion, sabor.proporcion);
       }
     }
 
@@ -2333,6 +2438,8 @@ export class PdvComponent implements OnInit, OnDestroy {
     newVentaItem.cantidadSabores = result.sabores.length;
     newVentaItem.recetaPresentacion = recetaPresentacionPrincipal;
 
+    // Los sabores y su personalización se guardan después del ítem: la comanda espera.
+    (newVentaItem as any).comandaDiferida = true;
     try {
       const savedItem = await firstValueFrom(this.repositoryService.createVentaItem(newVentaItem));
       savedItem.producto = producto;
@@ -2342,6 +2449,7 @@ export class PdvComponent implements OnInit, OnDestroy {
       savedItem.precioAdicionales = totalAdicionales;
 
       // Crear VentaItemSabor por cada sabor
+      try {
       for (const sabor of result.sabores) {
         const precio = sabor.recetaPresentacion.preciosVenta?.find((p: any) => p.principal);
         const savedSabor = await firstValueFrom(this.repositoryService.createVentaItemSabor({
@@ -2356,6 +2464,9 @@ export class PdvComponent implements OnInit, OnDestroy {
         if (sabor.personalizacion) {
           await this.persistirPersonalizacionConSabor(savedItem.id, sabor.personalizacion, savedSabor.id);
         }
+      }
+      } finally {
+        await this.avisarComandaItemListo(venta?.id, savedItem.id);
       }
 
       // Cargar personalizaciones para mostrar en tabla expandible
@@ -2382,10 +2493,36 @@ export class PdvComponent implements OnInit, OnDestroy {
     // `CAJA_CERRADA` tiene su propio tratamiento: además del mensaje hay que
     // soltar la caja en memoria y volver a elegir una.
     if (this.manejarErrorCajaCerrada(error)) return;
-    this.snackBar.open(mensajeDeError(error, fallback), 'CERRAR', {
+    const msg = mensajeDeError(error, fallback);
+    this.snackBar.open(/VENTA_A_CUENTA_CON_COBROS/.test(msg) ? PdvComponent.MENSAJE_DEUDA_COBRADA : msg, 'CERRAR', {
       duration: 6000,
       panelClass: 'error-snackbar',
     });
+  }
+
+  /**
+   * Avisa que el ítem ya tiene guardados sus modificadores y puede salir a
+   * cocina. Nunca corta el alta: si el aviso falla, el servidor lo imprime igual
+   * a los pocos segundos con lo que tenga guardado.
+   */
+  private async avisarComandaItemListo(ventaId: number | undefined, ventaItemId: number | undefined): Promise<void> {
+    if (!ventaId || !ventaItemId) return;
+    try {
+      await firstValueFrom(this.repositoryService.comandaItemsListos({ ventaId, ventaItemIds: [ventaItemId] }));
+    } catch (e) {
+      console.warn('[pdv] aviso de comanda lista falló (sale por el respaldo):', e);
+    }
+  }
+
+  /** Cocina recibe de nuevo un ítem ya lanzado que se editó, marcado MODIFICADO. */
+  private async reimprimirItemModificado(item: any): Promise<void> {
+    const ventaId = item?.venta?.id ?? this.ventaSeleccionadaId();
+    if (!ventaId || !item?.id) return;
+    try {
+      await firstValueFrom(this.repositoryService.reimprimirComandaItemModificado({ ventaId, ventaItemIds: [item.id] }));
+    } catch (e) {
+      console.warn('[pdv] reimprimir comanda modificada falló:', e);
+    }
   }
 
   private async persistirPersonalizacionConSabor(ventaItemId: number, result: PersonalizarProductoDialogResult, ventaItemSaborId: number): Promise<void> {
@@ -2544,7 +2681,10 @@ export class PdvComponent implements OnInit, OnDestroy {
    */
   private async getVentaONada(): Promise<Venta | null> {
     try {
-      return await this.getVenta();
+      const venta = await this.getVenta();
+      // Solo la usan los caminos que agregan ítems: una venta a cuenta con cobros no suma nada.
+      if (venta?.id && (await this.bloqueadaPorDeuda(venta.id))) return null;
+      return venta;
     } catch (e: any) {
       if (String(e?.message || e).includes(PdvComponent.SIN_CAJA)) return null;
       throw e;
@@ -2773,6 +2913,15 @@ export class PdvComponent implements OnInit, OnDestroy {
       return;
     }
 
+    // La venta que viene del delivery (pedidos online) llega sin su cliente: se trae, así el cobro y
+    // la factura lo precargan (cuentas web vinculadas a un cliente).
+    if (!(venta as any).cliente?.id) {
+      try {
+        const completa: any = await firstValueFrom(this.repositoryService.getVenta(venta.id));
+        if (completa?.cliente?.id) (venta as any).cliente = completa.cliente;
+      } catch { /* sin cliente: se elige a mano, como antes */ }
+    }
+
     const dialogData: CobrarVentaDialogData = {
       venta,
       items: this.ventaItemsDataSource.data,
@@ -2807,8 +2956,8 @@ export class PdvComponent implements OnInit, OnDestroy {
         return;
       }
       if (result?.success) {
-        // Cerrar comanda si estaba vinculada
-        if (this.selectedComanda) {
+        // Cerrar comanda si estaba vinculada (solo si es la de esta venta)
+        if (debeCerrarComanda(this.selectedComanda, venta.id)) {
           await this.cerrarComandaActual();
         }
         // Liberar mesa y limpiar estado completamente
@@ -2871,24 +3020,30 @@ export class PdvComponent implements OnInit, OnDestroy {
 
     dialogRef.afterClosed().subscribe(async (result) => {
       if (result?.confirmed) {
+        // Pedido web pagado online: qué se hace con ese cobro. Antes de tocar los ítems.
+        const pago = await this.decisionPago.preguntarParaVenta(venta.id);
+        if (!pago.seguir) return;
         try {
           // Cancelar todos los items activos
           const activeItems = this.ventaItemsDataSource.data.filter(i => i.estado === EstadoVentaItem.ACTIVO);
+          const respuestas: any[] = [];
           for (const item of activeItems) {
-            await firstValueFrom(this.repositoryService.updateVentaItem(item.id, {
+            respuestas.push(await firstValueFrom(this.repositoryService.updateVentaItem(item.id, {
               estado: EstadoVentaItem.CANCELADO,
               canceladoPor: this.authService.currentUser,
               horaCancelado: new Date(),
-            }));
+            })));
           }
+          this.avisarItemFacturado(...respuestas);
 
           // Cancelar esta venta y cualquier otra abierta de la misma mesa
           await firstValueFrom(this.repositoryService.updateVenta(venta.id, {
             estado: VentaEstado.CANCELADA,
-          }));
+            ...(pago.decision ? { __decisionPagoOnline: pago.decision } : {}),
+          } as any));
 
-          // Cerrar comanda si estaba vinculada
-          if (this.selectedComanda) {
+          // Cerrar comanda si estaba vinculada (solo si es la de esta venta)
+          if (debeCerrarComanda(this.selectedComanda, venta.id)) {
             await this.cerrarComandaActual();
           }
 
@@ -3067,8 +3222,8 @@ export class PdvComponent implements OnInit, OnDestroy {
         error: (e) => console.error('Error procesando stock (no-blocking):', e),
       });
 
-      // Cerrar comanda si estaba vinculada
-      if (this.selectedComanda) {
+      // Cerrar comanda si estaba vinculada (solo si es la de esta venta)
+      if (debeCerrarComanda(this.selectedComanda, venta.id)) {
         await this.cerrarComandaActual();
       }
       if (this.selectedMesa) {
@@ -3201,6 +3356,8 @@ export class PdvComponent implements OnInit, OnDestroy {
       puedeAgregarPagos: this.puedeCobrar,
       puedeFinalizar: this.puedeFinalizarVenta,
       terminalDeLaCaja: this.esTerminalDeLaCaja ? undefined : this.dispositivoCajaNombre,
+      // Mismo criterio que `total` de contar-pendientes: el badge sigue a la cola sin esperar el poll.
+      alCambiarCola: (total: number) => { this.pedidosOnlinePendientesCount = total; },
     };
 
     const dialogRef = this.dialog.open(DeliveryDialogComponent, {
@@ -3212,10 +3369,16 @@ export class PdvComponent implements OnInit, OnDestroy {
     });
 
     dialogRef.afterClosed().subscribe(async (result) => {
+      // Al cerrar, los dos badges (web y deliveries vivos) se ponen al día ya.
+      this.refrescarContadoresDelivery();
       if (result?.action === 'editItems' && result.delivery && result.venta) {
         // Cargar delivery en PdV para editar items
         this.deliveryActual = result.delivery;
         this.selectedMesa = null;
+        // La comanda que estaba elegida no puede quedar seleccionada por debajo:
+        // cobrar o cancelar el delivery la liberaba con su venta ABIERTA (13291).
+        this.selectedComanda = null;
+        this.clienteNameForm.get('nombre')?.setValue('');
         this.ventaRapidaActual = result.venta;
         this.modoVentaRapida = false;
 

@@ -4,6 +4,15 @@
   <form [formGroup]="form" class="grid" (ngSubmit)="guardar()">
     <ng-container *ngFor="let c of campos">
       <ng-container [ngSwitch]="c.tipo">
+        <div *ngSwitchCase="'seccion'" [class]="c.claseAncho + ' bloque-titulo'">
+          <h4>{{ c.label }}</h4>
+          <small *ngIf="c.hint">{{ c.hint }}</small>
+        </div>
+        <mat-form-field *ngSwitchCase="'fijo'" appearance="outline" [class]="c.claseAncho">
+          <mat-label>{{ c.label }}</mat-label>
+          <input matInput [formControlName]="c.key" />
+          <mat-hint *ngIf="c.hint">{{ c.hint }}</mat-hint>
+        </mat-form-field>
         <div *ngSwitchCase="'bool'" [class]="c.claseAncho + ' toggle'">
           <mat-slide-toggle [formControlName]="c.key">{{ c.label }}</mat-slide-toggle>
           <small *ngIf="c.hint">{{ c.hint }}</small>

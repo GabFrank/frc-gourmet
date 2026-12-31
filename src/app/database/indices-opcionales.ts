@@ -72,7 +72,7 @@ export async function dispositivosConCajasDuplicadas(
  */
 export async function asegurarIndicesOpcionales(
   ds: DataSource,
-): Promise<{ cajaUnicaAbierta: 'ok' | 'duplicados' | 'error' }> {
+): Promise<{ cajaUnicaAbierta: 'ok' | 'duplicados' | 'error'; facturaNumeroUnico: 'ok' | 'duplicados' | 'error' }> {
   let cajaUnicaAbierta: 'ok' | 'duplicados' | 'error' = 'error';
   try {
     const dups = await dispositivosConCajasDuplicadas(ds);
@@ -97,5 +97,40 @@ export async function asegurarIndicesOpcionales(
       `[indices-opcionales] no se pudo asegurar "${UQ_CAJAS_ABIERTA_POR_DISPOSITIVO}": ${e?.message || e}`,
     );
   }
-  return { cajaUnicaAbierta };
+  const facturaNumeroUnico = await asegurarFacturaNumeroUnico(ds);
+  return { cajaUnicaAbierta, facturaNumeroUnico };
+}
+
+/** #411: índice único parcial del número de factura por punto (no anuladas). */
+export const UQ_FACTURA_NUMERO_ACTIVO = 'UQ_factura_numero_activo';
+
+/** Pares (punto, número) repetidos entre facturas no anuladas. Mismo SQL que la migración 1797700000000. */
+export async function facturasConNumeroRepetido(ds: DataSource): Promise<any[]> {
+  return ds.query(`
+    SELECT timbrado_detalle_id, numero_factura, COUNT(*) AS n FROM facturas
+    WHERE numero_factura IS NOT NULL AND timbrado_detalle_id IS NOT NULL AND estado <> 'ANULADA'
+    GROUP BY timbrado_detalle_id, numero_factura HAVING COUNT(*) > 1
+  `);
+}
+
+async function asegurarFacturaNumeroUnico(ds: DataSource): Promise<'ok' | 'duplicados' | 'error'> {
+  try {
+    const dups = await facturasConNumeroRepetido(ds);
+    if (dups.length > 0) {
+      console.error(
+        `[indices-opcionales] falta el índice "${UQ_FACTURA_NUMERO_ACTIVO}": hay números de factura repetidos `
+        + 'en el mismo punto. Anulá la que corresponda y el próximo arranque lo crea solo. Pares (punto/número): '
+        + dups.slice(0, 20).map((d: any) => `${d.timbrado_detalle_id}/${d.numero_factura} (${d.n})`).join(', '),
+      );
+      return 'duplicados';
+    }
+    await ds.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS "${UQ_FACTURA_NUMERO_ACTIVO}" ON facturas (timbrado_detalle_id, numero_factura)
+        WHERE numero_factura IS NOT NULL AND timbrado_detalle_id IS NOT NULL AND estado <> 'ANULADA'
+    `);
+    return 'ok';
+  } catch (e: any) {
+    console.warn(`[indices-opcionales] no se pudo asegurar "${UQ_FACTURA_NUMERO_ACTIVO}": ${e?.message || e}`);
+    return 'error';
+  }
 }

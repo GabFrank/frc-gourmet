@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron';
 import { DataSource } from 'typeorm';
-import { ensurePermission } from '../utils/auth.utils';
+import { checkPermission, ensurePermission } from '../utils/auth.utils';
 import { NotificacionRrhh } from '../../src/app/database/entities/rrhh/notificacion-rrhh.entity';
 import { TipoNotificacionRrhh, PrioridadNotificacion } from '../../src/app/database/entities/rrhh/notificacion-rrhh-enums';
 import { Funcionario } from '../../src/app/database/entities/rrhh/funcionario.entity';
@@ -283,6 +283,13 @@ export function registerNotificacionesRrhhHandlers(
         .leftJoinAndSelect('n.usuarioDestino', 'usuarioDestino')
         .orderBy('n.fechaGenerada', 'DESC');
 
+      // Sin RRHH_NOTIFICACIONES_VER solo se ven los avisos propios (los de solicitudes traen datos de empleados).
+      if (!(await checkPermission(dataSource, getCurrentUser, 'RRHH_NOTIFICACIONES_VER')).ok) {
+        const uid = getCurrentUser()?.id;
+        if (!uid) return [];
+        qb.andWhere('usuarioDestino.id = :yo', { yo: uid });
+      }
+
       if (filtros?.soloNoLeidas) {
         qb.andWhere('n.fechaLeida IS NULL');
       }
@@ -297,6 +304,28 @@ export function registerNotificacionesRrhhHandlers(
       console.error('Error get-notificaciones-rrhh:', error);
       throw error;
     }
+  });
+
+  // Avisos del usuario logueado (PWA, funcionario sin RRHH_NOTIFICACIONES_VER): solo los dirigidos a él.
+  // PLAN-solicitudes-funcionario: «tu vale fue autorizado», consultas, etc.
+  ipcMain.handle('mis-notificaciones-rrhh', async (_event, limit?: number) => {
+    const user = getCurrentUser();
+    if (!user?.id) throw new Error('SESIÓN REQUERIDA');
+    return await dataSource.getRepository(NotificacionRrhh).createQueryBuilder('n')
+      .where('n.usuario_destino_id = :uid', { uid: user.id })
+      .orderBy('n.fechaGenerada', 'DESC')
+      .take(Math.min(Number(limit) || 50, 200))
+      .getMany();
+  });
+
+  ipcMain.handle('marcar-mi-notificacion-leida', async (_event, id: number) => {
+    const user = getCurrentUser();
+    if (!user?.id) throw new Error('SESIÓN REQUERIDA');
+    await dataSource.getRepository(NotificacionRrhh).createQueryBuilder().update(NotificacionRrhh)
+      .set({ fechaLeida: new Date() } as any)
+      .where('id = :id AND usuario_destino_id = :uid AND fecha_leida IS NULL', { id: Number(id), uid: user.id })
+      .execute();
+    return { success: true };
   });
 
   ipcMain.handle('marcar-notificacion-leida', async (_event, id: number) => {

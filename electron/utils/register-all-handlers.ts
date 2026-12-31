@@ -57,6 +57,9 @@ import { registerPagoConsolidadoHandlers } from '../handlers/pago-consolidado.ha
 import { registerDashboardShortcutsHandlers } from '../handlers/dashboard-shortcuts.handler';
 import { registerOnboardingHandlers } from '../handlers/onboarding.handler';
 import { registerEmpresaHandlers } from '../handlers/empresa.handler';
+import { registerRedConveniosHandlers } from '../handlers/red-convenios.handler';
+import { registerRedCierreHandlers } from '../handlers/red-cierre.handler';
+import { registerRedVentaHandlers } from '../handlers/red-venta.handler';
 import { registerFacturacionHandlers } from '../handlers/facturacion.handler';
 import { registerCotizacionMercadoHandlers } from '../handlers/cotizacion-mercado.handler';
 import { registerPermissionsHandlers } from '../handlers/permissions.handler';
@@ -64,12 +67,16 @@ import { registerConfiguracionRrhhHandlers } from '../handlers/configuracion-rrh
 import { registerRrhhFuncionariosHandlers } from '../handlers/rrhh-funcionarios.handler';
 import { registerDisciplinaHandlers } from '../handlers/disciplina.handler';
 import { registerDisciplinaVotacionHandlers } from '../handlers/disciplina-votacion.handler';
+import { iniciarDisciplinaScheduler } from '../services/disciplina-scheduler';
+import { iniciarAprobacionAutomatica } from '../services/liquidacion-auto-aprobacion';
 import { registerDisciplinaPremiosHandlers } from '../handlers/disciplina-premios.handler';
 import { registerDisciplinaCatalogosHandlers } from '../handlers/disciplina-catalogos.handler';
 import { registerDisciplinaPuntosHandlers } from '../handlers/disciplina-puntos.handler';
 import { registerDisciplinaReportesHandlers } from '../handlers/disciplina-reportes.handler';
 import { registerFuncionesTareasHandlers } from '../handlers/funciones-tareas.handler';
 import { registerFuncionesTareasLecturaHandlers } from '../handlers/funciones-tareas-lectura.handler';
+import { registerFuncionarioFichaHandlers } from '../handlers/funcionario-ficha.handler';
+import { registerSolicitudesRrhhHandlers } from '../handlers/solicitudes-rrhh.handler';
 import { registerFuncionarioDocumentosHandlers } from '../handlers/funcionario-documentos.handler';
 import { registerAsistenciasHandlers } from '../handlers/asistencias.handler';
 import { registerAsistenciaFacialHandlers } from '../handlers/asistencia-facial.handler';
@@ -98,8 +105,11 @@ import { registerPedidosOnlineHandlers } from '../handlers/pedidos-online.handle
 import { registerPedidosOnlineAuthHandlers } from '../handlers/pedidos-online-auth.handler';
 import { registerPedidosOnlinePedidosHandlers } from '../handlers/pedidos-online-pedidos.handler';
 import { registerPedidosOnlineAdminHandlers } from '../handlers/pedidos-online-admin.handler';
+import { registerCuentasTiendaHandlers } from '../handlers/cuentas-tienda.handler';
+import { registerFormasPagoOnlineHandlers } from '../handlers/formas-pago-online.handler';
 import { registerPedidosOnlineConfigHandlers } from '../handlers/pedidos-online-config.handler';
 import { registerMesaQrHandlers } from '../handlers/mesa-qr.handler';
+import { registerTotemHandlers, startTotemExpiryWorker } from '../handlers/totem.handler';
 import { registerBackupHandlers } from '../handlers/backup.handler';
 import { registerDbConfigHandlers } from '../handlers/db-config.handler';
 import { registerAppModeHandlers } from '../handlers/app-mode.handler';
@@ -161,15 +171,24 @@ export function registerAllAppHandlers(opts: RegisterAllOptions): void {
   registerDashboardShortcutsHandlers(dataSource, getCurrentUser); // Dashboard Shortcuts personalizables
   registerOnboardingHandlers(dataSource, getCurrentUser); // Onboarding tasks (lista guiada en Home)
   registerEmpresaHandlers(dataSource, getCurrentUser); // Empresa singleton (datos + branding + fiscal)
+  registerRedConveniosHandlers(dataSource, getCurrentUser); // Red de convenios entre empresas (#381)
+  registerRedCierreHandlers(dataSource, getCurrentUser); // Red de convenios G4 v2: cierres y anexo
+  registerRedVentaHandlers(dataSource, getCurrentUser); // Red de convenios G4 v2: venta por venta
   registerFacturacionHandlers(dataSource, getCurrentUser); // Facturacion: timbrados, plantillas, facturas
   registerCotizacionMercadoHandlers(); // Scraping de cotizaciones de mercado on-demand
   registerPermissionsHandlers(dataSource, getCurrentUser); // RRHH: Permission + RolePermission
   registerConfiguracionRrhhHandlers(dataSource, getCurrentUser); // RRHH: ConfiguracionRrhh (parametros legales)
   registerRrhhFuncionariosHandlers(dataSource, getCurrentUser); // RRHH Fase 1: Cargos + Funcionarios + Historicos
   registerFuncionarioDocumentosHandlers(dataSource, getCurrentUser); // RRHH Fase 1: Documentos del funcionario (filesystem)
+  registerFuncionarioFichaHandlers(dataSource, getCurrentUser); // Solicitudes del funcionario: ficha completa (PLAN-solicitudes-funcionario)
+  registerSolicitudesRrhhHandlers(dataSource, getCurrentUser); // Solicitudes del funcionario: vale (crear, consultar, aprobar = autorizar)
   registerAsistenciasHandlers(dataSource, getCurrentUser); // RRHH Fase 2: Turnos + Asistencias + Penalizaciones
   registerDisciplinaHandlers(dataSource, getCurrentUser); // RRHH: Disciplina y Reconocimiento (faltas → Penalizacion [DR])
   registerDisciplinaVotacionHandlers(dataSource, getCurrentUser); // RRHH: DR votación anónima (agregados cifrados)
+  // Votaciones v2: apertura/cierre automáticos (solo con RRHH_SCHEDULER_ACTIVO=1 o DR_SCHEDULER_ACTIVO=true).
+  iniciarDisciplinaScheduler(dataSource).catch((e) => console.warn('[DR scheduler] no arrancó:', e?.message));
+  // Aprobación automática del día 1: revisa cada 15 min; actúa solo con el interruptor prendido (apagado por defecto).
+  iniciarAprobacionAutomatica(dataSource);
   registerDisciplinaPremiosHandlers(dataSource, getCurrentUser); // RRHH: DR premios → Bono [DR]
   registerDisciplinaCatalogosHandlers(dataSource, getCurrentUser); // RRHH: DR catálogos configurables
   registerDisciplinaPuntosHandlers(dataSource, getCurrentUser); // RRHH: DR errores/puntos y puntaje por criterios
@@ -209,8 +228,12 @@ export function registerAllAppHandlers(opts: RegisterAllOptions): void {
   registerPedidosOnlineAuthHandlers(dataSource, getCurrentUser); // auth de cliente (OTP WhatsApp + password)
   registerPedidosOnlinePedidosHandlers(dataSource, getCurrentUser); // crear pedido + zonas (publico)
   registerPedidosOnlineAdminHandlers(dataSource, getCurrentUser); // bandeja de pedidos en el PdV
+  registerCuentasTiendaHandlers(dataSource, getCurrentUser); // F8b: cuentas web ↔ Cliente
+  registerFormasPagoOnlineHandlers(dataSource, getCurrentUser); // cuentas de pago online (Bancard, IC Pay…)
   registerPedidosOnlineConfigHandlers(dataSource, getCurrentUser); // config de tienda online
   registerMesaQrHandlers(dataSource, getCurrentUser); // QR de mesa (MESA_QR autoservicio)
+  registerTotemHandlers(dataSource, getCurrentUser); // Tótem de autoatención (canal TOTEM)
+  startTotemExpiryWorker(dataSource);
 
   // Backup & Restore
   registerBackupHandlers(dataSource, getCurrentUser);

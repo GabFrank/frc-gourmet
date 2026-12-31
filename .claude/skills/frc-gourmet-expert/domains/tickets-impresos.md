@@ -1,6 +1,6 @@
 # Tickets impresos — qué imprime el sistema y para qué
 
-> Catorce documentos distintos salen por impresora térmica. Todos comparten el
+> Quince documentos distintos salen por impresora térmica. Todos comparten el
 > mismo motor (`electron/utils/ticket.utils.ts` → ESC/POS), pero **no comparten
 > propósito**: cada uno se escribió para que alguien concreto haga algo
 > concreto con el papel en la mano. Antes de tocar cualquiera, preguntarse
@@ -28,6 +28,7 @@ Casi todo vive en `electron/handlers/documentos-tickets.handler.ts`.
 | 12 | **Cierre de caja** | `print-cierre-caja` | El cajero y el gerente | Resumen del turno |
 | 13 | **Página de prueba** | `print-test-page` | El técnico | Verificar que la impresora responde |
 | 14 | **Ficha de cantina** | hook post-cobro / `print-fichas-venta` (reimpresión) | El cliente, que la canjea en la barra | Vale UN producto (o N, si es POR_ITEM). Sólo venta directa. Ver abajo |
+| 15 | **Ticket del tótem** | `imprimirTicketTotem` al crear el pedido / `reimprimir-ticket-totem` | El cliente del tótem | Su **turno** grande, lo pedido y «pagá en caja». Documento `PEDIDO_TOTEM` del diseñador. Ver [pedidos-online.md](pedidos-online.md#canal-totem-tótem-de-autoatención-en-el-local) |
 
 ---
 

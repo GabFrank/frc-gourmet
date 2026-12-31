@@ -1536,6 +1536,7 @@ export function registerRecetasHandlers(dataSource: DataSource, getCurrentUser: 
         precioBase: adicionalData.precioBase,
         activo: adicionalData.activo !== undefined ? adicionalData.activo : true,
         categoria: adicionalData.categoria,
+        cobroEnteroEnFraccion: adicionalData.cobroEnteroEnFraccion === true,
         receta: adicionalData.recetaId ? { id: adicionalData.recetaId } : undefined
       });
 
@@ -1563,6 +1564,8 @@ export function registerRecetasHandlers(dataSource: DataSource, getCurrentUser: 
         precioBase: adicionalData.precioBase,
         activo: adicionalData.activo,
         categoria: adicionalData.categoria,
+        // #244: si no viene (cliente viejo), queda como estaba.
+        ...(typeof adicionalData.cobroEnteroEnFraccion === 'boolean' ? { cobroEnteroEnFraccion: adicionalData.cobroEnteroEnFraccion } : {}),
         receta: adicionalData.recetaId ? { id: adicionalData.recetaId } : undefined
       });
 

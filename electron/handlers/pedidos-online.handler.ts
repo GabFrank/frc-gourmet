@@ -6,8 +6,12 @@ import { Receta } from '../../src/app/database/entities/productos/receta.entity'
 import { RecetaPresentacion } from '../../src/app/database/entities/productos/receta-presentacion.entity';
 import { RecetaAdicionalVinculacion } from '../../src/app/database/entities/productos/receta-adicional-vinculacion.entity';
 import { ProductoObservacion } from '../../src/app/database/entities/productos/producto-observacion.entity';
-import { getPizzaConfig } from './pedidos-online-config.handler';
+import { getPizzaConfig, getTiendaConfig } from './pedidos-online-config.handler';
+import { buildPersonalizacionPorReceta } from '../utils/tienda-personalizacion-sabor.utils';
 import { registerPublicOperation } from '../server/public-routes';
+import { TiendaCategoria } from '../../src/app/database/entities/pedidos-online/tienda-categoria.entity';
+import { armarCategoriasTienda } from '../utils/tienda-categorias.utils';
+import { controlaAgotado, stockDisponiblePorProducto } from '../utils/stock-disponible.utils';
 
 /**
  * Handlers de PEDIDOS ONLINE — menú publicable (carta) para el storefront.
@@ -68,6 +72,13 @@ export function registerPedidosOnlineHandlers(
       ],
       order: { nombre: 'ASC' },
     });
+
+    // Fase 2 del tótem: con `ocultarSinStock`, la reventa sin stock sale «Agotado»
+    // (no desaparece, para que la carta no salte).
+    const cfgTienda = await getTiendaConfig(dataSource);
+    const stock = cfgTienda.ocultarSinStock
+      ? await stockDisponiblePorProducto(dataSource, (productos as any[]).filter(controlaAgotado).map((x) => x.id))
+      : new Map<number, number>();
 
     const categoriasMap = new Map<number | string, { id: number | string; nombre: string }>();
     const SIN_CAT = { id: 'SIN_CATEGORIA', nombre: 'OTROS' };
@@ -141,6 +152,8 @@ export function registerPedidosOnlineHandlers(
                 presentacionId: rp.presentacion.id,
                 precio: Number(precio.valor),
                 recetaPresentacionId: rp.id,
+                // F6b: receta de este sabor × tamaño (índice de personalizacionPorReceta).
+                recetaId: rp.receta?.id ?? null,
               });
               if (!monedaPizza) monedaPizza = mapMoneda(precio.moneda);
               if (rp.receta?.id) baseRecetaIds.add(rp.receta.id);
@@ -257,12 +270,42 @@ export function registerPedidosOnlineHandlers(
         moneda,
         adicionales,
         observaciones,
+        agotado: stock.has(p.id) ? (stock.get(p.id) as number) <= 0 : false,
       });
     }
 
+    // F6: si el local armó categorías propias para la tienda, la carta se muestra con esas.
+    const categoriasTienda = await dataSource.getRepository(TiendaCategoria).find({
+      where: { activo: true },
+      relations: ['productos', 'productos.producto'],
+    });
+    const categorias = armarCategoriasTienda(
+      Array.from(categoriasMap.values()),
+      items.map((i) => i.id),
+      (categoriasTienda as any[]).map((c) => ({
+        id: c.id,
+        nombre: c.nombre,
+        orden: c.orden,
+        activo: c.activo,
+        productos: (c.productos || [])
+          .filter((cp: any) => cp.producto)
+          .map((cp: any) => ({ productoId: cp.producto.id, orden: cp.orden })),
+      })),
+    );
+
+    // F6b: personalizar cada sabor (sacar / cambiar / adicionales), solo con el interruptor prendido.
+    // (cfgTienda ya se leyó arriba, para el agotado del tótem.)
+    const personalizacionPorReceta = cfgTienda.personalizarSabores
+      ? await buildPersonalizacionPorReceta(
+          dataSource,
+          items.flatMap((i) => (i.sabores || []).flatMap((s: any) => s.precios.map((pr: any) => pr.recetaId))),
+        )
+      : null;
+
     return {
-      categorias: Array.from(categoriasMap.values()),
+      categorias,
       productos: items,
+      personalizacionPorReceta,
       total: items.length,
       publicadoEn: new Date().toISOString(),
     };

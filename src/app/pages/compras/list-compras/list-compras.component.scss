@@ -28,6 +28,14 @@
     }
   }
 
+  .filtro-reporte {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    opacity: 0.85;
+  }
+
   .filtros-actions {
     display: flex;
     gap: 8px;

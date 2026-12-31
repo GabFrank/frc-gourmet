@@ -467,6 +467,7 @@ const ROLES_PLANTILLA: Array<{ descripcion: string; permisos: string[] }> = [
       'RRHH_LIQUIDACION_GENERAR', 'RRHH_LIQUIDACION_APROBAR', 'RRHH_LIQUIDACION_PAGAR',
       'RRHH_VACACION_GESTIONAR', 'RRHH_LIQUIDACION_FINAL_GENERAR',
       'RRHH_PENALIZACION_REGISTRAR', 'RRHH_BONO_OTORGAR',
+      'RRHH_AGUINALDO_APROBAR', 'RRHH_AGUINALDO_PAGAR',
       'RRHH_REPORTE_GENERAR', 'RRHH_NOTIFICACIONES_VER',
       'RRHH_CONFIG_EDITAR',
       // Comisiones
@@ -636,7 +637,8 @@ const ROLES_PLANTILLA: Array<{ descripcion: string; permisos: string[] }> = [
   {
     descripcion: 'COLABORADOR_DR',
     // Funciones y Tareas: el mismo público que vota en DR marca sus propias tareas.
-    permisos: ['RRHH_DR_VOTAR', 'RRHH_DR_MIS_DATOS', 'RRHH_FT_MARCAR_PROPIAS'],
+    // Solicitudes: completa su ficha y pide vales desde la app (PLAN-solicitudes-funcionario).
+    permisos: ['RRHH_DR_VOTAR', 'RRHH_DR_MIS_DATOS', 'RRHH_FT_MARCAR_PROPIAS', 'RRHH_SOLICITUD_PROPIA'],
   },
 ];
 

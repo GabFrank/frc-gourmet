@@ -108,3 +108,51 @@ export function agruparReporteCompras(
     })),
   };
 }
+
+// ===== #306: filtros del listado de compras por clase y destino =====
+
+const DESTINOS_FILTRO = ['CMV', 'GASTO_OPERATIVO', 'REVENTA'];
+const ESTADOS_COMPRA = ['ABIERTO', 'ACTIVO', 'FINALIZADO', 'CANCELADO'];
+
+/**
+ * Condición EXISTS para `get-compras-paginado` (alias de la compra: `c`).
+ * claseId: número o 'SIN_CLASE' (línea activa sin clase). destino: CMV | GASTO_OPERATIVO | REVENTA.
+ * Si vienen los dos, la misma línea tiene que cumplir ambos. Null si no hay filtro.
+ */
+export function filtroClaseCompra(claseId: any, destino: any): { sql: string; params: Record<string, any> } | null {
+  const hayClase = claseId !== undefined && claseId !== null && claseId !== '';
+  const hayDestino = destino !== undefined && destino !== null && destino !== '';
+  if (!hayClase && !hayDestino) return null;
+  const conds: string[] = ['fcd.compra_id = c.id', 'fcd.activo = :fcdActivo'];
+  const params: Record<string, any> = { fcdActivo: true };
+  if (hayClase) {
+    if (claseId === 'SIN_CLASE') conds.push('fcd.clase_id IS NULL');
+    else {
+      const n = Number(claseId);
+      if (!Number.isInteger(n) || n <= 0) throw new Error('claseId va como número o SIN_CLASE.');
+      conds.push('fcd.clase_id = :fcdClaseId');
+      params['fcdClaseId'] = n;
+    }
+  }
+  if (hayDestino) {
+    const d = String(destino).toUpperCase();
+    if (!DESTINOS_FILTRO.includes(d)) throw new Error(`Destino inválido: va ${DESTINOS_FILTRO.join(', ')}.`);
+    conds.push('fck.destino = :fcdDestino');
+    params['fcdDestino'] = d;
+  }
+  return {
+    sql: `EXISTS (SELECT 1 FROM compras_detalles fcd LEFT JOIN compra_item_clase fck ON fck.id = fcd.clase_id WHERE ${conds.join(' AND ')})`,
+    params,
+  };
+}
+
+/** `estados` como lista o texto separado por comas («FINALIZADO,ACTIVO»). Null si no viene. */
+export function filtroEstadosCompra(estados: any): string[] | null {
+  if (estados === undefined || estados === null || estados === '') return null;
+  const lista = (Array.isArray(estados) ? estados : String(estados).split(','))
+    .map((e: any) => String(e).trim().toUpperCase()).filter(Boolean);
+  if (!lista.length) return null;
+  const malos = lista.filter((e) => !ESTADOS_COMPRA.includes(e));
+  if (malos.length) throw new Error(`Estado de compra inválido: ${malos.join(', ')}.`);
+  return lista;
+}

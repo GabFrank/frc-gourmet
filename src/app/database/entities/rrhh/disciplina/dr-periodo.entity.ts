@@ -46,4 +46,12 @@ export class DrPeriodo extends BaseModel {
 
   @Column({ name: 'aprobado_en', nullable: true })
   aprobadoEn?: Date;
+
+  /** v2: copia JSON de la config de la encuesta al abrir (tipo, anónima, visibilidad, preguntas...). */
+  @Column({ name: 'config_snapshot', type: 'text', nullable: true })
+  configSnapshot?: string | null;
+
+  /** v2: 'MANUAL' | 'AUTO' (scheduler). */
+  @Column({ type: 'varchar', length: 10, default: 'MANUAL' })
+  origen!: string;
 }

@@ -1,3 +1,4 @@
+import { acreditarCobroOnline } from '../utils/acreditacion-pago-online.utils';
 import { ipcMain } from 'electron';
 import { DataSource } from 'typeorm';
 import { PrecioDelivery } from '../../src/app/database/entities/ventas/precio-delivery.entity';
@@ -13,6 +14,7 @@ import { PdvCategoria } from '../../src/app/database/entities/ventas/pdv-categor
 import { PdvCategoriaItem } from '../../src/app/database/entities/ventas/pdv-categoria-item.entity';
 import { PdvItemProducto } from '../../src/app/database/entities/ventas/pdv-item-producto.entity';
 import { setEntityUserTracking } from '../utils/entity.utils';
+import { facturasEmitidasDelItem, historialConCancelacionFacturada, MENSAJE_ITEM_FACTURADO } from '../utils/venta-item-facturado.utils';
 import { crearDeliveryEnTx } from '../utils/delivery-alta.utils';
 import { DeliveryModo } from '../../src/app/database/entities/ventas/delivery.entity';
 import { getRangosPrecioVariacion } from '../utils/variacion-precio.utils';
@@ -45,6 +47,7 @@ import { CuentaPorCobrarEstado, MovimientoClienteTipo } from '../../src/app/data
 import { PdvMesa, PdvMesaEstado } from '../../src/app/database/entities/ventas/pdv-mesa.entity';
 import { Comanda, ComandaEstado } from '../../src/app/database/entities/ventas/comanda.entity';
 import { printComandaInternal, imprimirPostConclusion } from './documentos-tickets.handler';
+import { registrarItemEnArmado, liberarItemsEnArmado } from '../utils/comanda-armado.utils';
 import { esVentaDirecta, RELACIONES_VENTA_DIRECTA } from '../utils/venta-directa.utils';
 import { Sector } from '../../src/app/database/entities/ventas/sector.entity';
 import { ComandaItem, ComandaItemEstado } from '../../src/app/database/entities/ventas/comanda-item.entity';
@@ -75,14 +78,28 @@ import { computeResumenCaja } from '../utils/resumen-caja.utils';
 import { condicionCanal, esCanalValido } from '../utils/canal-venta.utils';
 import { limiteFechaSqlite } from '../utils/db-query';
 import { Caja, CajaEstado } from '../../src/app/database/entities/financiero/caja.entity';
+import { Totem } from '../../src/app/database/entities/pedidos-online/totem.entity';
+import { cajaAbiertaDelTotem } from './totem.handler';
 import { PedidoOnline } from '../../src/app/database/entities/pedidos-online/pedido-online.entity';
-import { EstadoPedidoOnline, TipoPedidoOnline } from '../../src/app/database/entities/pedidos-online/pedido-online.enums';
+import { reapuntarPedidosDeVenta, sincronizarPedidosPorCierreDeVenta } from '../utils/pedido-online-sync.utils';
+import { DecisionPago, decisionNoDevuelve, normalizarDecisionPagoOError, PagoDecidido, PERM_PAGO_NO_DEVOLVER } from '../utils/decision-pago-online.utils';
+import { registrarDecisionesPago } from '../services/pagos-online/pagos-online.service';
+import { proveedorDelPedido } from '../services/pagos-online/proveedores';
+import { EstadoPedidoOnline, TipoPedidoOnline, EstadoPagoOnline, FORMA_PAGO_UPAY, MetodoPagoOnline } from '../../src/app/database/entities/pedidos-online/pedido-online.enums';
+import { cargarDeudaPedidoACuenta, clienteBloqueado, withClienteLock } from '../utils/credito-tienda.utils';
+import { TiendaOnlineConfig } from '../../src/app/database/entities/pedidos-online/tienda-online-config.entity';
+import { motivoNoMaterializable } from '../utils/pedido-online-materializable';
+import { FormasPago } from '../../src/app/database/entities/compras/forma-pago.entity';
+import { Moneda } from '../../src/app/database/entities/financiero/moneda.entity';
+import { PagoEstado } from '../../src/app/database/entities/compras/estado.enum';
 import { CobroParcial } from '../../src/app/database/entities/ventas/cobro-parcial.entity';
 import { CobroParcialItem } from '../../src/app/database/entities/ventas/cobro-parcial-item.entity';
 import { PagoDetalle, TipoDetalle } from '../../src/app/database/entities/compras/pago-detalle.entity';
 import { Pago } from '../../src/app/database/entities/compras/pago.entity';
 import { invalidarCacheJornada } from './dashboard-ventas.handler';
 import { ajustarSaldoCliente } from '../utils/saldo-atomico.utils';
+import { DeudaVentaError, trasEditarVenta, ventaIdDeItem, verificarEdicionVentaConDeuda } from '../utils/deuda-venta.utils';
+import { precioAdicionalEnSabor } from '../utils/tienda-personalizacion-sabor.utils';
 
 /**
  * M-04: mutex por-venta para serializar procesarStockVenta. El chequeo de
@@ -242,9 +259,16 @@ export async function materializarPedidoOnlineEnVenta(
   // MESA_QR se serializa por mesa (varios comensales pidiendo a la misma cuenta);
   // PICKUP/DELIVERY no tienen mesa y se serializan por pedido.
   const conMesa = !!pedidoPre.mesaId;
-  const conLock = conMesa
+  // F8b: un pedido a cuenta crea la deuda del cliente: se serializa también por cliente, con el
+  // candado tomado hasta el commit (los pedidos nuevos de ese cliente miran el disponible después).
+  const aCuentaDe = !conMesa && pedidoPre.metodoPago === MetodoPagoOnline.CREDITO && pedidoPre.clienteId
+    ? Number(pedidoPre.clienteId) : null;
+  const lockPedido = conMesa
     ? <T,>(fn: () => Promise<T>) => withMesaLock(pedidoPre.mesaId as number, fn)
     : <T,>(fn: () => Promise<T>) => withPedidoLock(pedidoId, fn);
+  const conLock = aCuentaDe
+    ? <T,>(fn: () => Promise<T>) => withClienteLock(aCuentaDe, () => lockPedido(fn))
+    : lockPedido;
 
   return conLock(async () => {
     // `zonaDelivery.precioDelivery` se carga para poder sellar la zona en el
@@ -260,8 +284,22 @@ export async function materializarPedidoOnlineEnVenta(
       return { ventaId: pedido.ventaId, yaMaterializado: true, itemsCreados: 0, observacionesNoMapeadas: [] };
     }
 
+    // F5 (C1): chequeo temprano (el autoritativo va dentro de la tx, más abajo).
+    {
+      const cfgPre = await dataSource.getRepository(TiendaOnlineConfig).findOne({ where: {}, order: { id: 'ASC' } as any });
+      const motivoPre = motivoNoMaterializable(pedido, !!cfgPre?.aceptacionAutomatica);
+      if (motivoPre) throw new Error(motivoPre);
+    }
+
     // Caja: la del parámetro o la única caja abierta.
     let cajaId: number | undefined = opts?.cajaId ? Number(opts.cajaId) : undefined;
+    // TOTEM: sin caja explícita, la del tótem (nunca «la única abierta»).
+    if (!cajaId && pedido.totemId) {
+      const totem = await dataSource.getRepository(Totem).findOne({ where: { id: pedido.totemId } });
+      const cajaTotem = totem ? await cajaAbiertaDelTotem(dataSource, totem) : null;
+      if (!cajaTotem) throw new Error('No se pudo crear la venta: el puesto del tótem no tiene una caja abierta.');
+      cajaId = cajaTotem.id;
+    }
 
     // El único camino que manda un `cajaId` explícito es `aceptar-pedido-online`,
     // donde lo elige el operador y puede estar rancio. Si esa caja ya se cerró
@@ -310,6 +348,8 @@ export async function materializarPedidoOnlineEnVenta(
     await qr.connect();
     await qr.startTransaction();
     try {
+    // F8b: pedido a cuenta → la fila del cliente se toma primero (ver `clienteBloqueado`).
+    if (aCuentaDe) await clienteBloqueado(qr.manager, aCuentaDe);
     // Guard DENTRO de la transacción: entre la resolución de arriba y este
     // punto la caja pudo cerrarse.
     await assertCajaAbierta(qr.manager, cajaId, { lock: 'read', contexto: 'materializarPedidoOnlineEnVenta' });
@@ -319,6 +359,7 @@ export async function materializarPedidoOnlineEnVenta(
     const itemRepo = qr.manager.getRepository(VentaItem);
     const saborRepo = qr.manager.getRepository(VentaItemSabor);
     const adicionalRepo = qr.manager.getRepository(VentaItemAdicional);
+    const modIngRepo = qr.manager.getRepository(VentaItemIngredienteModificacion);
     const obsCatRepo = qr.manager.getRepository(Observacion);
     const obsItemRepo = qr.manager.getRepository(VentaItemObservacion);
 
@@ -376,6 +417,9 @@ export async function materializarPedidoOnlineEnVenta(
         caja: { id: cajaId } as any,
         canalOrigen: 'WEB',
         nombreCliente: pedido.nombreCliente ? pedido.nombreCliente.toUpperCase() : undefined,
+        // F8b: el cliente interno de la cuenta vinculada (fijado al crear el pedido): queda en su
+        // historial y la factura sale con sus datos.
+        ...(pedido.clienteId ? { cliente: { id: pedido.clienteId } as any } : {}),
       });
 
       // DELIVERY y PICKUP abren su registro en la misma transacción. Sin esto
@@ -386,7 +430,9 @@ export async function materializarPedidoOnlineEnVenta(
       // El PICKUP entra como `Delivery` en modo RETIRO, sin dirección ni costo
       // de envío. Es la misma fila de la lista que un reparto, con las tres
       // columnas que dependen de que alguien lo lleve vacías.
-      const esRetiro = pedido.tipoPedido === TipoPedidoOnline.PICKUP;
+      // TOTEM se retira en el mostrador igual que un PICKUP.
+      const esRetiro = pedido.tipoPedido === TipoPedidoOnline.PICKUP
+        || pedido.tipoPedido === TipoPedidoOnline.TOTEM;
       if (esRetiro || pedido.tipoPedido === TipoPedidoOnline.DELIVERY) {
         const delivery = await crearDeliveryEnTx(qr.manager, dataSource, {
           nombre: pedido.nombreCliente,
@@ -409,7 +455,8 @@ export async function materializarPedidoOnlineEnVenta(
           // canales; es null en las zonas anteriores a esa unificación, y ahí
           // no hay zona que sellar.
           precioDeliveryId: esRetiro ? null : (pedido.zonaDelivery?.precioDelivery?.id ?? null),
-          cobroAnticipado: false,
+          // Pagado con tarjeta en la tienda (F4): el cobro ya está hecho.
+          cobroAnticipado: pedido.estadoPago === EstadoPagoOnline.PAGADO,
         }, userId);
         venta.delivery = delivery as any;
         venta.costoDelivery = esRetiro ? 0 : (Number(pedido.costoEnvio) || 0);
@@ -418,6 +465,48 @@ export async function materializarPedidoOnlineEnVenta(
 
       await setEntityUserTracking(dataSource, venta, userId, false);
       venta = await ventaRepo.save(venta);
+
+      // Pago con tarjeta por la tienda (PLAN-tienda-online F4): el cobro ya se hizo en el
+      // proveedor del pedido. Se registra como un cobro anticipado (Pago + detalle «UPAY ONLINE»,
+      // «BANCARD ONLINE»…, que no mueve la caja física) para que el PdV vea la venta saldada y la
+      // concluya/facture como siempre.
+      if (pedido.estadoPago === EstadoPagoOnline.PAGADO) {
+        const formaPagoOnline = proveedorDelPedido(pedido)?.formaPago || FORMA_PAGO_UPAY;
+        const fp = await qr.manager.getRepository(FormasPago).findOne({ where: { nombre: formaPagoOnline } });
+        if (!fp) throw new Error(`falta la forma de pago ${formaPagoOnline} (migraciones de la tienda)`);
+        const moneda = pedido.moneda?.id
+          ? { id: pedido.moneda.id }
+          : await qr.manager.getRepository(Moneda).findOne({ where: { principal: true } });
+        if (!moneda) throw new Error('no hay moneda principal para registrar el pago online');
+        const pago = await qr.manager.getRepository(Pago).save(qr.manager.getRepository(Pago).create({
+          estado: PagoEstado.ABIERTO, caja: { id: cajaId } as any, activo: true,
+        } as any) as any) as Pago;
+        await qr.manager.getRepository(PagoDetalle).save(qr.manager.getRepository(PagoDetalle).create({
+          valor: Number(pedido.pagoMonto ?? pedido.total),
+          descripcion: `${formaPagoOnline} ${pedido.numero}${pedido.pagoId ? ' · ' + pedido.pagoId : ''}`.slice(0, 255),
+          activo: true,
+          tipo: TipoDetalle.PAGO,
+          pago: { id: pago.id } as any,
+          moneda: { id: (moneda as any).id } as any,
+          formaPago: { id: fp.id } as any,
+        } as any));
+        venta.pago = { id: pago.id } as any;
+        venta = await ventaRepo.save(venta);
+      }
+
+      // F8b: a cuenta. La deuda nace acá, en esta misma transacción: si algo de la venta falla,
+      // tampoco queda deuda. Como el cobro online, deja la venta saldada para que el PdV la concluya.
+      if (pedido.metodoPago === MetodoPagoOnline.CREDITO) {
+        const moneda = pedido.moneda?.id
+          ? { id: pedido.moneda.id }
+          : await qr.manager.getRepository(Moneda).findOne({ where: { principal: true } });
+        if (!moneda) throw new Error('no hay moneda principal para registrar la deuda a cuenta');
+        const deuda = await cargarDeudaPedidoACuenta(qr.manager, {
+          pedido, ventaId: venta.id, cajaId: cajaId as number, monedaId: (moneda as any).id, usuarioId: userId ?? null,
+        });
+        venta.pago = { id: deuda.pagoId } as any;
+        venta = await ventaRepo.save(venta);
+      }
     }
 
     ventaId = venta.id;
@@ -430,7 +519,13 @@ export async function materializarPedidoOnlineEnVenta(
 
       // El pedido congela precioUnitario = opcion.valor + Σ adicionales.
       // Se separa igual que el PdV: precioVentaUnitario base + precioAdicionales.
-      const adicTotal = adicionales.reduce((s, a) => s + (Number(a?.precio) || 0), 0);
+      // F6b: los adicionales de cada sabor suman precio × proporción (regla del PdV, mismo
+      // redondeo que el alta del pedido). #244: los marcados `entero` en el snapshot van
+      // completos; pedidos viejos (sin la marca) siguen proporcionales, como se cobraron.
+      const adicSabores = Math.round(sabores.reduce((acc, s) => acc + (Array.isArray(s?.personalizacion?.adicionales)
+        ? s.personalizacion.adicionales.reduce((t: number, a: any) => t + precioAdicionalEnSabor(Number(a?.precio) || 0, Number(s.proporcion) || 1 / sabores.length, a?.entero === true), 0)
+        : 0), 0));
+      const adicTotal = adicionales.reduce((s, a) => s + (Number(a?.precio) || 0), 0) + adicSabores;
       const precioVentaUnitario = Math.max(0, Number(pItem.precioUnitario || 0) - adicTotal);
 
       const esPizza = sabores.length > 0;
@@ -494,7 +589,49 @@ export async function materializarPedidoOnlineEnVenta(
           costoReferencia: rpCostos.get(Number(s.recetaPresentacionId) || 0) || 0,
         });
         await setEntityUserTracking(dataSource, vs, userId, false);
-        await saborRepo.save(vs);
+        const savedSabor = await saborRepo.save(vs);
+
+        // F6b: personalización de este sabor, colgada de su VentaItemSabor como hace
+        // `persistirPersonalizacionConSabor` del PdV (stock, KDS y tickets ya la leen).
+        const ps = s.personalizacion;
+        if (ps) {
+          for (const q of Array.isArray(ps.quitados) ? ps.quitados : []) {
+            if (!q?.id) continue;
+            const m = modIngRepo.create({
+              ventaItem: { id: savedItem.id } as any,
+              recetaIngrediente: { id: q.id } as any,
+              tipoModificacion: TipoModificacionIngrediente.REMOVIDO,
+              ventaItemSabor: { id: savedSabor.id } as any,
+            });
+            await setEntityUserTracking(dataSource, m, userId, false);
+            await modIngRepo.save(m);
+          }
+          for (const c of Array.isArray(ps.cambios) ? ps.cambios : []) {
+            if (!c?.id || !c?.reemplazoId) continue;
+            const m = modIngRepo.create({
+              ventaItem: { id: savedItem.id } as any,
+              recetaIngrediente: { id: c.id } as any,
+              tipoModificacion: TipoModificacionIngrediente.INTERCAMBIADO,
+              ingredienteReemplazo: { id: c.reemplazoId } as any,
+              ventaItemSabor: { id: savedSabor.id } as any,
+            });
+            await setEntityUserTracking(dataSource, m, userId, false);
+            await modIngRepo.save(m);
+          }
+          for (const a of Array.isArray(ps.adicionales) ? ps.adicionales : []) {
+            if (!a?.id) continue;
+            // Igual que el PdV: precioCobrado = precio de lista; el ítem suma × proporción.
+            const va = adicionalRepo.create({
+              ventaItem: { id: savedItem.id } as any,
+              adicional: { id: a.id } as any,
+              precioCobrado: Number(a.precio) || 0,
+              cantidad: 1,
+              ventaItemSabor: { id: savedSabor.id } as any,
+            });
+            await setEntityUserTracking(dataSource, va, userId, false);
+            await adicionalRepo.save(va);
+          }
+        }
       }
 
       // Adicionales — ids presentes en el snapshot.
@@ -555,9 +692,14 @@ export async function materializarPedidoOnlineEnVenta(
     // ya impresa: el operador rechazó y la cocina cocinó igual.
     const estadoActual = await qr.manager.getRepository(PedidoOnline).findOne({
       where: { id: pedidoId },
-      select: ['id', 'estado', 'ventaId'],
+      select: ['id', 'estado', 'ventaId', 'tipoPedido', 'mesaId', 'metodoPago', 'estadoPago', 'pagoModalidad'],
     });
     if (!estadoActual) throw new Error(`Pedido online ${pedidoId} no encontrado`);
+    // F5 (auditoría C1): solo va a cocina un pedido aceptado (o de mesa / con aceptación
+    // automática) y, si es con tarjeta, ya pagado. Se chequea acá, dentro de la tx.
+    const cfgTienda = await qr.manager.getRepository(TiendaOnlineConfig).findOne({ where: {}, order: { id: 'ASC' } as any });
+    const motivoNo = motivoNoMaterializable(estadoActual, !!cfgTienda?.aceptacionAutomatica);
+    if (motivoNo) throw new Error(motivoNo);
     if (
       estadoActual.estado === EstadoPedidoOnline.RECHAZADO ||
       estadoActual.estado === EstadoPedidoOnline.CANCELADO
@@ -574,7 +716,16 @@ export async function materializarPedidoOnlineEnVenta(
 
     pedido.ventaId = ventaId;
     pedido.estado = EstadoPedidoOnline.EN_PREPARACION;
-    await qr.manager.getRepository(PedidoOnline).save(pedido);
+    // F9 (auditoría A1): update CONDICIONADO, no `save`. Entre la lectura de arriba y acá el
+    // cliente pudo «modificar» (cancelar) el pedido: en Postgres (READ COMMITTED) un `save`
+    // incondicional lo resucitaba EN_PREPARACION con los productos ya devueltos a su carrito.
+    const r = await qr.manager.createQueryBuilder().update(PedidoOnline)
+      .set({ ventaId, estado: EstadoPedidoOnline.EN_PREPARACION, deliveryId: pedido.deliveryId ?? null } as any)
+      .where('id = :id AND venta_id IS NULL AND estado NOT IN (:...fin)', {
+        id: pedido.id, fin: [EstadoPedidoOnline.RECHAZADO, EstadoPedidoOnline.CANCELADO],
+      })
+      .execute();
+    if (!r.affected) throw new Error('pedido_rechazado_durante_materializacion');
 
     await qr.commitTransaction();
   } catch (e) {
@@ -583,6 +734,14 @@ export async function materializarPedidoOnlineEnVenta(
   } finally {
     await qr.release();
   }
+
+  // Post-commit: lo cobrado online se acredita en el banco de la máquina POS de su forma de pago.
+  // No frena la aceptación: si falla, se avisa y se carga a mano en Bancos.
+  try {
+    const ac = await acreditarCobroOnline(dataSource, pedidoId, ventaId, userId ?? null);
+    if (ac.creada) console.log(`[materializar-pedido-online] acreditación ${ac.id}: ${ac.moneda} ${ac.monto}`);
+    else if (ac.creada === false && ac.motivo !== 'sin cobro online' && ac.motivo !== 'ya acreditado') console.warn(`[materializar-pedido-online] cobro online sin acreditar (pedido ${pedidoId}): ${ac.motivo}`);
+  } catch (e) { console.warn('[materializar-pedido-online] acreditar el cobro online falló:', e); }
 
   // Post-commit: disparar KDS + impresión (leen por dataSource, ya visible).
   for (const itemId of createdItemIds) {
@@ -989,6 +1148,7 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
         for (const v of ventasAbiertas) {
           v.estado = estado as VentaEstado;
           await manager.getRepository(Venta).save(v);
+          await sincronizarPedidosPorCierreDeVenta(manager, v.id, v.estado);
         }
       });
       // Cerrar las cuentas de la mesa cambia su ocupacion: el cache la sigue.
@@ -1500,6 +1660,17 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
         delete data.__validarDispositivoCaja;
       }
 
+      // Auditoría post-F10: al cancelar la venta de un pedido web pagado online, qué se hace con
+      // lo cobrado (devolver, ya devuelto, no entró, no se devuelve). Sin esto, se devuelve.
+      let decisionPagoOnline: DecisionPago | undefined;
+      if (data && Object.prototype.hasOwnProperty.call(data, '__decisionPagoOnline')) {
+        decisionPagoOnline = normalizarDecisionPagoOError(data.__decisionPagoOnline);
+        delete data.__decisionPagoOnline;
+        if (decisionNoDevuelve(decisionPagoOnline)) {
+          await ensurePermission(dataSource, getCurrentUser, PERM_PAGO_NO_DEVOLVER);
+        }
+      }
+
       const estadoAnterior = entity.estado;
 
       // `findOneBy` no trae las relaciones `mesa` ni `caja`: se leen las FK
@@ -1549,6 +1720,23 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
       // y rechazar dejaría al cajero trabado sin poder cobrar. Si la caja de la
       // venta está cerrada, ahí sí se rechaza (Q1).
       const pagoAdoptadoId = Number((data?.pago as any)?.id ?? data?.pago) || null;
+      // Una venta CANCELADA no se cobra: el cobro adopta un Pago (y finalizarlo la volvería
+      // CONCLUIDA con plata en la caja). Rehabilitar desde el historial no adopta pago y sigue
+      // permitido. Pasó con un pedido web cancelado cuyo delivery quedó vivo (2026-11-06).
+      if (estadoAnterior === VentaEstado.CANCELADA && (pagoAdoptadoId || validarDispositivoCaja)) {
+        throw new Error('VENTA_CANCELADA: esta venta fue cancelada y no se puede cobrar.');
+      }
+      // Rehabilitar (CANCELADA → CONCLUIDA desde el historial) la venta de un pedido web que ya se
+      // canceló revivía una venta sin ítems activos ni cobro, con el pedido cancelado y el pago
+      // online quizá ya devuelto. Ese pedido se vuelve a cargar, no se rehabilita.
+      if (estadoAnterior === VentaEstado.CANCELADA && data?.estado === VentaEstado.CONCLUIDA) {
+        const pedidoMuerto = await dataSource.getRepository(PedidoOnline).createQueryBuilder('p')
+          .where('p.venta_id = :id AND p.estado IN (:...fin)', { id: Number(id), fin: ['CANCELADO', 'RECHAZADO'] })
+          .getCount();
+        if (pedidoMuerto > 0) {
+          throw new Error('VENTA_DE_PEDIDO_CANCELADO: es la venta de un pedido web cancelado; no se rehabilita, se vuelve a cargar.');
+        }
+      }
       if (pagoAdoptadoId) {
         await assertCajaAbiertaSiVino(dataSource, cajaDeLaVenta, { contexto: 'updateVenta(pago)' });
         if (cajaDeLaVenta != null) {
@@ -1694,6 +1882,41 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
       repo.merge(entity, ventaData);
       await setEntityUserTracking(dataSource, entity, getCurrentUser()?.id, true);
       const saved = await repo.save(entity);
+
+      // La venta cancelada se lleva su delivery/retiro: si quedaba vivo, se podía pasar a listo o
+      // en camino sobre una venta que ya no existe (auditoría F10; mismo criterio que el rechazo
+      // de un pedido web y que `delivery-cancelar` del otro lado). Uno entregado no se toca.
+      if (saved.estado === VentaEstado.CANCELADA && estadoAnterior !== VentaEstado.CANCELADA) {
+        try {
+          const conDelivery = await repo.findOne({ where: { id } as any, relations: ['delivery'] });
+          const deliveryId = (conDelivery as any)?.delivery?.id;
+          if (deliveryId) {
+            await dataSource.createQueryBuilder().update(Delivery)
+              .set({ estado: DeliveryEstado.CANCELADO, fechaCancelacion: new Date(), motivoCancelacion: 'VENTA CANCELADA EN EL PDV' } as any)
+              .where('id = :d AND estado NOT IN (:...fin)', { d: deliveryId, fin: [DeliveryEstado.ENTREGADO, DeliveryEstado.CANCELADO] })
+              .execute();
+          }
+        } catch (e) {
+          console.warn('[updateVenta] cancelar el delivery de la venta falló:', e);
+        }
+      }
+
+      // Pedidos online de la tienda sobre esta venta: la mesa cobrada queda
+      // entregada y la venta cancelada los cancela. Al salir de ABIERTA, y también al cancelar
+      // una venta ya CONCLUIDA desde el historial: su pedido entregado no cambia, pero lo cobrado
+      // online se resuelve (antes quedaba PAGADO y nadie se enteraba de que había que devolverlo).
+      const cancelaConcluida = estadoAnterior === VentaEstado.CONCLUIDA && saved.estado === VentaEstado.CANCELADA;
+      if ((estadoAnterior === VentaEstado.ABIERTA && saved.estado !== VentaEstado.ABIERTA) || cancelaConcluida) {
+        try {
+          const pagos: PagoDecidido[] = [];
+          await sincronizarPedidosPorCierreDeVenta(dataSource.manager, id, saved.estado, {
+            decisionPago: decisionPagoOnline, pagos, pagoDeEntregados: cancelaConcluida,
+          });
+          await registrarDecisionesPago(dataSource, pagos, 'CANCELADO_PDV', getCurrentUser()?.id);
+        } catch (e) {
+          console.warn('[updateVenta] sincronizar pedidos online falló:', e);
+        }
+      }
 
       // ─── SSE: emitir evento de cambio ─────────────────────────────────────
       try {
@@ -1885,11 +2108,44 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
     }
   });
 
+  // Antes de tocar los ítems: ¿la venta tiene una deuda a cuenta con cobros? (PLAN-tienda-deuda-editada).
+  // El PdV pregunta primero para avisar sin romper nada a medias (personalizar borra y vuelve a crear);
+  // los handlers de ítems lo siguen frenando igual.
+  ipcMain.handle('venta-deuda-estado', async (_event: any, ventaId: number) => {
+    try {
+      await verificarEdicionVentaConDeuda(dataSource, Number(ventaId) || null);
+      return { bloqueada: false };
+    } catch (e: any) {
+      if (e instanceof DeudaVentaError) return { bloqueada: true, codigo: e.codigo };
+      throw e;
+    }
+  });
+
+  // El PdV / la app de mozos terminaron de guardar los modificadores de ítems
+  // creados con `comandaDiferida`: recién ahora salen a cocina.
+  ipcMain.handle('comanda-items-listos', async (_event: any, params: { ventaId: number; ventaItemIds: number[] }) => {
+    await ensurePermission(dataSource, getCurrentUser, 'VENTAS_PDV');
+    return comandaItemsListos(dataSource, Number(params?.ventaId), params?.ventaItemIds || []);
+  });
+
+  // Se editó un ítem ya lanzado: cocina recibe solo ese ítem, marcado MODIFICADO.
+  ipcMain.handle('reimprimir-comanda-item-modificado', async (_event: any, params: { ventaId: number; ventaItemIds: number[] }) => {
+    await ensurePermission(dataSource, getCurrentUser, 'VENTAS_PDV');
+    return reimprimirComandaItemModificado(dataSource, Number(params?.ventaId), params?.ventaItemIds || []);
+  });
+
   ipcMain.handle('createVentaItem', async (_event: any, data: any) => {
     try {
       await ensurePermission(dataSource, getCurrentUser, 'VENTAS_PDV');
       await validarVariacionDelItem(dataSource, data);
+      // Venta a cuenta (pedido web) con cobros: no se edita. Sin cobros, la deuda sigue al total.
+      const ventaIdAlta = Number(data?.venta?.id ?? data?.ventaId) || null;
+      await verificarEdicionVentaConDeuda(dataSource, ventaIdAlta);
       const { emitVentaCambio } = await import('../utils/mesa-emit.utils');
+      // `comandaDiferida` es de transporte, no una columna: el cliente avisa con
+      // `comanda-items-listos` cuando terminó de guardar adicionales/observaciones.
+      const comandaDiferida = data?.comandaDiferida === true;
+      if (data && typeof data === 'object') delete data.comandaDiferida;
       const repo = dataSource.getRepository(VentaItem);
       const entity = repo.create(data);
       await setEntityUserTracking(dataSource, entity, getCurrentUser()?.id, false);
@@ -1902,7 +2158,12 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
       try {
         const savedAny = saved as any;
         const ventaId = savedAny.venta?.id ?? savedAny.venta_id ?? savedAny.ventaId;
-        if (ventaId) {
+        if (ventaId && comandaDiferida) {
+          registrarItemEnArmado(savedAny.id, () => {
+            autoPrintComandaIfNeeded(dataSource, ventaId, 0)
+              .catch(e => console.warn('[createVentaItem] respaldo de comanda falló:', e));
+          });
+        } else if (ventaId) {
           await autoPrintComandaIfNeeded(dataSource, ventaId);
         }
       } catch (e) {
@@ -1928,6 +2189,7 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
       } catch (e) {
         console.warn('[createVentaItem] emit SSE falló:', e);
       }
+      await trasEditarVenta(dataSource, ventaIdAlta ?? (await ventaIdDeItem(dataSource, (saved as any).id)), getCurrentUser()?.id);
 
       return saved;
     } catch (error) {
@@ -1959,9 +2221,30 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
       // que exigirla igual que en el alta. Se pasa el ítem existente aparte
       // para que el chequeo mire el resultado final, no sólo lo que vino.
       await validarVariacionDelItem(dataSource, data, entity);
+      const ventaIdItem = await ventaIdDeItem(dataSource, id);
+      await verificarEdicionVentaConDeuda(dataSource, ventaIdItem);
+      // #412: cancelar un ítem ya facturado se permite, con aviso y registro.
+      const pasaACancelado = data?.estado === EstadoVentaItem.CANCELADO
+        && (entity as any).estado !== EstadoVentaItem.CANCELADO;
+      const facturasDelItem = pasaACancelado ? await facturasEmitidasDelItem(dataSource, id) : [];
+      // El registro parte del historial de la base, no de la copia que manda el
+      // PdV (puede estar vieja o venir de otra terminal).
+      const historialBase = (entity as any).historialCambios;
       repo.merge(entity, data);
+      if (facturasDelItem.length) {
+        const u: any = getCurrentUser();
+        (entity as any).historialCambios = historialConCancelacionFacturada(
+          historialBase,
+          facturasDelItem,
+          { id: u?.id, nombre: u?.persona?.nombre || u?.nickname },
+        );
+        console.warn(`[updateVentaItem] ítem ${id} (venta ${ventaIdItem}) cancelado con factura emitida ${facturasDelItem.map(f => f.numero).join(', ')} por usuario ${u?.id ?? '?'}`);
+      }
       await setEntityUserTracking(dataSource, entity, getCurrentUser()?.id, true);
       const saved = await repo.save(entity);
+      if (facturasDelItem.length) {
+        (saved as any).avisoFactura = { mensaje: MENSAJE_ITEM_FACTURADO, facturas: facturasDelItem.map(f => f.numero) };
+      }
 
       // KDS: si el item se canceló, cancelar sus ComandaItems para sacarlos de cocina.
       try {
@@ -1980,6 +2263,7 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
       } catch (e) {
         console.warn('[updateVentaItem] emit SSE falló:', e);
       }
+      await trasEditarVenta(dataSource, ventaIdItem, getCurrentUser()?.id);
 
       return saved;
     } catch (error) {
@@ -1995,7 +2279,8 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
       const repo = dataSource.getRepository(VentaItem);
       const entity = await repo.findOneBy({ id });
       if (!entity) throw new Error(`Venta Item ID ${id} not found`);
-      const ventaId = (entity as any).venta?.id ?? (entity as any).venta_id ?? (entity as any).ventaId;
+      const ventaId = (entity as any).venta?.id ?? (entity as any).venta_id ?? (entity as any).ventaId ?? (await ventaIdDeItem(dataSource, id));
+      await verificarEdicionVentaConDeuda(dataSource, ventaId);
       
       // KDS: borrar ComandaItems del item antes para no dejar FK huérfana.
       try {
@@ -2016,10 +2301,13 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
           console.warn('[deleteVentaItem] emit SSE falló:', e);
         }
       }
+      await trasEditarVenta(dataSource, ventaId, getCurrentUser()?.id);
       
       return true;
     } catch (error) {
       console.error(`Error deleting venta item ID ${id}:`, error);
+      // La venta a cuenta con cobros se avisa (con `false` el PdV no sabría por qué no se borró).
+      if (error instanceof DeudaVentaError) throw error;
       return false;
     }
   });
@@ -3415,6 +3703,9 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
           await setEntityUserTracking(dataSource, ventaOrigen as any, userId, true);
           await manager.save(Venta, ventaOrigen);
           origenCerrado = true;
+          // Los pedidos online de la cuenta origen siguen a sus ítems: la que se
+          // va a cobrar es la destino.
+          await reapuntarPedidosDeVenta(manager, ventaOrigen.id, ventaDestinoId);
         }
       } else {
         origenCerrado = true;
@@ -3824,7 +4115,19 @@ export function registerVentasHandlers(dataSource: DataSource, getCurrentUser: (
         const existe = await manager.findOneBy(Comanda, { id: comandaId });
         if (!existe) throw new Error(`Comanda ID ${comandaId} not found`);
         const mesaId = (existe as any).pdv_mesa?.id ?? null;
-        
+
+        // Una comanda con su cuenta ABIERTA no se libera: la venta quedaba sin
+        // lugar desde donde cobrarla y trababa el cierre de caja (venta 13291,
+        // 15/12/2026). Quien la libera tiene que cobrarla o cancelarla antes.
+        // Solo acá: la transferencia usa `cerrarComandaEnTx` después de mover la venta.
+        const abiertas = await manager.count(Venta, {
+          where: { comanda: { id: comandaId }, estado: VentaEstado.ABIERTA } as any,
+        });
+        if (abiertas > 0) {
+          console.warn(`[cerrarComanda] rechazado: comanda ${comandaId} tiene ${abiertas} venta(s) ABIERTA(s) (usuario ${userId ?? '-'})`);
+          throw new Error('COMANDA_TIENE_VENTA_ABIERTA: la comanda tiene una cuenta abierta. Cobrala o cancelala antes de liberarla.');
+        }
+
         await cerrarComandaEnTx(manager, comandaId, userId);
         
         // ─── SSE: emitir evento de cambio ─────────────────────────────────────
@@ -5134,6 +5437,7 @@ const AUTO_PRINT_COMANDA_DELAY_MS = 2500;
 async function autoPrintComandaIfNeeded(
   dataSource: DataSource,
   ventaId: number,
+  retardoMs: number = AUTO_PRINT_COMANDA_DELAY_MS,
 ): Promise<void> {
   // 1. Buscar la venta con mesa+comanda
   const venta = await dataSource.getRepository(Venta).findOne({
@@ -5168,7 +5472,56 @@ async function autoPrintComandaIfNeeded(
         }
       })
       .catch(e => console.error(`[auto-print comanda venta=${ventaId}] excepción:`, e));
-  }, AUTO_PRINT_COMANDA_DELAY_MS);
+  }, retardoMs);
+}
+
+/**
+ * El PdV / la app de mozos terminaron de guardar los modificadores de estos
+ * ítems (creados con `comandaDiferida`): salen del registro de «en armado» y se
+ * imprime la comanda de la venta. Los que ya habían salido por el respaldo (el
+ * aviso llegó tarde) se reimprimen solos, marcados MODIFICADO.
+ */
+export async function comandaItemsListos(
+  dataSource: DataSource,
+  ventaId: number,
+  ventaItemIds: number[],
+): Promise<{ ok: true; tardios: number[] }> {
+  const ids = (ventaItemIds || []).map(Number).filter(Boolean);
+  const { tardios } = liberarItemsEnArmado(ids);
+  if (!ventaId) return { ok: true, tardios };
+  await autoPrintComandaIfNeeded(dataSource, ventaId, 0);
+  if (tardios.length) await reimprimirComandaItemModificado(dataSource, ventaId, tardios);
+  return { ok: true, tardios };
+}
+
+/**
+ * Reimprime en su sector la comanda de ítems ya impresos que se editaron
+ * (cantidad, adicionales, modificaciones u observaciones), con la leyenda
+ * MODIFICADO. Si el ítem todavía no se imprimió, no hace nada: saldrá completo
+ * por el camino normal.
+ */
+export async function reimprimirComandaItemModificado(
+  dataSource: DataSource,
+  ventaId: number,
+  ventaItemIds: number[],
+): Promise<{ ok: boolean; reimpresos: number }> {
+  const ids = (ventaItemIds || []).map(Number).filter(Boolean);
+  if (!ventaId || !ids.length) return { ok: true, reimpresos: 0 };
+  const venta = await dataSource.getRepository(Venta).findOne({
+    where: { id: ventaId }, relations: ['mesa', 'comanda', 'delivery'],
+  });
+  if (!venta || esVentaDirecta(venta)) return { ok: true, reimpresos: 0 };
+  const pdvConfig = await dataSource.getRepository(PdvConfig).findOne({ where: {} });
+  if (!pdvConfig?.autoImprimirComanda) return { ok: true, reimpresos: 0 };
+  const items = await dataSource.getRepository(VentaItem).find({
+    where: { id: In(ids) as any, venta: { id: ventaId } as any },
+  });
+  const yaImpresos = items.filter(i => i.impreso).map(i => i.id);
+  if (!yaImpresos.length) return { ok: true, reimpresos: 0 };
+  const res = await printComandaInternal(dataSource, ventaId, {
+    forceReprint: true, ventaItemIds: yaImpresos, leyenda: '*** MODIFICADO ***',
+  });
+  return { ok: res.ok, reimpresos: new Set(res.printed.map(p => p.itemId)).size };
 }
 
 /**

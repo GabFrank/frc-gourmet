@@ -38,14 +38,17 @@ import {
 } from '../../src/app/database/entities/financiero/pago-consolidado-enums';
 
 import { aplicarEstadoPagoCuota, revertirEstadoPagoCuota } from './cuentas-por-pagar.handler';
+import { asegurarNoEsDeudaDeRed } from '../services/red/red-deuda-guard';
 import {
   aplicarEstadoPagoLiquidacion,
   revertirEstadoPagoLiquidacion,
 } from './liquidacion-sueldo.handler';
+import * as redDescuentos from '../services/red/red-venta-descuentos';
 import {
   aplicarCobroConsolidadoCpc,
   revertirCobroConsolidadoCpc,
 } from './cuentas-por-cobrar.handler';
+import { assertLiquidacionPagable, liquidacionSinRevisar } from '../utils/liquidacion-revisado.utils';
 
 /** Fila normalizada de obligacion pendiente que consume el componente. */
 export interface ObligacionPendiente {
@@ -456,10 +459,11 @@ const liquidacionAdapter: ConceptoAdapter = {
         saldoPendiente: neto,
         // Un neto en 0 es legitimo (todo el sueldo se fue en descuentos) pero no
         // hay nada que entregar: se aprueba y se paga sin pasar por caja.
-        bloqueado: sinMoneda || neto <= 0,
+        bloqueado: sinMoneda || neto <= 0 || liquidacionSinRevisar(l),
         bloqueoMotivo: sinMoneda
           ? 'La liquidación no tiene moneda de pago'
-          : (neto <= 0 ? 'El neto es 0: no hay nada que entregar' : undefined),
+          : (neto <= 0 ? 'El neto es 0: no hay nada que entregar'
+            : (liquidacionSinRevisar(l) ? 'La aprobó el sistema: falta la marca «Revisado»' : undefined)),
         extra: { periodo: l.periodo },
       } as ObligacionPendiente;
     });
@@ -472,6 +476,7 @@ const liquidacionAdapter: ConceptoAdapter = {
     if (l.estado !== LiquidacionSueldoEstado.APROBADA) {
       throw new Error(`La liquidación #${origenId} está en estado ${l.estado}, solo APROBADA se puede pagar`);
     }
+    assertLiquidacionPagable(l);
     if (!l.monedaPago?.id) throw new Error(`La liquidación #${origenId} no tiene moneda de pago`);
     const nombre = [l.funcionario?.persona?.nombre, l.funcionario?.persona?.apellido]
       .filter(Boolean).join(' ').trim() || null;
@@ -492,6 +497,8 @@ const liquidacionAdapter: ConceptoAdapter = {
     if (!l) throw new Error(`Liquidación ${origenId} no encontrada`);
     // El neteo (vales, cuotas CPP/CPC, aguinaldo, comisiones, vacaciones).
     await aplicarEstadoPagoLiquidacion(queryRunner, l, ctx.userId, ctx.currentUser, ctx.dataSource);
+    // Red de convenios G4 v2: avisa lo que no se avisó al aprobar; no repite lo avisado.
+    await redDescuentos.avisarAprobacion(queryRunner.manager, l.id);
     l.estado = LiquidacionSueldoEstado.PAGADA;
     l.fechaPago = new Date();
     // `movimientoId` y `cuentaBancariaId` quedan en null a proposito: este pago
@@ -575,7 +582,9 @@ const cobroClienteAdapter: ConceptoAdapter = {
       .where('cuota.estado IN (:...estados)', {
         estados: [CuentaPorCobrarCuotaEstado.PENDIENTE, CuentaPorCobrarCuotaEstado.PARCIAL],
       })
-      .andWhere('cpc.estado = :cpcEstado', { cpcEstado: CuentaPorCobrarEstado.ACTIVO });
+      .andWhere('cpc.estado = :cpcEstado', { cpcEstado: CuentaPorCobrarEstado.ACTIVO })
+      // Las CxC de la red de convenios se cobran desde la red, no desde acá.
+      .andWhere('NOT EXISTS (SELECT 1 FROM red_deudas rd WHERE rd.cuenta_por_cobrar_id = cpc.id AND rd.manual_desde IS NULL)');
 
     if (filtros?.beneficiarioId) qb.andWhere('cli.id = :cid', { cid: filtros.beneficiarioId });
     if (filtros?.monedaId) qb.andWhere('mon.id = :mid', { mid: filtros.monedaId });
@@ -625,6 +634,7 @@ const cobroClienteAdapter: ConceptoAdapter = {
     // (beneficiario unico), asi que es un sumidero: no hay ciclo posible.
     const cuota: any = await findConLock(queryRunner, CuentaPorCobrarCuota, origenId, ['cuentaPorCobrar']);
     if (!cuota) throw new Error(`Cuota de cobro ${origenId} no encontrada`);
+    await asegurarNoEsDeudaDeRed(queryRunner.manager, { cpcCuotaId: origenId });
     if (cuota.estado === CuentaPorCobrarCuotaEstado.COBRADO) {
       throw new Error(`La cuota #${cuota.numero} ya está cobrada`);
     }

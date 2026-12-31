@@ -14,11 +14,13 @@
  * El servidor se arranca despues de los `register*Handlers` para que el
  * handlerRegistry ya este poblado al servir requests.
  */
+import { iniciarJobPagosOnline, detenerJobPagosOnline } from '../services/pagos-online/pagos-online.service';
+import { detenerJobAvisosPedidos, iniciarJobAvisosPedidos } from '../services/avisos-pedido.service';
+import { materializarTrasPago } from '../handlers/pedidos-online-pedidos.handler';
 import Fastify, { FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
-import * as jwt from 'jsonwebtoken';
 import { existsSync, readFileSync, mkdirSync } from 'fs';
 import * as path from 'path';
 import { DataSource } from 'typeorm';
@@ -32,8 +34,11 @@ import { registerKdsSseRoutes } from './kds-sse-routes';
 import { registerMusicaSseRoutes } from './musica-sse-routes';
 import { registerMesaSseRoutes } from './mesa-sse-routes';
 import { registerPublicRoutes } from './public-routes';
+import { registerRedRoutes } from './red-routes';
 import { registerQrUploadRoutes } from './qr-upload-routes';
 import { registerAuthPlugin } from './auth-middleware';
+import { claveRateLimit } from './rate-limit-key';
+import { getJwtSecret } from '../utils/jwt-secret.utils';
 
 export interface ServerOptions {
   port: number;
@@ -118,6 +123,8 @@ async function buildInstance(
   //     - /api/rpc: 600 req/min (staff autenticado)
   //     - resto: 300 req/min (default actual)
   // F3: keyGenerator separa buckets: device_id/user para staff, IP para anónimos
+  // #343: el keyGenerator verifica la firma del token con el mismo secreto del plugin JWT.
+  const jwtSecret = await getJwtSecret();
   await fastify.register(rateLimit, {
     max: (request) => {
       const path = request.url.split('?')[0];
@@ -143,29 +150,7 @@ async function buildInstance(
       // NUNCA exceptuar /api/rpc (enmienda auditoría)
       return false;
     },
-    keyGenerator: (request) => {
-      const authHeader = request.headers['authorization'];
-      if (!authHeader || !authHeader.startsWith('Bearer ')) return request.ip;
-
-      try {
-        const token = authHeader.substring(7);
-        // jwt.decode (sintáctico), NO verify (criptográfico) — el middleware de
-        // auth verifica después. Acá solo extraemos el identificador para el bucket.
-        const decoded = jwt.decode(token);
-        if (!decoded || typeof decoded !== 'object') return request.ip;
-
-        // Enmienda auditoría A: el JWT usa 'id', no 'sub'
-        const deviceId = (decoded as any).device_id;
-        const userId = (decoded as any).id;
-
-        // Prioridad: device_id (terminal física) > user id > IP
-        if (deviceId) return `device:${deviceId}`;
-        if (userId) return `user:${userId}`;
-        return request.ip;
-      } catch {
-        return request.ip; // Token inválido: fallback a IP
-      }
-    },
+    keyGenerator: (request) => claveRateLimit(request as any, jwtSecret),
   });
 
   // JWT plugin (decora fastify.authenticate)
@@ -206,6 +191,10 @@ async function buildInstance(
   // Separado de `/api/rpc` (staff). Se registra ANTES del static/SPA fallback
   // para que sus rutas explícitas matcheen primero.
   registerPublicRoutes(fastify, opts.dataSource);
+
+  // Red de convenios entre empresas (#381): receptor `POST /graphql` con clave técnica por empresa par.
+  // Con la red apagada responde 404 y no hace nada.
+  registerRedRoutes(fastify, opts.dataSource);
 
   // Imágenes de producto públicas para la carta online (`app://producto-images/X`
   // → `/pub/producto-image/X`). Sólo fotos de menú (no sensible). @fastify/static
@@ -326,6 +315,12 @@ export async function startServer(opts: ServerOptions): Promise<FastifyInstance>
   instances.push(httpFastify);
   console.log(`[server] Fastify escuchando en http://${host}:${opts.port}`);
 
+  // Pago online de la tienda (PLAN-tienda-online F4): el job de confirmación vive en el
+  // mismo proceso que atiende la tienda. Corre aunque el pago esté apagado (pagos en curso).
+  iniciarJobPagosOnline(opts.dataSource, (id) => materializarTrasPago(opts.dataSource, id));
+  // Avisos del pedido al cliente por WhatsApp (PLAN-tienda-avisos-whatsapp).
+  iniciarJobAvisosPedidos(opts.dataSource);
+
   // Listener HTTPS (opcional) — LAN-directo con cert válido (latencia baja).
   if (opts.certPath && opts.keyPath && existsSync(opts.certPath) && existsSync(opts.keyPath)) {
     try {
@@ -349,6 +344,8 @@ export async function startServer(opts: ServerOptions): Promise<FastifyInstance>
 }
 
 export async function stopServer(): Promise<void> {
+  detenerJobPagosOnline();
+  detenerJobAvisosPedidos();
   if (!instances.length) return;
   await Promise.all(instances.map((i) => i.close()));
   instances.length = 0;

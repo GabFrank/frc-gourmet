@@ -125,7 +125,8 @@
           <table class="clase-tabla">
             <thead><tr><th>Destino</th><th>Clase</th><th class="num">Monto</th><th class="num">%</th></tr></thead>
             <tbody>
-              <tr *ngFor="let f of m.filas">
+              <tr *ngFor="let f of m.filas" [class.clickeable]="f.clickeable" (click)="verComprasDeFila(f)"
+                  [matTooltip]="f.clickeable ? 'Ver las compras que tienen ítems de esta clase' : ''">
                 <td>{{ f.destino }}</td>
                 <td>{{ f.clase }}<span *ngIf="f.inactiva" class="muted"> (inactiva)</span></td>
                 <td class="num">{{ f.montoTexto }}</td>
