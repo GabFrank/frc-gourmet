@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron';
+import { asegurarNoEsDeudaDeRed } from '../services/red/red-deuda-guard';
 import { DataSource } from 'typeorm';
 import { CompraCategoria } from '../../src/app/database/entities/compras/compra-categoria.entity';
 import { CompraCuota } from '../../src/app/database/entities/compras/compra-cuota.entity';
@@ -16,12 +17,14 @@ import { MovimientoBancarioTipo } from '../../src/app/database/entities/financie
 import { registrarMovimientoBancario } from '../utils/movimiento-bancario.utils';
 import { TipoMovimiento } from '../../src/app/database/entities/financiero/caja-mayor-enums';
 import { PagoCuotaCppDetalle } from '../../src/app/database/entities/financiero/pago-cuota-cpp-detalle.entity';
-import { getCotizacionCompraLocal } from '../utils/moneda.utils';
+import { getCotizacionBidireccional } from '../utils/moneda.utils';
 import { setEntityUserTracking } from '../utils/entity.utils';
 import { parseLocalDate } from '../utils/date.utils';
 import { Usuario } from '../../src/app/database/entities/personas/usuario.entity';
 import { ensurePermission } from '../utils/auth.utils';
 import { actualizarSaldoCajaMayor } from './caja-mayor-utils';
+import { ajustarSaldoCuentaBancaria } from '../utils/saldo-atomico.utils';
+import { decimalesDeMoneda, toleranciaDe } from '../utils/pago-consolidado.util';
 
 /**
  * Saldo de Caja Mayor: se delega en el helper canonico de `caja-mayor-utils`.
@@ -58,10 +61,20 @@ async function sumarSaldoCajaMayor(
   );
 }
 
-function calcularEstadoCuota(monto: number, montoPagado: number): CuotaEstado {
-  if (montoPagado >= monto) return CuotaEstado.PAGADA;
+// `tol`: diferencia que se da por saldada. En guaranies es media unidad (0.5):
+// una cuota de 1.136.452,7 se paga con 1.136.453 (no existe la fraccion) y no
+// puede quedar PARCIAL por centavos que nadie puede pagar.
+function calcularEstadoCuota(monto: number, montoPagado: number, tol = 0): CuotaEstado {
+  // Sin ningun pago no se da por saldada una cuota de monto > 0 aunque entre en la tolerancia.
+  if (montoPagado >= monto - tol && (montoPagado > 0 || monto <= 0)) return CuotaEstado.PAGADA;
   if (montoPagado > 0) return CuotaEstado.PARCIAL;
   return CuotaEstado.PENDIENTE;
+}
+
+// Tolerancia de la moneda de la CPP: 0.5 en guaranies, 0.005 con 2 decimales.
+// Sin moneda cargada se asume 2 decimales (la tolerancia de siempre).
+function toleranciaCuota(cuota: CuentaPorPagarCuota): number {
+  return toleranciaDe(decimalesDeMoneda((cuota.cuentaPorPagar as any)?.moneda));
 }
 
 // Aplica SOLO el estado de dominio del pago de una cuota (cuota + CPP), sin
@@ -74,24 +87,30 @@ export async function aplicarEstadoPagoCuota(
   monto: number,
   currentUser: Usuario | null,
   dataSource: DataSource,
+  desdeRedConvenios = false,
 ): Promise<{ cuota: CuentaPorPagarCuota; cpp: CuentaPorPagar | null }> {
+  // #381 G2a: una CxP de deuda entre empresas se paga desde la red (G2b), no por las pantallas comunes.
+  if (!desdeRedConvenios) await asegurarNoEsDeudaDeRed(queryRunner.manager, { cppCuotaId: cuotaId });
   const cuotaRepo = queryRunner.manager.getRepository(CuentaPorPagarCuota);
   const cppRepo = queryRunner.manager.getRepository(CuentaPorPagar);
   const cuota = await cuotaRepo.findOne({
     where: { id: cuotaId },
-    relations: ['cuentaPorPagar'],
+    relations: ['cuentaPorPagar', 'cuentaPorPagar.moneda'],
   });
   if (!cuota) throw new Error(`CuentaPorPagarCuota ${cuotaId} no encontrada`);
   if (cuota.estado === CuotaEstado.PAGADA) throw new Error(`Cuota #${cuota.numero} ya pagada`);
   if (cuota.estado === CuotaEstado.CANCELADA) throw new Error(`Cuota #${cuota.numero} esta anulada`);
 
-  const restante = Number(cuota.monto) - Number(cuota.montoPagado);
-  if (monto <= 0 || monto > restante + 0.005) {
+  const tol = toleranciaCuota(cuota);
+  const restante = +(Number(cuota.monto) - Number(cuota.montoPagado)).toFixed(2);
+  if (monto <= 0 || monto > restante + tol) {
     throw new Error(`Monto invalido para cuota #${cuota.numero} (restante: ${restante})`);
   }
 
+  // Se guarda lo realmente pagado (puede pasar al monto por la fraccion
+  // redondeada): la plata que salio del banco o la caja es esa.
   cuota.montoPagado = +(Number(cuota.montoPagado) + monto).toFixed(2);
-  cuota.estado = calcularEstadoCuota(Number(cuota.monto), Number(cuota.montoPagado));
+  cuota.estado = calcularEstadoCuota(Number(cuota.monto), Number(cuota.montoPagado), tol);
   if (cuota.estado === CuotaEstado.PAGADA) {
     cuota.fechaPago = new Date();
   }
@@ -106,7 +125,7 @@ export async function aplicarEstadoPagoCuota(
     // cpp.cuotas se lee recién ahora, después de guardar la cuota actual, así que
     // la suma ya incluye este pago y es la fuente de verdad. Idempotente.
     cpp.montoPagado = +(cpp.cuotas || []).reduce((s: number, c: any) => s + Number(c.montoPagado), 0).toFixed(2);
-    const todasPagadas = (cpp.cuotas || []).every((c: any) => Number(c.montoPagado) >= Number(c.monto) - 0.005);
+    const todasPagadas = (cpp.cuotas || []).every((c: any) => Number(c.montoPagado) >= Number(c.monto) - tol);
     if (todasPagadas) cpp.estado = CuentaPorPagarEstado.PAGADO;
     await queryRunner.manager.save(CuentaPorPagar, cpp);
   }
@@ -128,14 +147,15 @@ export async function revertirEstadoPagoCuota(
   const cppRepo = queryRunner.manager.getRepository(CuentaPorPagar);
   const cuota = await cuotaRepo.findOne({
     where: { id: cuotaId },
-    relations: ['cuentaPorPagar'],
+    relations: ['cuentaPorPagar', 'cuentaPorPagar.moneda'],
   });
   if (!cuota) throw new Error(`CuentaPorPagarCuota ${cuotaId} no encontrada`);
   if (cuota.estado === CuotaEstado.CANCELADA) throw new Error(`Cuota #${cuota.numero} esta anulada`);
 
+  const tol = toleranciaCuota(cuota);
   const nuevoPagado = +(Number(cuota.montoPagado) - Number(monto)).toFixed(2);
   cuota.montoPagado = nuevoPagado < 0 ? 0 : nuevoPagado;
-  cuota.estado = calcularEstadoCuota(Number(cuota.monto), Number(cuota.montoPagado));
+  cuota.estado = calcularEstadoCuota(Number(cuota.monto), Number(cuota.montoPagado), tol);
   if (cuota.estado !== CuotaEstado.PAGADA) {
     cuota.fechaPago = null as any;
   }
@@ -146,7 +166,7 @@ export async function revertirEstadoPagoCuota(
   if (cpp) {
     cpp.montoPagado = +(cpp.cuotas || []).reduce((s: number, c: any) => s + Number(c.montoPagado), 0).toFixed(2);
     const todasPagadas = (cpp.cuotas || []).length > 0
-      && (cpp.cuotas || []).every((c: any) => Number(c.montoPagado) >= Number(c.monto) - 0.005);
+      && (cpp.cuotas || []).every((c: any) => Number(c.montoPagado) >= Number(c.monto) - tol);
     cpp.estado = todasPagadas ? CuentaPorPagarEstado.PAGADO : CuentaPorPagarEstado.ACTIVO;
     await queryRunner.manager.save(CuentaPorPagar, cpp);
   }
@@ -171,6 +191,8 @@ export async function aplicarPagoCpoCuota(
   },
   currentUser: Usuario | null,
   dataSource: DataSource,
+  /** Interno (G2b): pago de una CxP DEUDA de la red. Va aparte del payload para que no entre por params. */
+  opts: { desdeRedConvenios?: true } = {},
 ): Promise<{ cuota: CuentaPorPagarCuota; cpp: CuentaPorPagar | null; tipoMov: TipoMovimiento }> {
   const monto = Number(payload.monto);
   const fuente = payload.fuente;
@@ -179,7 +201,7 @@ export async function aplicarPagoCpoCuota(
   // Estado de dominio (cuota + CPP). Extraído para poder reutilizarlo desde el
   // pago del cajón del PdV (que asienta un EgresoCaja en vez de un movimiento
   // de Caja Mayor).
-  const { cuota, cpp } = await aplicarEstadoPagoCuota(queryRunner, payload.cuotaId, monto, currentUser, dataSource);
+  const { cuota, cpp } = await aplicarEstadoPagoCuota(queryRunner, payload.cuotaId, monto, currentUser, dataSource, opts.desdeRedConvenios === true);
 
   const esPrestamoFuncionario = cpp?.tipo === CuentaPorPagarTipo.PRESTAMO_FUNCIONARIO;
   const obsPrefix = esPrestamoFuncionario ? 'COBRO' : 'PAGO';
@@ -226,10 +248,7 @@ export async function aplicarPagoCpoCuota(
     const cbRepo = queryRunner.manager.getRepository(CuentaBancaria);
     const cb = await cbRepo.findOne({ where: { id: cuentaBancariaId } });
     if (!cb) throw new Error('Cuenta bancaria no encontrada');
-    cb.saldo = esPrestamoFuncionario
-      ? Number(cb.saldo) + monto
-      : Number(cb.saldo) - monto;
-    await queryRunner.manager.save(CuentaBancaria, cb);
+    cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, esPrestamoFuncionario ? monto : -monto);
 
     // Registrar el movimiento bancario (antes solo se ajustaba el saldo).
     await registrarMovimientoBancario(queryRunner.manager, dataSource, {
@@ -303,7 +322,9 @@ export async function aplicarPagoMixtoCuota(
     }
     let cotizacion: number | null = l.cotizacion != null ? Number(l.cotizacion) : null;
     if (cotizacion == null) {
-      cotizacion = await getCotizacionCompraLocal(dataSource, Number(l.monedaId), cppMonedaId);
+      // Bidireccional: `getCotizacionCompraLocal` da "Gs por 1 extranjera", no
+      // la tasa línea → deuda. Una CPP en USD pagada con Gs multiplicaba (#332).
+      cotizacion = (await getCotizacionBidireccional(dataSource, Number(l.monedaId), cppMonedaId))?.tasa ?? null;
     }
     if (cotizacion == null || !(cotizacion > 0)) {
       throw new Error('Falta la cotizacion para convertir una linea a la moneda de la deuda.');
@@ -343,8 +364,7 @@ export async function aplicarPagoMixtoCuota(
     } else {
       const cb = await queryRunner.manager.getRepository(CuentaBancaria).findOne({ where: { id: Number(l.cuentaBancariaId) } });
       if (!cb) throw new Error('Cuenta bancaria no encontrada');
-      cb.saldo = +(Number(cb.saldo) - Number(l.monto)).toFixed(2);
-      await queryRunner.manager.save(CuentaBancaria, cb);
+      cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, -(Number(l.monto)));
       await registrarMovimientoBancario(queryRunner.manager, dataSource, {
         cuentaBancariaId: Number(l.cuentaBancariaId),
         tipo: MovimientoBancarioTipo.SALIDA_MANUAL,
@@ -576,8 +596,7 @@ export function registerCuentasPorPagarHandlers(
         const cbRepo = queryRunner.manager.getRepository(CuentaBancaria);
         const cb = await cbRepo.findOne({ where: { id: cuentaBancariaId } });
         if (!cb) throw new Error('Cuenta bancaria no encontrada');
-        cb.saldo = Number(cb.saldo) - monto;
-        await queryRunner.manager.save(CuentaBancaria, cb);
+        cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, -monto);
 
         // Registrar el movimiento bancario (antes solo se ajustaba el saldo).
         await registrarMovimientoBancario(queryRunner.manager, dataSource, {
@@ -719,8 +738,7 @@ export function registerCuentasPorPagarHandlers(
           const cbRepo = queryRunner.manager.getRepository(CuentaBancaria);
           const cb = await cbRepo.findOne({ where: { id: Number(data.cuentaBancariaId) } });
           if (!cb) throw new Error('Cuenta bancaria no encontrada');
-          cb.saldo = Number(cb.saldo) - montoTotal;
-          await queryRunner.manager.save(CuentaBancaria, cb);
+          cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, -montoTotal);
 
           await registrarMovimientoBancario(queryRunner.manager, dataSource, {
             cuentaBancariaId: Number(data.cuentaBancariaId),
@@ -775,6 +793,7 @@ export function registerCuentasPorPagarHandlers(
       const repo = dataSource.getRepository(CuentaPorPagar);
       const existing = await repo.findOne({ where: { id } });
       if (!existing) throw new Error(`CuentaPorPagar ${id} no encontrada`);
+      await asegurarNoEsDeudaDeRed(dataSource.manager, { cuentaPorPagarId: id });
 
       if (data.descripcion) existing.descripcion = data.descripcion.toUpperCase();
       if (data.observacion !== undefined) existing.observacion = data.observacion?.toUpperCase() || undefined;
@@ -802,6 +821,7 @@ export function registerCuentasPorPagarHandlers(
       const repo = dataSource.getRepository(CuentaPorPagar);
       const existing = await repo.findOne({ where: { id } });
       if (!existing) throw new Error(`CuentaPorPagar ${id} no encontrada`);
+      await asegurarNoEsDeudaDeRed(dataSource.manager, { cuentaPorPagarId: id });
       existing.estado = CuentaPorPagarEstado.CANCELADO;
       await setEntityUserTracking(dataSource, existing, getCurrentUser()?.id, true);
       await repo.save(existing);
@@ -901,8 +921,7 @@ export function registerCuentasPorPagarHandlers(
         if (det.fuente === 'CUENTA_BANCARIA' && det.cuentaBancariaId) {
           const cb = await queryRunner.manager.getRepository(CuentaBancaria).findOne({ where: { id: det.cuentaBancariaId } });
           if (cb) {
-            cb.saldo = +(Number(cb.saldo) + Number(det.montoOrigen)).toFixed(2);
-            await queryRunner.manager.save(CuentaBancaria, cb);
+            cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, Number(det.montoOrigen));
             await registrarMovimientoBancario(queryRunner.manager, dataSource, {
               cuentaBancariaId: det.cuentaBancariaId,
               tipo: MovimientoBancarioTipo.AJUSTE_POSITIVO,
@@ -1112,6 +1131,7 @@ export function registerCuentasPorPagarHandlers(
     await queryRunner.startTransaction();
     try {
       const cuotaId: number = payload.cuotaId;
+      await asegurarNoEsDeudaDeRed(queryRunner.manager, { cppCuotaId: cuotaId });
       const motivo: string = (payload.motivo || '').toUpperCase();
       const cuotaRepo = queryRunner.manager.getRepository(CuentaPorPagarCuota);
       const cppRepo = queryRunner.manager.getRepository(CuentaPorPagar);

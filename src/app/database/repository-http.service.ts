@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Observable, throwError, of } from 'rxjs';
-import { RepositoryService, LoginResult, ClienteFilters, DashboardVentasFiltro, CajaSelectorItem } from './repository.service';
+import { RepositoryService, LoginResult, ClienteFilters, ClientesPaginatedParams, ClientesPaginatedResult, DashboardVentasFiltro, CajaSelectorItem } from './repository.service';
 import { Printer } from './entities/printer.entity';
 import { Persona } from './entities/personas/persona.entity';
 import { DocumentoTipo } from './entities/personas/documento-tipo.enum';
@@ -29,6 +29,7 @@ import { FormasPago } from './entities/compras/forma-pago.entity';
 import { PrecioDelivery } from './entities/ventas/precio-delivery.entity';
 import { Delivery, DeliveryEstado } from './entities/ventas/delivery.entity';
 import { ConvertirModoDeliveryPayload } from './convertir-modo-delivery.types';
+import { DecisionPagoPayload } from './decision-pago-online.types';
 import { Venta, VentaEstado } from './entities/ventas/venta.entity';
 import { VentaItem } from './entities/ventas/venta-item.entity';
 import { PdvGrupoCategoria } from './entities/ventas/pdv-grupo-categoria.entity';
@@ -169,6 +170,9 @@ export class RepositoryHttpService extends RepositoryService {
   }
   getClientes(_filters?: ClienteFilters): Observable<Cliente[]> {
     return throwError(() => new Error(`RepositoryHttpService.getClientes() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  getClientesPaginated(_params?: ClientesPaginatedParams): Observable<ClientesPaginatedResult> {
+    return throwError(() => new Error(`RepositoryHttpService.getClientesPaginated() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
   getCliente(clienteId: number): Observable<Cliente> {
     return throwError(() => new Error(`RepositoryHttpService.getCliente() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
@@ -480,7 +484,7 @@ export class RepositoryHttpService extends RepositoryService {
   crearCompraSimplificada(payload: any): Observable<Compra> {
     return throwError(() => new Error(`RepositoryHttpService.crearCompraSimplificada() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
-  anularCompra(id: number, motivo: string): Observable<{ success: boolean }> {
+  anularCompra(id: number, motivo: string): Observable<{ success: boolean; costos?: any[] }> {
     return throwError(() => new Error(`RepositoryHttpService.anularCompra() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
   getCompraDetalles(compraId: number): Observable<CompraDetalle[]> {
@@ -612,6 +616,14 @@ export class RepositoryHttpService extends RepositoryService {
   getDeliveriesByCaja(cajaId: number, filtros?: any): Observable<{ data: any[], total: number }> {
     return throwError(() => new Error(`RepositoryHttpService.getDeliveriesByCaja() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
+  comandaItemsListos(_params: { ventaId: number; ventaItemIds: number[] }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.comandaItemsListos() no esta implementado todavia.`)) as any;
+  }
+
+  reimprimirComandaItemModificado(_params: { ventaId: number; ventaItemIds: number[] }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.reimprimirComandaItemModificado() no esta implementado todavia.`)) as any;
+  }
+
   deliveryListarPdv(cajaId: number, filtros?: any): Observable<{ data: any[], total: number }> {
     return throwError(() => new Error(`RepositoryHttpService.deliveryListarPdv() no esta implementado todavia.`)) as any;
   }
@@ -630,7 +642,7 @@ export class RepositoryHttpService extends RepositoryService {
   deliveryAsignarRepartidor(deliveryId: number, funcionarioId: number | null): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.deliveryAsignarRepartidor() no esta implementado todavia.`)) as any;
   }
-  deliveryCancelar(deliveryId: number, motivo: string): Observable<any> {
+  deliveryCancelar(deliveryId: number, motivo: string, _decisionPago?: DecisionPagoPayload): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.deliveryCancelar() no esta implementado todavia.`)) as any;
   }
 
@@ -710,6 +722,10 @@ export class RepositoryHttpService extends RepositoryService {
   deleteVentaItemObservacion(id: number): Observable<boolean> {
     return throwError(() => new Error(`RepositoryHttpService.deleteVentaItemObservacion() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
+  getEstadoDeudaVenta(_ventaId: number): Observable<{ bloqueada: boolean; codigo?: string }> {
+    return throwError(() => new Error(`RepositoryHttpService.getEstadoDeudaVenta() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+
   getVentaItemAdicionales(ventaItemId: number): Observable<any[]> {
     return throwError(() => new Error(`RepositoryHttpService.getVentaItemAdicionales() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
@@ -1092,8 +1108,12 @@ export class RepositoryHttpService extends RepositoryService {
   aceptarPedidoOnline(pedidoId: number, data?: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.aceptarPedidoOnline() no esta implementado todavia.`)) as any;
   }
-  rechazarPedidoOnline(pedidoId: number, motivo: string): Observable<any> {
+  rechazarPedidoOnline(pedidoId: number, motivo: string, _decisionPago?: DecisionPagoPayload): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.rechazarPedidoOnline() no esta implementado todavia.`)) as any;
+  }
+
+  resolverCancelacionPedidoOnline(pedidoId: number, aprobar: boolean, respuesta?: string, _decisionPago?: DecisionPagoPayload): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.resolverCancelacionPedidoOnline() no esta implementado todavia.`)) as any;
   }
   avanzarEstadoPedidoOnline(pedidoId: number, nuevoEstado: string): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.avanzarEstadoPedidoOnline() no esta implementado todavia.`)) as any;
@@ -1110,14 +1130,85 @@ export class RepositoryHttpService extends RepositoryService {
   updateTiendaOnlineConfig(data: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.updateTiendaOnlineConfig() no esta implementado todavia.`)) as any;
   }
+  probarTiendaUpay(): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.probarTiendaUpay() no esta implementado todavia.`)) as any;
+  }
+
+  probarTiendaPago(_proveedorId?: string): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.probarTiendaPago() no esta implementado todavia.`)) as any;
+  }
+  marcarPagoDevueltoPedidoOnline(_pedidoId: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.marcarPagoDevueltoPedidoOnline() no esta implementado todavia.`)) as any;
+  }
+
+  getFormasPagoOnline(): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getFormasPagoOnline() no esta implementado todavia.`)) as any;
+  }
+
+  guardarFormaPagoOnline(_data: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.guardarFormaPagoOnline() no esta implementado todavia.`)) as any;
+  }
+
+  eliminarFormaPagoOnline(_id: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.eliminarFormaPagoOnline() no esta implementado todavia.`)) as any;
+  }
+
+  moverFormaPagoOnline(_id: number, _direccion: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.moverFormaPagoOnline() no esta implementado todavia.`)) as any;
+  }
+
+  probarFormaPagoOnline(_id: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.probarFormaPagoOnline() no esta implementado todavia.`)) as any;
+  }
+
+  getCuentasTienda(_filtros?: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getCuentasTienda() no esta implementado todavia.`)) as any;
+  }
+  getVinculosCuentaTienda(_cuentaId: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getVinculosCuentaTienda() no esta implementado todavia.`)) as any;
+  }
+  vincularCuentaTienda(_cuentaId: number, _clienteId: number, _motivo?: string): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.vincularCuentaTienda() no esta implementado todavia.`)) as any;
+  }
+  desvincularCuentaTienda(_cuentaId: number, _motivo: string): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.desvincularCuentaTienda() no esta implementado todavia.`)) as any;
+  }
+  getCuentaTiendaDeCliente(_clienteId: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getCuentaTiendaDeCliente() no esta implementado todavia.`)) as any;
+  }
+  resolverPagoPedidoOnline(_pedidoId: number, _decisionPago: DecisionPagoPayload): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.resolverPagoPedidoOnline() no esta implementado todavia.`)) as any;
+  }
+
+  pedidosOnlinePagadosDeVenta(_ventaId: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.pedidosOnlinePagadosDeVenta() no esta implementado todavia.`)) as any;
+  }
+  probarTiendaWhatsapp(data: { telefono: string }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.probarTiendaWhatsapp() no esta implementado todavia.`)) as any;
+  }
   getZonasDeliveryAdmin(): Observable<any[]> {
     return throwError(() => new Error(`RepositoryHttpService.getZonasDeliveryAdmin() no esta implementado todavia.`)) as any;
+  }
+  getDashboardZonasDelivery(_params?: { rango?: string }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getDashboardZonasDelivery() no esta implementado todavia.`)) as any;
   }
   guardarZonaDelivery(data: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.guardarZonaDelivery() no esta implementado todavia.`)) as any;
   }
   eliminarZonaDelivery(zonaId: number): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.eliminarZonaDelivery() no esta implementado todavia.`)) as any;
+  }
+  getTiendaCategoriasAdmin(): Observable<any[]> {
+    return throwError(() => new Error(`RepositoryHttpService.getTiendaCategoriasAdmin() no esta implementado todavia.`)) as any;
+  }
+  guardarTiendaCategoria(data: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.guardarTiendaCategoria() no esta implementado todavia.`)) as any;
+  }
+  eliminarTiendaCategoria(categoriaId: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.eliminarTiendaCategoria() no esta implementado todavia.`)) as any;
+  }
+  reordenarTiendaCategorias(ids: number[]): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.reordenarTiendaCategorias() no esta implementado todavia.`)) as any;
   }
   crearProduccion(data: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.crearProduccion() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
@@ -1401,6 +1492,10 @@ export class RepositoryHttpService extends RepositoryService {
   revertirStockVenta(ventaId: number): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.revertirStockVenta() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
+  getVentaRapidaAbierta(cajaId: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getVentaRapidaAbierta() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+
   getEstadoCobroVenta(ventaId: number): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.getEstadoCobroVenta() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
@@ -1653,6 +1748,36 @@ export class RepositoryHttpService extends RepositoryService {
   editGasto(gastoId: number, data: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.editGasto() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
+  createPagoJornal(data: any): Observable<any[]> {
+    return throwError(() => new Error(`RepositoryHttpService.createPagoJornal() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  solBandeja(filtros?: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.solBandeja() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  solConsultar(id: number, texto: string): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.solConsultar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  solRechazar(id: number, motivo: string): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.solRechazar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  solAprobar(id: number, comentario?: string): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.solAprobar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  fichaGet(funcionarioId: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.fichaGet() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  fichaGuardar(funcionarioId: number, data: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.fichaGuardar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  fichaVerificar(funcionarioId: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.fichaVerificar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  getJornalerosPdv(): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getJornalerosPdv() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  getReporteJornales(filtros?: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getReporteJornales() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
   createGastoCaja(data: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.createGastoCaja() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
@@ -1790,6 +1915,42 @@ export class RepositoryHttpService extends RepositoryService {
   createAcreditacionPos(data: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.createAcreditacionPos() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
+
+  getMaquinaPosReglas(maquinaPosId: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getMaquinaPosReglas() no esta implementado todavia.`)) as any;
+  }
+
+  saveMaquinaPosRegla(data: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.saveMaquinaPosRegla() no esta implementado todavia.`)) as any;
+  }
+
+  deleteMaquinaPosRegla(id: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.deleteMaquinaPosRegla() no esta implementado todavia.`)) as any;
+  }
+
+  cargarReglasObservadasPos(maquinaPosId: number, proveedor: string): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.cargarReglasObservadasPos() no esta implementado todavia.`)) as any;
+  }
+
+  sugerirConciliacionPos(params: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.sugerirConciliacionPos() no esta implementado todavia.`)) as any;
+  }
+
+  conciliarAcreditacionesPos(params: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.conciliarAcreditacionesPos() no esta implementado todavia.`)) as any;
+  }
+
+  deshacerConciliacionPos(id: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.deshacerConciliacionPos() no esta implementado todavia.`)) as any;
+  }
+
+  getConciliacionesPos(cuentaBancariaId?: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getConciliacionesPos() no esta implementado todavia.`)) as any;
+  }
+
+  getResumenAcreditacionesPos(params: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getResumenAcreditacionesPos() no esta implementado todavia.`)) as any;
+  }
   procesarAcreditacionesAuto(): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.procesarAcreditacionesAuto() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
@@ -1801,6 +1962,24 @@ export class RepositoryHttpService extends RepositoryService {
   }
   acreditarTransferenciaBancaria(payload: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.acreditarTransferenciaBancaria() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  getCompraItemClases(_opts?: any): Observable<any[]> {
+    return throwError(() => new Error(`RepositoryHttpService.getCompraItemClases() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  createCompraItemClase(_data: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.createCompraItemClase() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  updateCompraItemClase(_id: number, _data: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.updateCompraItemClase() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  getAliasProductosProveedor(_proveedorId: number, _opts?: any): Observable<any[]> {
+    return throwError(() => new Error(`RepositoryHttpService.getAliasProductosProveedor() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  upsertAliasProducto(_data: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.upsertAliasProducto() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  getReporteComprasPorClase(_params: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getReporteComprasPorClase() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
   getCompraCategorias(): Observable<any[]> {
     return throwError(() => new Error(`RepositoryHttpService.getCompraCategorias() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
@@ -2255,6 +2434,15 @@ export class RepositoryHttpService extends RepositoryService {
   agregarItemLiquidacion(liquidacionId: number, data: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.agregarItemLiquidacion() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
+  getCpcCuotasAbiertasFuncionario(funcionarioId: number, liquidacionId?: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.getCpcCuotasAbiertasFuncionario() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  cobrarCpcPorLiquidacion(payload: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.cobrarCpcPorLiquidacion() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  revertirCobroCpcPorLiquidacion(payload: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.revertirCobroCpcPorLiquidacion() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
   eliminarItemLiquidacion(itemId: number): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.eliminarItemLiquidacion() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
@@ -2263,6 +2451,15 @@ export class RepositoryHttpService extends RepositoryService {
   }
   volverBorradorLiquidacionSueldo(id: number): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.volverBorradorLiquidacionSueldo() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  marcarRevisadoLiquidacion(id: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.marcarRevisadoLiquidacion() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  quitarRevisadoLiquidacion(id: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.quitarRevisadoLiquidacion() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  ejecutarAprobacionAutomaticaLiquidaciones(payload: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.ejecutarAprobacionAutomaticaLiquidaciones() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
   pagarLiquidacionSueldo(id: number, payload: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.pagarLiquidacionSueldo() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
@@ -2284,6 +2481,30 @@ export class RepositoryHttpService extends RepositoryService {
   }
   calcularAguinaldosAnio(anio: number): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.calcularAguinaldosAnio() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  aprobarAguinaldo(id: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.aprobarAguinaldo() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  volverCalculadoAguinaldo(id: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.volverCalculadoAguinaldo() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  pagarAguinaldo(id: number, payload: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.pagarAguinaldo() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  anularPagoAguinaldo(id: number, motivo?: string | { pagoId?: number; motivo?: string }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.anularPagoAguinaldo() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  fijarMontoAguinaldo(id: number, payload: { monto: number | null; motivo?: string }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.fijarMontoAguinaldo() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  crearAguinaldoManual(payload: { funcionarioId: number; anio: number; monto: number; motivo: string }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.crearAguinaldoManual() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  getMovimientosAguinaldoSinEnlazar(filtros?: any): Observable<any[]> {
+    return throwError(() => new Error(`RepositoryHttpService.getMovimientosAguinaldoSinEnlazar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  marcarAguinaldoPagadoExterno(id: number, payload: any): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.marcarAguinaldoPagadoExterno() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
   getVacaciones(filtros?: any): Observable<any[]> {
     return throwError(() => new Error(`RepositoryHttpService.getVacaciones() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
@@ -2456,6 +2677,9 @@ export class RepositoryHttpService extends RepositoryService {
   cancelarCuentaPorCobrar(payload: any): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.cancelarCuentaPorCobrar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
+  reactivarCuentaPorCobrar(payload: { id: number; motivo: string }): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.reactivarCuentaPorCobrar() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
   getCuentaPorCobrarCuotas(cpcId: number): Observable<any[]> {
     return throwError(() => new Error(`RepositoryHttpService.getCuentaPorCobrarCuotas() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
@@ -2567,6 +2791,9 @@ export class RepositoryHttpService extends RepositoryService {
   }
   exportReciboLiquidacionPdf(liquidacionId: number): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.exportReciboLiquidacionPdf() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
+  }
+  exportReciboAguinaldoPdf(aguinaldoId: number): Observable<any> {
+    return throwError(() => new Error(`RepositoryHttpService.exportReciboAguinaldoPdf() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;
   }
   getReporteAguinaldoAnualData(anio: number): Observable<any> {
     return throwError(() => new Error(`RepositoryHttpService.getReporteAguinaldoAnualData() no esta implementado todavia. F4 (modo cliente) traera la impl HTTP real.`)) as any;

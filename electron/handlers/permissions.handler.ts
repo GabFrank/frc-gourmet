@@ -19,6 +19,9 @@ const SEED_PERMISOS: Array<{ codigo: string; descripcion: string; modulo: string
   // RRHH - Vales / Adelantos / Préstamos
   { codigo: 'RRHH_VALE_VER', descripcion: 'Ver detalle de vales y adelantos', modulo: 'RRHH' },
   { codigo: 'RRHH_VALE_CREAR', descripcion: 'Crear vales/adelantos', modulo: 'RRHH' },
+  { codigo: 'RRHH_SOLICITUD_PROPIA', descripcion: 'Completar mi ficha y hacer mis solicitudes (vale) desde la app', modulo: 'RRHH' },
+  { codigo: 'RRHH_SOLICITUD_GESTIONAR', descripcion: 'Aprobar, rechazar o consultar solicitudes de funcionarios', modulo: 'RRHH' },
+  { codigo: 'RRHH_FICHA_SALUD_VER', descripcion: 'Ver datos de salud de la ficha (grupo sanguíneo, condiciones)', modulo: 'RRHH' },
   { codigo: 'RRHH_VALE_CONFIRMAR', descripcion: 'Confirmar vales/adelantos', modulo: 'RRHH' },
   { codigo: 'RRHH_VALE_ANULAR', descripcion: 'Anular vales/adelantos', modulo: 'RRHH' },
   { codigo: 'RRHH_PRESTAMO_OTORGAR', descripcion: 'Otorgar préstamos a funcionarios', modulo: 'RRHH' },
@@ -33,6 +36,12 @@ const SEED_PERMISOS: Array<{ codigo: string; descripcion: string; modulo: string
   // RRHH - Penalizaciones / Bonos
   { codigo: 'RRHH_PENALIZACION_REGISTRAR', descripcion: 'Registrar penalizaciones', modulo: 'RRHH' },
   { codigo: 'RRHH_BONO_OTORGAR', descripcion: 'Otorgar bonos manuales', modulo: 'RRHH' },
+  // RRHH - Aguinaldo
+  { codigo: 'RRHH_AGUINALDO_APROBAR', descripcion: 'Aprobar aguinaldos (desde el mes de aguinaldo)', modulo: 'RRHH' },
+  { codigo: 'RRHH_AGUINALDO_PAGAR', descripcion: 'Pagar y anular el pago de aguinaldos', modulo: 'RRHH' },
+  // Red de convenios entre empresas (#381)
+  { codigo: 'RED_CONVENIOS_ADMIN', descripcion: 'Red de convenios: empresas par, claves, encender y apagar, compensaciones', modulo: 'FINANCIERO' },
+  { codigo: 'RED_CONVENIOS_TESORERIA', descripcion: 'Red de convenios: pagos y cobros de deudas entre empresas', modulo: 'FINANCIERO' },
   // RRHH - Configuración
   { codigo: 'RRHH_CONFIG_EDITAR', descripcion: 'Editar configuración RRHH (IPS, vacaciones, etc.)', modulo: 'RRHH' },
   // Comisiones
@@ -69,6 +78,13 @@ const SEED_PERMISOS: Array<{ codigo: string; descripcion: string; modulo: string
   { codigo: 'RRHH_DR_RESULTADOS_VER', descripcion: 'Ver resultados de premios y encuestas (periodo cerrado)', modulo: 'RRHH' },
   { codigo: 'RRHH_DR_VOTAR', descripcion: 'Votar en encuestas anonimas de companeros', modulo: 'RRHH' },
   { codigo: 'RRHH_DR_MIS_DATOS', descripcion: 'Ver mis faltas, puntos y premios, y apelar', modulo: 'RRHH' },
+  // RRHH - Funciones y Tareas (FT)
+  { codigo: 'RRHH_FT_CONFIGURAR', descripcion: 'Configurar funciones, plantillas de tareas/checklists, avisos y el motor', modulo: 'RRHH' },
+  { codigo: 'RRHH_FT_VER_TODO', descripcion: 'Ver las tareas de todos los funcionarios', modulo: 'RRHH' },
+  { codigo: 'RRHH_FT_MARCAR_PROPIAS', descripcion: 'Ver y marcar mis tareas y checklists', modulo: 'RRHH' },
+  { codigo: 'RRHH_FT_VERIFICAR', descripcion: 'Verificar o rechazar tareas de otros y crear tareas manuales', modulo: 'RRHH' },
+  { codigo: 'RRHH_FT_REPORTES', descripcion: 'Ver reportes de cumplimiento de tareas (solo lectura)', modulo: 'RRHH' },
+  { codigo: 'RRHH_FT_AVISOS_GERENTE', descripcion: 'Marcar como enviados los avisos que manda el bot Gerente (canal GERENTE)', modulo: 'RRHH' },
   // Compras - Importacion OCR/IA
   { codigo: 'COMPRAS_IMPORTAR_FACTURA', descripcion: 'Importar facturas de compra con OCR + IA', modulo: 'COMPRAS' },
   { codigo: 'SISTEMA_CONFIGURAR_IA', descripcion: 'Configurar credenciales y parametros de IA (OCR de facturas)', modulo: 'SISTEMA' },
@@ -99,12 +115,14 @@ const SEED_PERMISOS: Array<{ codigo: string; descripcion: string; modulo: string
 
   // Ventas
   { codigo: 'VENTAS_PDV', descripcion: 'Operar punto de venta (PdV/mesas/comandas)', modulo: 'VENTAS' },
+  { codigo: 'VENTAS_CANCELAR_CON_FICHAS', descripcion: 'Cancelar una venta que ya emitió fichas de cantina (las fichas siguen en manos del cliente)', modulo: 'VENTAS' },
   { codigo: 'VENTAS_PDV_CONFIGURAR', descripcion: 'Configurar el PdV (categorías, ítems, atajos, mesas, sectores, config)', modulo: 'VENTAS' },
   // Pedidos online. Hasta ahora todo el módulo usaba `VENTAS_PDV`, incluida la
   // configuración de la tienda y el borrado de zonas: cualquier cajero podía
   // tocarlas. Se separa gestión de configuración, igual que en el resto del PdV.
   { codigo: 'PEDIDOS_ONLINE_VER', descripcion: 'Ver la cola de pedidos de la web', modulo: 'VENTAS' },
   { codigo: 'PEDIDOS_ONLINE_GESTIONAR', descripcion: 'Aceptar, rechazar y avanzar pedidos de la web', modulo: 'VENTAS' },
+  { codigo: 'PEDIDOS_ONLINE_PAGO_NO_DEVOLVER', descripcion: 'Al cancelar un pedido pagado online, marcar que el pago no entró o que no se devuelve', modulo: 'VENTAS' },
   { codigo: 'PEDIDOS_ONLINE_CONFIGURAR', descripcion: 'Configurar la tienda online y dibujar las zonas de reparto', modulo: 'VENTAS' },
   { codigo: 'VENTAS_HISTORICO_VER', descripcion: 'Ver historico de ventas concluidas', modulo: 'VENTAS' },
   { codigo: 'VENTAS_COBRAR', descripcion: 'Cobrar una venta: registrar pagos, vuelto y acreditaciones', modulo: 'VENTAS' },
@@ -149,6 +167,7 @@ const SEED_PERMISOS: Array<{ codigo: string; descripcion: string; modulo: string
   // Sistema / Configuracion
   { codigo: 'EMPRESA_CONFIGURAR', descripcion: 'Configurar datos de la empresa (nombre, RUC, logo, timbrado)', modulo: 'SISTEMA' },
   { codigo: 'IMPRESORAS_GESTIONAR', descripcion: 'Gestionar impresoras del sistema', modulo: 'SISTEMA' },
+  { codigo: 'TICKETS_DISENAR', descripcion: 'Diseñar los tickets térmicos (crear, editar, activar y restaurar fábrica)', modulo: 'SISTEMA' },
   { codigo: 'SECTORES_IMPRESORAS_CONFIGURAR', descripcion: 'Asignar impresoras a sectores (M2M con rol comanda/ticket/precuenta)', modulo: 'SISTEMA' },
   { codigo: 'DISPOSITIVOS_GESTIONAR', descripcion: 'Gestionar dispositivos y puntos de venta', modulo: 'SISTEMA' },
   { codigo: 'SISTEMA_BACKUP', descripcion: 'Crear y restaurar backups de la base de datos', modulo: 'SISTEMA' },
@@ -167,6 +186,7 @@ const SEED_PERMISOS: Array<{ codigo: string; descripcion: string; modulo: string
   { codigo: 'DOCUMENTOS_IMPRIMIR_TICKET', descripcion: 'Imprimir tickets térmicos (venta, comanda, pre-cuenta)', modulo: 'DOCUMENTOS' },
   { codigo: 'DOCUMENTOS_REIMPRIMIR_COMANDA', descripcion: 'Reimprimir comanda (total o por sector) cuando falla impresora', modulo: 'DOCUMENTOS' },
   { codigo: 'DOCUMENTOS_REIMPRIMIR_TICKET_VENTA', descripcion: 'Reimprimir ticket de venta desde historial', modulo: 'DOCUMENTOS' },
+  { codigo: 'DOCUMENTOS_REIMPRIMIR_FICHAS', descripcion: 'Reimprimir las fichas de cantina de una venta directa (salen marcadas REIMPRESION)', modulo: 'DOCUMENTOS' },
   { codigo: 'DOCUMENTOS_ADJUNTAR', descripcion: 'Adjuntar archivos (escaneados firmados, comprobantes) a entidades', modulo: 'DOCUMENTOS' },
   { codigo: 'DOCUMENTOS_ADJUNTOS_ELIMINAR', descripcion: 'Eliminar adjuntos de entidades', modulo: 'DOCUMENTOS' },
 

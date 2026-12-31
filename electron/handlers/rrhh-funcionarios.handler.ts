@@ -1,3 +1,4 @@
+import { encolarFuncionario, FUNC_ALTA, FUNC_BAJA } from '../services/red/red-vinculo.service';
 import { ipcMain } from 'electron';
 import { DataSource } from 'typeorm';
 import { Cargo } from '../../src/app/database/entities/rrhh/cargo.entity';
@@ -249,6 +250,9 @@ export function registerRrhhFuncionariosHandlers(
         }
       }
 
+      // Red de convenios G3 (#381): aviso de alta a las empresas par, en la misma transacción.
+      if (saved.activo !== false) await encolarFuncionario(queryRunner.manager, { ...saved, persona }, FUNC_ALTA);
+
       await queryRunner.commitTransaction();
       return saved;
     } catch (error) {
@@ -399,14 +403,20 @@ export function registerRrhhFuncionariosHandlers(
   ipcMain.handle('egresar-funcionario', async (_event, id: number, data: any) => {
     try {
       await ensurePermission(dataSource, getCurrentUser, 'RRHH_FUNCIONARIO_EGRESAR');
-      const repo = dataSource.getRepository(Funcionario);
-      const existing = await repo.findOne({ where: { id } });
-      if (!existing) throw new Error(`Funcionario ${id} no encontrado`);
-      existing.fechaEgreso = parseLocalDate(data.fechaEgreso) || new Date();
-      existing.motivoEgreso = data.motivoEgreso;
-      existing.activo = false;
-      await setEntityUserTracking(dataSource, existing, getCurrentUser()?.id, true);
-      return await repo.save(existing);
+      return await dataSource.transaction(async (m) => {
+        const repo = m.getRepository(Funcionario);
+        const existing = await repo.findOne({ where: { id } });
+        if (!existing) throw new Error(`Funcionario ${id} no encontrado`);
+        const yaEgresado = !!existing.fechaEgreso;
+        existing.fechaEgreso = parseLocalDate(data.fechaEgreso) || new Date();
+        existing.motivoEgreso = data.motivoEgreso;
+        existing.activo = false;
+        await setEntityUserTracking(dataSource, existing, getCurrentUser()?.id, true);
+        const guardado = await repo.save(existing);
+        // Red de convenios G3 (#381): aviso de baja a las empresas par, en la misma transacción.
+        if (!yaEgresado) await encolarFuncionario(m, guardado, FUNC_BAJA);
+        return guardado;
+      });
     } catch (error) {
       console.error(`Error egresando funcionario ${id}:`, error);
       throw error;

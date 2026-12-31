@@ -28,6 +28,7 @@ import { FormasPago } from './entities/compras/forma-pago.entity';
 import { PrecioDelivery } from './entities/ventas/precio-delivery.entity';
 import { Delivery, DeliveryEstado } from './entities/ventas/delivery.entity';
 import { ConvertirModoDeliveryPayload } from './convertir-modo-delivery.types';
+import { DecisionPagoPayload } from './decision-pago-online.types';
 import { Venta, VentaEstado } from './entities/ventas/venta.entity';
 import { VentaItem } from './entities/ventas/venta-item.entity';
 import { PdvGrupoCategoria } from './entities/ventas/pdv-grupo-categoria.entity';
@@ -113,6 +114,24 @@ export interface ClienteFilters {
   tipoClienteId?: number;
   activo?: boolean;
   conCredito?: boolean;
+}
+
+/** Parámetros de `get-clientes-paginated` (buscadores de cliente del PdV y delivery). */
+export interface ClientesPaginatedParams {
+  id?: number;
+  termino?: string;
+  page?: number;
+  pageSize?: number;
+  activo?: boolean;
+  soloCredito?: boolean;
+}
+
+/** `creditoDisponible`: null = sin crédito; si no, límite − saldo − pedidos web a cuenta. */
+export type ClienteConCredito = Cliente & { creditoDisponible?: number | null };
+
+export interface ClientesPaginatedResult {
+  items: ClienteConCredito[];
+  total: number;
 }
 
 /**
@@ -224,6 +243,7 @@ export abstract class RepositoryService {
   abstract updateTipoCliente(tipoClienteId: number, tipoClienteData: Partial<TipoCliente>): Observable<any>;
   abstract deleteTipoCliente(tipoClienteId: number): Observable<any>;
   abstract getClientes(filters?: ClienteFilters): Observable<Cliente[]>;
+  abstract getClientesPaginated(params?: ClientesPaginatedParams): Observable<ClientesPaginatedResult>;
   abstract getCliente(clienteId: number): Observable<Cliente>;
   abstract createCliente(clienteData: Partial<Cliente>): Observable<Cliente>;
   abstract updateCliente(clienteId: number, clienteData: Partial<Cliente>): Observable<any>;
@@ -321,7 +341,7 @@ export abstract class RepositoryService {
   abstract updateCompraBorrador(id: number, data: any): Observable<Compra>;
   abstract finalizarCompra(id: number, payload: any): Observable<Compra>;
   abstract crearCompraSimplificada(payload: any): Observable<Compra>;
-  abstract anularCompra(id: number, motivo: string): Observable<{ success: boolean }>;
+  abstract anularCompra(id: number, motivo: string): Observable<{ success: boolean; costos?: any[] }>;
   abstract getCompraDetalles(compraId: number): Observable<CompraDetalle[]>;
   abstract getCompraDetalle(compraDetalleId: number): Observable<CompraDetalle>;
   abstract createCompraDetalle(compraDetalleData: Partial<CompraDetalle>): Observable<CompraDetalle>;
@@ -367,13 +387,15 @@ export abstract class RepositoryService {
   abstract getDeliveriesByCaja(cajaId: number, filtros?: any): Observable<{ data: any[], total: number }>;
   // Delivery del PdV: maquina de estados + operaciones transaccionales.
   // `updateDelivery` rechaza cualquier cambio de estado o de fechas.
+  abstract comandaItemsListos(params: { ventaId: number; ventaItemIds: number[] }): Observable<any>;
+  abstract reimprimirComandaItemModificado(params: { ventaId: number; ventaItemIds: number[] }): Observable<any>;
   abstract deliveryListarPdv(cajaId: number, filtros?: any): Observable<{ data: any[], total: number }>;
   abstract deliveryListarRepartidores(): Observable<{ id: number; nombre: string; cargo: string | null }[]>;
   abstract deliveryCrear(payload: any): Observable<{ delivery: any; venta: any }>;
   abstract deliveryActualizarDatos(deliveryId: number, payload: any): Observable<any>;
   abstract deliveryCambiarEstado(deliveryId: number, nuevoEstado: DeliveryEstado, opts?: { funcionarioId?: number }): Observable<any>;
   abstract deliveryAsignarRepartidor(deliveryId: number, funcionarioId: number | null): Observable<any>;
-  abstract deliveryCancelar(deliveryId: number, motivo: string): Observable<any>;
+  abstract deliveryCancelar(deliveryId: number, motivo: string, decisionPago?: DecisionPagoPayload): Observable<any>;
   abstract deliveryConvertirModo(deliveryId: number, payload: ConvertirModoDeliveryPayload): Observable<any>;
   abstract deliveryImprimirTicket(deliveryId: number, printerId?: number): Observable<any>;
   abstract buscarClientePorTelefono(telefono: string): Observable<any>;
@@ -400,6 +422,8 @@ export abstract class RepositoryService {
   abstract createVentaItemObservacion(data: any): Observable<any>;
   abstract deleteVentaItemObservacion(id: number): Observable<boolean>;
   abstract getVentaItemAdicionales(ventaItemId: number): Observable<any[]>;
+  /** ¿La venta tiene una deuda a cuenta con cobros? Entonces sus ítems no se tocan. */
+  abstract getEstadoDeudaVenta(ventaId: number): Observable<{ bloqueada: boolean; codigo?: string }>;
   abstract createVentaItemAdicional(data: any): Observable<any>;
   abstract deleteVentaItemAdicional(id: number): Observable<boolean>;
   abstract getVentaItemIngredienteModificaciones(ventaItemId: number): Observable<any[]>;
@@ -538,15 +562,38 @@ export abstract class RepositoryService {
   abstract getPedidosOnlineAdmin(filtros?: any): Observable<any[]>;
   abstract contarPedidosOnlinePendientes(): Observable<any>;
   abstract aceptarPedidoOnline(pedidoId: number, data?: any): Observable<any>;
-  abstract rechazarPedidoOnline(pedidoId: number, motivo: string): Observable<any>;
+  abstract rechazarPedidoOnline(pedidoId: number, motivo: string, decisionPago?: DecisionPagoPayload): Observable<any>;
+  abstract resolverCancelacionPedidoOnline(pedidoId: number, aprobar: boolean, respuesta?: string, decisionPago?: DecisionPagoPayload): Observable<any>;
   abstract avanzarEstadoPedidoOnline(pedidoId: number, nuevoEstado: string): Observable<any>;
   abstract vincularVentaPedidoOnline(pedidoId: number, ventaId: number): Observable<any>;
   abstract getDetalleVariacionItems(itemIds: number[]): Observable<any>;
   abstract getTiendaOnlineConfig(): Observable<any>;
   abstract updateTiendaOnlineConfig(data: any): Observable<any>;
+  abstract probarTiendaWhatsapp(data: { telefono: string }): Observable<any>;
+  abstract probarTiendaUpay(): Observable<any>;
+  abstract probarTiendaPago(proveedorId?: string): Observable<any>;
+  abstract marcarPagoDevueltoPedidoOnline(pedidoId: number): Observable<any>;
+  // F8b: cuentas de la tienda ↔ Cliente interno
+  abstract getFormasPagoOnline(): Observable<any>;
+  abstract guardarFormaPagoOnline(data: any): Observable<any>;
+  abstract eliminarFormaPagoOnline(id: number): Observable<any>;
+  abstract moverFormaPagoOnline(id: number, direccion: number): Observable<any>;
+  abstract probarFormaPagoOnline(id: number): Observable<any>;
+  abstract getCuentasTienda(filtros?: any): Observable<any>;
+  abstract getVinculosCuentaTienda(cuentaId: number): Observable<any>;
+  abstract vincularCuentaTienda(cuentaId: number, clienteId: number, motivo?: string): Observable<any>;
+  abstract desvincularCuentaTienda(cuentaId: number, motivo: string): Observable<any>;
+  abstract getCuentaTiendaDeCliente(clienteId: number): Observable<any>;
+  abstract resolverPagoPedidoOnline(pedidoId: number, decisionPago: DecisionPagoPayload): Observable<any>;
+  abstract pedidosOnlinePagadosDeVenta(ventaId: number): Observable<any>;
   abstract getZonasDeliveryAdmin(): Observable<any[]>;
+  abstract getDashboardZonasDelivery(params?: { rango?: string }): Observable<any>;
   abstract guardarZonaDelivery(data: any): Observable<any>;
   abstract eliminarZonaDelivery(zonaId: number): Observable<any>;
+  abstract getTiendaCategoriasAdmin(): Observable<any[]>;
+  abstract guardarTiendaCategoria(data: any): Observable<any>;
+  abstract eliminarTiendaCategoria(categoriaId: number): Observable<any>;
+  abstract reordenarTiendaCategorias(ids: number[]): Observable<any>;
   // Producción de buffet (cargar cubas)
   abstract crearProduccion(data: any): Observable<any>;
   abstract getProducciones(filtros?: any): Observable<any[]>;
@@ -684,6 +731,8 @@ export abstract class RepositoryService {
   abstract revertirStockVenta(ventaId: number): Observable<any>;
   // Cobro parcial por ítems
   abstract getEstadoCobroVenta(ventaId: number): Observable<any>;
+  /** Venta rápida ABIERTA de esta terminal en la caja (para retomarla tras recargar). */
+  abstract getVentaRapidaAbierta(cajaId: number): Observable<any>;
   abstract registrarCobroParcial(ventaId: number, payload: any): Observable<any>;
   abstract anularCobroParcial(cobroParcialId: number): Observable<any>;
   abstract searchProductosByNombre(nombre: string, mode?: 'venta' | 'compra'): Observable<Producto[]>;
@@ -773,6 +822,17 @@ export abstract class RepositoryService {
   abstract anularGasto(id: number, motivo: string): Observable<any>;
   abstract editGasto(gastoId: number, data: any): Observable<any>;
   // Gastos de la caja de venta (PdV) — distintos de los gastos de Caja Mayor.
+  abstract createPagoJornal(data: any): Observable<any[]>;
+  // Solicitudes del funcionario y ficha completa
+  abstract solBandeja(filtros?: any): Observable<any>;
+  abstract solConsultar(id: number, texto: string): Observable<any>;
+  abstract solRechazar(id: number, motivo: string): Observable<any>;
+  abstract solAprobar(id: number, comentario?: string): Observable<any>;
+  abstract fichaGet(funcionarioId: number): Observable<any>;
+  abstract fichaGuardar(funcionarioId: number, data: any): Observable<any>;
+  abstract fichaVerificar(funcionarioId: number): Observable<any>;
+  abstract getJornalerosPdv(): Observable<any>;
+  abstract getReporteJornales(filtros?: any): Observable<any>;
   abstract createGastoCaja(data: any): Observable<any>;
   abstract getGastosCaja(cajaId: number, incluirAnulados?: boolean): Observable<any[]>;
   abstract getGastoCaja(gastoId: number): Observable<any>;
@@ -824,10 +884,25 @@ export abstract class RepositoryService {
   abstract getAcreditacionesPos(filtros?: any): Observable<any>;
   abstract getAcreditacionPos(id: number): Observable<any>;
   abstract createAcreditacionPos(data: any): Observable<any>;
+  abstract getMaquinaPosReglas(maquinaPosId: number): Observable<any>;
+  abstract saveMaquinaPosRegla(data: any): Observable<any>;
+  abstract deleteMaquinaPosRegla(id: number): Observable<any>;
+  abstract cargarReglasObservadasPos(maquinaPosId: number, proveedor: string): Observable<any>;
+  abstract sugerirConciliacionPos(params: any): Observable<any>;
+  abstract conciliarAcreditacionesPos(params: any): Observable<any>;
+  abstract deshacerConciliacionPos(id: number): Observable<any>;
+  abstract getConciliacionesPos(cuentaBancariaId?: number): Observable<any>;
+  abstract getResumenAcreditacionesPos(params: any): Observable<any>;
   abstract procesarAcreditacionesAuto(): Observable<any>;
   abstract verificarAcreditacionPos(id: number, montoAcreditado: number): Observable<any>;
   abstract getAcreditacionesPendientes(): Observable<any[]>;
   abstract acreditarTransferenciaBancaria(payload: any): Observable<any>;
+  abstract getCompraItemClases(opts?: { incluirInactivas?: boolean }): Observable<any[]>;
+  abstract createCompraItemClase(data: any): Observable<any>;
+  abstract updateCompraItemClase(id: number, data: any): Observable<any>;
+  abstract getAliasProductosProveedor(proveedorId: number, opts?: { incluirInactivos?: boolean }): Observable<any[]>;
+  abstract upsertAliasProducto(data: any): Observable<any>;
+  abstract getReporteComprasPorClase(params: { desde: string; hasta: string; monedaId?: number }): Observable<any>;
   abstract getCompraCategorias(): Observable<any[]>;
   abstract createCompraCategoria(data: any): Observable<any>;
   abstract updateCompraCategoria(id: number, data: any): Observable<any>;
@@ -983,9 +1058,15 @@ export abstract class RepositoryService {
   abstract getLiquidacionSueldo(id: number): Observable<any>;
   abstract generarLiquidacionBorrador(payload: any): Observable<any>;
   abstract agregarItemLiquidacion(liquidacionId: number, data: any): Observable<any>;
+  abstract getCpcCuotasAbiertasFuncionario(funcionarioId: number, liquidacionId?: number): Observable<any>;
+  abstract cobrarCpcPorLiquidacion(payload: any): Observable<any>;
+  abstract revertirCobroCpcPorLiquidacion(payload: any): Observable<any>;
   abstract eliminarItemLiquidacion(itemId: number): Observable<any>;
   abstract aprobarLiquidacionSueldo(id: number): Observable<any>;
   abstract volverBorradorLiquidacionSueldo(id: number): Observable<any>;
+  abstract marcarRevisadoLiquidacion(id: number): Observable<any>;
+  abstract quitarRevisadoLiquidacion(id: number): Observable<any>;
+  abstract ejecutarAprobacionAutomaticaLiquidaciones(payload: any): Observable<any>;
   abstract pagarLiquidacionSueldo(id: number, payload: any): Observable<any>;
   abstract anularLiquidacionSueldo(id: number, motivo: string): Observable<any>;
   abstract getBonos(filtros?: any): Observable<any[]>;
@@ -993,6 +1074,14 @@ export abstract class RepositoryService {
   abstract anularBono(id: number): Observable<any>;
   abstract getAguinaldos(filtros?: any): Observable<any[]>;
   abstract calcularAguinaldosAnio(anio: number): Observable<any>;
+  abstract aprobarAguinaldo(id: number): Observable<any>;
+  abstract volverCalculadoAguinaldo(id: number): Observable<any>;
+  abstract pagarAguinaldo(id: number, payload: any): Observable<any>;
+  abstract anularPagoAguinaldo(id: number, motivo?: string | { pagoId?: number; motivo?: string }): Observable<any>;
+  abstract fijarMontoAguinaldo(id: number, payload: { monto: number | null; motivo?: string }): Observable<any>;
+  abstract crearAguinaldoManual(payload: { funcionarioId: number; anio: number; monto: number; motivo: string }): Observable<any>;
+  abstract getMovimientosAguinaldoSinEnlazar(filtros?: any): Observable<any[]>;
+  abstract marcarAguinaldoPagadoExterno(id: number, payload: any): Observable<any>;
   abstract getVacaciones(filtros?: any): Observable<any[]>;
   abstract getVacacion(id: number): Observable<any>;
   abstract generarVacacionesFuncionario(funcionarioId: number): Observable<any>;
@@ -1038,6 +1127,7 @@ export abstract class RepositoryService {
   abstract createCuentaPorCobrar(data: any): Observable<any>;
   abstract updateCuentaPorCobrar(id: number, data: any): Observable<any>;
   abstract cancelarCuentaPorCobrar(payload: any): Observable<any>;
+  abstract reactivarCuentaPorCobrar(payload: { id: number; motivo: string }): Observable<any>;
   abstract getCuentaPorCobrarCuotas(cpcId: number): Observable<any[]>;
   abstract cobrarCpcCuota(payload: any): Observable<any>;
   abstract anularCobroCpcCuota(payload: any): Observable<any>;
@@ -1088,6 +1178,7 @@ export abstract class RepositoryService {
   abstract getReporteComisionesMesData(periodo: string): Observable<any>;
   abstract exportReporteComisionesMesExcel(periodo: string): Observable<any>;
   abstract exportReciboLiquidacionPdf(liquidacionId: number): Observable<any>;
+  abstract exportReciboAguinaldoPdf(aguinaldoId: number): Observable<any>;
   abstract getReporteAguinaldoAnualData(anio: number): Observable<any>;
   abstract exportReporteAguinaldoAnualExcel(anio: number): Observable<any>;
   abstract exportReporteAguinaldoAnualPdf(anio: number): Observable<any>;

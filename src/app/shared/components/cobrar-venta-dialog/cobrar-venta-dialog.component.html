@@ -18,6 +18,12 @@
     </div>
   </div>
 
+  <!-- F8: el pago que eligió el cliente en la tienda. Los campos vienen precargados; se guarda al agregar la línea. -->
+  <div class="aviso-pago-cliente" *ngIf="pagoPrevistoTexto">
+    <mat-icon>storefront</mat-icon>
+    <span>Pago del cliente: {{ pagoPrevistoTexto }}</span>
+  </div>
+
   <!-- Aviso de caja abierta en otra terminal. Explica QUÉ se puede hacer acá,
        que es lo que el cajero necesita saber antes de empezar a cargar. -->
   <div class="aviso-terminal" *ngIf="avisoTerminal">
@@ -32,7 +38,13 @@
         <div class="cliente-chip" [ngClass]="'chip-' + clienteChipColor">
           <mat-icon>person</mat-icon>
           <span class="cliente-nombre">{{ clienteLabel }}</span>
-          <span class="cliente-credito" *ngIf="selectedCliente.credito">crédito habilitado</span>
+          <span class="cliente-credito" *ngIf="creditoDisponible(selectedCliente) !== null; else credSinDato"
+                [class.credito-agotado]="(creditoDisponible(selectedCliente) || 0) <= 0">
+            crédito disp. ₲ {{ creditoDisponible(selectedCliente) | number:'1.0-0' }}
+          </span>
+          <ng-template #credSinDato>
+            <span class="cliente-credito" *ngIf="selectedCliente.credito && $any(selectedCliente).creditoDisponible === undefined">crédito habilitado</span>
+          </ng-template>
         </div>
         <button mat-stroked-button type="button" (click)="clearCliente()" [disabled]="savingCliente">
           <mat-icon>close</mat-icon> Quitar
@@ -51,7 +63,8 @@
                             (optionSelected)="onClienteSelected($event.option.value)">
             <mat-option *ngFor="let c of $any(filteredClientes)" [value]="c">
               {{ c._label || c.razon_social || ('#' + c.id) }}
-              <span class="cliente-credito-tag" *ngIf="c.credito"> · crédito</span>
+              <span class="cliente-credito-tag" *ngIf="creditoDisponible(c) !== null"
+                    [class.credito-agotado]="(creditoDisponible(c) || 0) <= 0">&nbsp;· crédito disp. ₲ {{ creditoDisponible(c) | number:'1.0-0' }}</span>
             </mat-option>
           </mat-autocomplete>
         </mat-form-field>
@@ -148,7 +161,7 @@
             <th mat-header-cell *matHeaderCellDef>Forma Pago</th>
             <td mat-cell *matCellDef="let row">
               {{ row.formaPago.nombre }}
-              <span *ngIf="row.maquinaPosNombre" class="maquina-pos-tag">{{ row.maquinaPosNombre }}</span>
+              <span *ngIf="row.maquinaPosNombre" class="maquina-pos-tag">{{ row.maquinaPosNombre }}<ng-container *ngIf="row.medioPos"> · {{ row.medioPos }}</ng-container></span>
               <span *ngIf="row.cuentaBancariaNombre" class="cuenta-bancaria-tag">{{ row.cuentaBancariaNombre }}</span>
             </td>
           </ng-container>
@@ -209,7 +222,7 @@
       </div>
 
       <!-- Right: Monedas + Formas de pago buttons -->
-      <div class="selection-panel">
+      <div class="selection-panel" #selectionPanel [class.compacto]="muestraSelectorMaquinaPos">
         <div class="selection-group">
           <span class="selection-label">Monedas</span>
           <div class="selection-buttons moneda-buttons">
@@ -254,6 +267,22 @@
               (click)="onMaquinaPosSelected(mp)"
             >
               <span class="btn-label">{{ mp.nombre }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Medio del pago con POS (#320): define plazo y descuentos de la acreditación -->
+        <div class="selection-group" *ngIf="muestraSelectorMaquinaPos">
+          <span class="selection-label">Medio</span>
+          <div class="selection-buttons fp-buttons medio-buttons">
+            <button
+              *ngFor="let m of mediosPos"
+              mat-raised-button
+              type="button"
+              [class.selected]="selectedMedioPos === m.valor"
+              (click)="onMedioPosSelected(m.valor)"
+            >
+              <span class="btn-label">{{ m.label }}</span>
             </button>
           </div>
         </div>

@@ -40,6 +40,10 @@ export class Producto extends BaseModel {
   @Column({ type: 'boolean', default: true, comment: 'Indica si se controla el stock del producto.' })
   controlaStock!: boolean;
 
+  /** Clase de ítem de compra (CompraItemClase). Null: hereda la de su subfamilia. */
+  @Column({ name: 'clase_id', type: 'int', nullable: true })
+  claseId?: number | null;
+
   @Column({ type: 'boolean', default: false, comment: 'Indica si el producto puede ser usado como ingrediente en recetas.' })
   esIngrediente!: boolean;
 
@@ -84,6 +88,12 @@ export class Producto extends BaseModel {
   // null = heredar `PdvConfig.pizzaEstrategiaPrecio`.
   @Column({ type: 'varchar', length: 20, nullable: true, name: 'estrategia_precio_variacion', comment: 'MAYOR_PRECIO | PROMEDIO. null = usar el global de PdvConfig.' })
   estrategiaPrecioVariacion?: string | null;
+
+  // Cantina de eventos: cómo emite fichas este producto en la venta directa
+  // (`FichaModo`: POR_UNIDAD | POR_ITEM | NO_IMPRIME). null = heredar
+  // `PdvConfig.fichasModo`.
+  @Column({ type: 'varchar', length: 20, nullable: true, name: 'ficha_modo', comment: 'POR_UNIDAD | POR_ITEM | NO_IMPRIME. null = usar el global de PdvConfig.' })
+  fichaModo?: string | null;
 
   // Indica si el registro está completo (precios, recetas, clasificación final).
   // Productos creados desde importación OCR/IA arrancan en false hasta que el usuario completa.

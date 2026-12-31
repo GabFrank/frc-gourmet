@@ -30,7 +30,9 @@
 - AcreditacionPos auto-procesada: suma `montoEsperado` a `cuentaBancaria.saldo`.
 - `acreditar-transferencia-bancaria`: suma instantánea al saldo (cobro con transferencia/PIX; sin comisión, no crea AcreditacionPos).
 
-⚠️ **No usa `actualizarSaldoCajaMayor()`** — es directo al campo. Auditar manualmente si hay descuadres.
+Todo cambio de `saldo`/`saldoReservado` pasa por los **ajustes atómicos** de `electron/utils/saldo-atomico.utils.ts` (#190, PR #349; no por `actualizarSaldoCajaMayor`, que es de Caja Mayor). Ver [pitfalls](../conventions/pitfalls-typeorm-electron.md#saldos-nunca-save-de-la-entidad-entera-con-el-saldo-leído--ajustes-atómicos-190350-nov-2026). `acreditar-transferencia-bancaria` hace saldo + movimiento ENTRADA_MANUAL en una sola transacción (permisos `VENTAS_COBRAR` o `BANCOS_GESTIONAR`).
+
+**El saldo no se edita a mano** (#350.1, PR #361): `update-cuenta-bancaria` descarta `saldo`, `saldoReservado` e `id` y devuelve la cuenta releída; el diálogo muestra «Saldo actual» deshabilitado. El saldo inicial sólo se carga al crear (`create-cuenta-bancaria` ignora `id` y `saldoReservado`). Para corregirlo: `create-movimiento-bancario` con AJUSTE_POSITIVO/AJUSTE_NEGATIVO, que **exige observación** («El ajuste de saldo requiere un motivo»).
 
 `saldoReservado`: incrementa al emitir cheque diferido (handler `emitir-cheque`), decrementa al cobrar o anular ese cheque diferido (con piso en 0).
 
@@ -176,6 +178,19 @@ async procesarAcreditacionesPendientes() {
   - Si aún PENDIENTE: suma `saldo += montoAcreditado` (el monto real).
 - Guarda `montoAcreditado`, `diferencia`, `verificadoPor`, `fechaVerificacion`.
 - Estado → VERIFICADO si `diferencia === 0`, sino CON_DIFERENCIA.
+
+## Acreditaciones POS por medio de pago (#320, PR #321, oct 2026)
+
+Plan: `docs/planes/PLAN-acreditaciones-pos.md`; checklist `docs/testing/TESTING-CHECKLIST-ACREDITACIONES-POS.md`.
+
+- **Datos:** `MaquinaPosRegla` (`maquinas_pos_reglas`, única por máquina + medio, CASCADE): plazoDias, tipoDias, base, correrAHabil, porcentajeComision, redondeoComision, porcentajeIvaComision, porcentajeRetRenta, porcentajeRetIva, divisorIvaVenta, modo, verificada, observacion, activo. `ConciliacionPos` (`conciliaciones_pos`): cuentaBancaria, fechaCredito, montoCredito, montoEsperado, diferencia, referencia, cantidadAcreditaciones, estado. Columnas nuevas: `maquinas_pos.auto_acreditar` (default true); en `acreditaciones_pos` medio, marca, cuotas, monto_iva_comision, monto_ret_renta, monto_ret_iva, regla_id (sin FK), conciliacion_id; `pagos_detalles.medio_pos`. Migración `1793110000000-AcreditacionesPosReglas`.
+- **Enums** (`banking-enums.ts`): `MedioPos` (QR, DEBITO, CREDITO), `TipoDiasAcreditacion` (HABILES, CORRIDOS), `BasePlazoAcreditacion` (PROCESO, TRANSACCION), `ModoAcreditacionPos` (NETO, BRUTO_COMISION_APARTE), `ConciliacionPosEstado` (ACTIVA, DESHECHA). `AcreditacionPosEstado` no cambió.
+- **Cálculo:** `create-acreditacion-pos` usa `calcularParaMaquina` (servicio puro `electron/services/acreditaciones-pos/calculo.ts`). Con regla activa para el medio: comisión truncada a `redondeoComision`, IVA de la comisión, retención de renta, retención de IVA (bruto / `divisorIvaVenta` × %), plazo en días hábiles o corridos con la tabla `feriados` de RRHH. Sin regla: el cálculo viejo (% y minutos de la máquina).
+- **Scheduler:** ignora máquinas con `autoAcreditar=false` y acreditaciones con `conciliacion_id`; quedan PENDIENTE y la UI las muestra «Vencida sin conciliar» (es una etiqueta, **no** existe ese estado en el enum).
+- **Conciliación agrupada:** `conciliar-acreditaciones-pos` suma el crédito real con un solo movimiento ACREDITACION_POS, marca VERIFICADO y la diferencia va a la última (CON_DIFERENCIA). Mismo crédito (cuenta + fecha + monto + referencia) → `CONCILIACION_DUPLICADA`. `deshacer-conciliacion-pos` resta con AJUSTE_NEGATIVO y devuelve a PENDIENTE. `sugerir-conciliacion-pos` es greedy (±2 días por defecto, tope 15).
+- **Canales** (`acreditaciones-pos-reglas.handler.ts`): `get-maquina-pos-reglas`, `get-conciliaciones-pos`, `get-resumen-acreditaciones-pos` (`BANCOS_VER` o `BANCOS_GESTIONAR`); `save-/delete-maquina-pos-regla`, `cargar-reglas-observadas-pos`, `sugerir-conciliacion-pos`, `conciliar-acreditaciones-pos`, `deshacer-conciliacion-pos` (`BANCOS_GESTIONAR`).
+- **UI:** selector «Medio» (Crédito por defecto, Débito, QR) en `cobrar-venta-dialog` si la forma de pago tiene máquina POS (nunca bloquea el cobro); pestaña «Reglas por medio» en la máquina POS; en la lista de acreditaciones «Conciliar crédito» y «Ver conciliaciones» (pestañas «Conciliaciones» y «Resumen del mes»). «Cargar reglas observadas»: BANCARD crédito verificada/activa, débito sin verificar/inactiva; STONE QR verificada; UPAY QR/débito/crédito sin verificar e inactivas. IVA de comisión y retenciones son informativos (a validar por el contador).
+- Tests: `test:acreditaciones-pos-calculo`, `-e2e`, `-migracion`.
 
 ## Configuración por Caja Mayor: cuentas visibles
 

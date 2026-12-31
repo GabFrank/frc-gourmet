@@ -47,6 +47,7 @@ export type TicketLine =
   | { type: 'cut' }
   | { type: 'qr'; data: string; size?: number }       // size 1..8 (default 6)
   | { type: 'image'; path: string }                   // path absoluto local
+  | { type: 'imageBuffer'; png: Buffer }              // ticket entero rasterizado (diseñador, modo IMAGEN)
   | { type: 'beep' };
 
 export interface TicketSpec {
@@ -92,6 +93,10 @@ const REEMPLAZOS_TICKET: Record<string, string> = {
   '→': '->', '←': '<-', '…': '...',
   '“': '"', '”': '"', '‘': "'", '’': "'", '«': '"', '»': '"',
   '€': 'EUR', '₲': 'Gs.', '✓': 'OK', '✗': 'X', '•': '*',
+  // Espacios "duros" que mete `toLocaleString('es-PY')`: la hora sale
+  // «06:50 p. m.» con U+00A0 entre la p. y la m., y según la versión de ICU
+  // también U+202F. Sin esto TODOS los tickets imprimían «p.?m.».
+  ' ': ' ', ' ': ' ', ' ': ' ', ' ': ' ',
 };
 
 /** Los no-ASCII que CP437 SÍ tiene y conviene conservar. */
@@ -101,7 +106,11 @@ export function sanitizarParaTicket(texto: string): string {
   if (!texto) return texto;
   let out = '';
   for (const ch of texto) {
-    if (ch.charCodeAt(0) < 128) { out += ch; continue; }
+    const code = ch.charCodeAt(0);
+    // Caracteres de control (ESC, GS, saltos…) fuera: un texto libre del cliente (notas,
+    // observación del pago, dirección) podía llevar comandos ESC/POS a la impresora.
+    if (code < 32 || code === 127) { out += ' '; continue; }
+    if (code < 128) { out += ch; continue; }
     if (REEMPLAZOS_TICKET[ch] !== undefined) { out += REEMPLAZOS_TICKET[ch]; continue; }
     if (SEGUROS_CP437.includes(ch)) { out += ch; continue; }
     // Última chance: sacarle el acento. `Á` → `A`, que se lee.
@@ -188,6 +197,11 @@ async function getEmpresaCached(dataSource: DataSource): Promise<Empresa | null>
   }
   _empresaCache = { data: empresa, expires: now + 60_000 };
   return empresa;
+}
+
+/** La empresa del encabezado (misma caché), para el contexto del diseñador. */
+export async function getEmpresaParaTicket(dataSource: DataSource): Promise<Empresa | null> {
+  return getEmpresaCached(dataSource);
 }
 
 export interface TicketHeaderOpts {
@@ -422,6 +436,14 @@ async function applyLine(tp: ThermalPrinter, line: TicketLine, width: number): P
       tp.beep();
       break;
     }
+    case 'imageBuffer': {
+      // A diferencia de `image`, acá el error se propaga: el ticket entero es
+      // la imagen, y tragarlo imprimiría un papel en blanco.
+      tp.alignCenter();
+      await tp.printImageBuffer(line.png);
+      tp.alignLeft();
+      break;
+    }
   }
 }
 
@@ -593,10 +615,90 @@ export async function printTicketSpec(
   printer: any,
   spec: TicketSpec
 ): Promise<{ ok: boolean; error?: string }> {
+  return printTicketSpecs(printer, [spec]);
+}
+
+/**
+ * Agrega uno o varios specs al buffer del `ThermalPrinter`, cada uno con su
+ * avance arriba, su avance abajo y su corte: lo mismo que un trabajo por spec,
+ * pero en el MISMO trabajo.
+ */
+async function aplicarSpecs(tp: ThermalPrinter, specs: TicketSpec[], width: number): Promise<void> {
+  for (const spec of specs) {
+    feedTopSafeArea(tp);
+    for (const line of spec.lines) {
+      await applyLine(tp, line, width);
+    }
+    if (spec.cutAtEnd !== false) {
+      feedBottomSafeArea(tp);
+      tp.cut({ verticalTabAmount: 0 });
+    }
+    if (spec.beepAtEnd) tp.beep();
+  }
+}
+
+/**
+ * Buffer ESC/POS de varios specs en un solo trabajo. Exportado para tests.
+ */
+export async function armarBufferEscPos(printer: any, specs: TicketSpec[]): Promise<Buffer | undefined> {
+  const tp = buildThermalPrinter(printer);
+  await aplicarSpecs(tp, specs, printerWidthToChars(printer.width));
+  return (tp as any).getBuffer?.() as Buffer | undefined;
+}
+
+/**
+ * Imprime varios specs en UN SOLO trabajo de impresión (todo o nada).
+ *
+ * Existe por las fichas de cantina: mandadas como trabajos separados uno detrás
+ * de otro, la térmica perdía el principio del trabajo que llegaba mientras
+ * todavía cortaba el anterior (salían sin el encabezado del evento y con la
+ * línea `=` mocha). Verificado con papel en una térmica USB de 58 mm.
+ */
+// Cola por impresora: dos trabajos a la misma térmica nunca se superponen
+// (mandados a la vez, la térmica corta el papel del primero o pierde el
+// principio del segundo). Cada impresora tiene su cadena de promesas; un
+// trabajo que falla no frena al siguiente y la entrada se borra al vaciarse.
+const _colasImpresora = new Map<string, Promise<unknown>>();
+
+function claveImpresora(printer: any): string {
+  return printer?.id != null
+    ? `id:${printer.id}`
+    : `dir:${printer?.connectionType || ''}|${printer?.address || ''}|${printer?.port || ''}`;
+}
+
+/** Corre `trabajo` cuando terminen los anteriores de la misma impresora. Exportado para tests. */
+export function enColaDeImpresora<T>(printer: any, trabajo: () => Promise<T>): Promise<T> {
+  const clave = claveImpresora(printer);
+  const previa = _colasImpresora.get(clave) ?? Promise.resolve();
+  const actual = previa.catch(() => undefined).then(trabajo);
+  const cola = actual.catch(() => undefined);
+  _colasImpresora.set(clave, cola);
+  cola.then(() => { if (_colasImpresora.get(clave) === cola) _colasImpresora.delete(clave); });
+  return actual;
+}
+
+/** Cantidad de impresoras con trabajos en cola (para tests). */
+export function colasImpresoraActivas(): number {
+  return _colasImpresora.size;
+}
+
+export async function printTicketSpecs(
+  printer: any,
+  specs: TicketSpec[]
+): Promise<{ ok: boolean; error?: string }> {
+  if (!specs.length) return { ok: true };
+  return enColaDeImpresora(printer, () => printTicketSpecsAhora(printer, specs));
+}
+
+async function printTicketSpecsAhora(
+  printer: any,
+  specs: TicketSpec[]
+): Promise<{ ok: boolean; error?: string }> {
   try {
+    if (!specs.length) return { ok: true };
     // CUPS fallback
     if (printer.connectionType === 'usb' && printer.address && printer.address.startsWith('ticket-')) {
-      const content = renderTicketToPlainText(spec);
+      const content = specs.map((sp) => renderTicketToPlainText(sp)).join('\n');
       const tempDir = app.getPath('temp');
       if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
       const tempFile = path.join(tempDir, `ticket-${Date.now()}.txt`);
@@ -620,15 +722,7 @@ export async function printTicketSpec(
     // cola compartida de un servidor LPD remoto (típicamente Windows con
     // "Servicios de impresión LPD" habilitado).
     if (printer.connectionType === 'lpr') {
-      feedTopSafeArea(tp);
-      for (const line of spec.lines) {
-        await applyLine(tp, line, width);
-      }
-      if (spec.cutAtEnd !== false) {
-        feedBottomSafeArea(tp);
-        tp.cut({ verticalTabAmount: 0 });
-      }
-      if (spec.beepAtEnd) tp.beep();
+      await aplicarSpecs(tp, specs, width);
       const buffer = (tp as any).getBuffer?.() as Buffer | undefined;
       if (!buffer || buffer.length === 0) {
         return { ok: false, error: 'No se pudo armar el buffer ESC/POS para LPR' };
@@ -656,16 +750,7 @@ export async function printTicketSpec(
       return { ok: false, error: `Impresora "${printer.name}" no responde (${printer.address})` };
     }
 
-    feedTopSafeArea(tp);
-    for (const line of spec.lines) {
-      await applyLine(tp, line, width);
-    }
-    if (spec.cutAtEnd !== false) {
-      feedBottomSafeArea(tp);
-      tp.cut({ verticalTabAmount: 0 });
-    }
-    if (spec.beepAtEnd) tp.beep();
-
+    await aplicarSpecs(tp, specs, width);
     await tp.execute();
     return { ok: true };
   } catch (e: any) {

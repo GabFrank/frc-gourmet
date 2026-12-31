@@ -118,8 +118,10 @@ mapea automáticamente cada `ipcMain.handle(channel, fn)` ya existente (vía
 `handlerRegistry`); escribir ~700 rutas a mano no era viable. Se descartaron
 **tRPC** (excelente Node↔Node, pero sus typings agresivos no encajan con la forma
 de los handlers) y **GraphQL** (obliga a reescribir todo como resolvers).
-⚠️ La contracara de ese mapeo automático es que `/api/rpc` es **default-allow**:
-ver [auth-permissions.md](auth-permissions.md).
+⚠️ La contracara de ese mapeo automático es que `/api/rpc` es **default-allow** por canal
+(con deny-list `BLOCKED_CHANNELS`, que desde #358 incluye `login`/`logout`/`restoreSession`).
+Desde #358 es **fail-closed por usuario**: si el usuario del token no existe o está inactivo → 401;
+si no se puede verificar → 503. Ver [auth-permissions.md](auth-permissions.md).
 
 **Fuera de alcance a propósito, y sigue estándolo:** sync offline-first / CRDT
 (si se cae la red el cliente se bloquea), replicación multi-sucursal (ese es el

@@ -13,7 +13,14 @@ export class LiquidacionSueldo extends BaseModel {
   funcionario!: Funcionario;
 
   @Column()
-  periodo!: string; // 'YYYY-MM'
+  periodo!: string; // 'YYYY-MM' — mes de pago
+
+  /**
+   * Mes trabajado ('YYYY-MM'). NULL en las liquidaciones anteriores a este
+   * campo: ahí horas extra, bonos y penalizaciones se toman por `periodo`.
+   */
+  @Column({ name: 'periodo_trabajado', type: 'varchar', length: 7, nullable: true })
+  periodoTrabajado?: string | null;
 
   @Column({ name: 'fecha_inicio', type: 'date' })
   fechaInicio!: Date;
@@ -91,6 +98,20 @@ export class LiquidacionSueldo extends BaseModel {
 
   @Column({ name: 'comprobante_url', nullable: true })
   comprobanteUrl?: string;
+
+  /** La aprobó la corrida automática del día 1: para pagarla hace falta la marca «Revisado». */
+  @Column({ name: 'aprobada_automatica', type: 'boolean', default: false })
+  aprobadaAutomatica!: boolean;
+
+  @Column({ type: 'boolean', default: false })
+  revisado!: boolean;
+
+  @ManyToOne(() => Usuario, { nullable: true })
+  @JoinColumn({ name: 'revisado_por_id' })
+  revisadoPor?: Usuario;
+
+  @Column({ name: 'fecha_revisado', nullable: true })
+  fechaRevisado?: Date;
 
   @OneToMany('LiquidacionItem', 'liquidacion')
   items?: any[];

@@ -3,7 +3,7 @@
 > **No editar a mano.** Lo genera `python3 scripts/generate-api-catalog.py` desde `electron/handlers/*.ts`
 > y `electron/server/rpc-router.ts`. Cómo llamar a la API: [README.md](README.md).
 
-Total: **1017 métodos** en 79 módulos — 370 lectura (L), 488 escritura (E), 131 destructivos (D), 28 bloqueados por HTTP (B).
+Total: **1227 métodos** en 93 módulos — 399 lectura (L), 657 escritura (E), 140 destructivos (D), 31 bloqueados por HTTP (B).
 
 Formato: `TIPO método(param1, param2?)` 🔒 permisos que exige (si exige alguno basta tener uno).
 Los parámetros van **en ese orden** en `params` (array posicional). `?` = opcional. `obj` = objeto desestructurado.
@@ -11,7 +11,21 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 
 ## Módulos
 
-[adjuntos](#adjuntos) (5) · [app-mode](#app-mode) (3) · [asistencia-facial](#asistencia-facial) (4) · [asistencias](#asistencias) (19) · [auth](#auth) (7) · [backup](#backup) (14) · [banking](#banking) (29) · [busqueda-global](#busqueda-global) (1) · [caja-mayor](#caja-mayor) (54) · [comisiones](#comisiones) (16) · [compras](#compras) (42) · [configuracion-rrhh](#configuracion-rrhh) (6) · [convenios](#convenios) (12) · [cotizacion-mercado](#cotizacion-mercado) (1) · [cuentas-bancarias-destino](#cuentas-bancarias-destino) (5) · [cuentas-por-cobrar](#cuentas-por-cobrar) (11) · [cuentas-por-pagar](#cuentas-por-pagar) (20) · [dashboard-caja-mayor](#dashboard-caja-mayor) (1) · [dashboard-compras](#dashboard-compras) (1) · [dashboard-financiero](#dashboard-financiero) (1) · [dashboard-productos](#dashboard-productos) (1) · [dashboard-rrhh](#dashboard-rrhh) (1) · [dashboard-shortcuts](#dashboard-shortcuts) (4) · [dashboard-ventas](#dashboard-ventas) (1) · [db-config](#db-config) (5) · [delivery](#delivery) (9) · [disciplina-catalogos](#disciplina-catalogos) (2) · [disciplina-premios](#disciplina-premios) (2) · [disciplina-puntos](#disciplina-puntos) (7) · [disciplina-votacion](#disciplina-votacion) (5) · [disciplina](#disciplina) (9) · [documentos-tickets](#documentos-tickets) (12) · [empresa](#empresa) (2) · [equipos-comision](#equipos-comision) (11) · [face-models](#face-models) (3) · [factura-import](#factura-import) (20) · [facturacion](#facturacion) (21) · [feriados](#feriados) (4) · [files](#files) (5) · [financiero](#financiero) (58) · [funcionario-documentos](#funcionario-documentos) (5) · [gastos-caja](#gastos-caja) (5) · [horas-extra](#horas-extra) (3) · [images](#images) (2) · [kds](#kds) (9) · [liquidacion-final](#liquidacion-final) (5) · [liquidacion-sueldo](#liquidacion-sueldo) (17) · [menu-config](#menu-config) (2) · [mesa-qr](#mesa-qr) (3) · [movimientos-cliente](#movimientos-cliente) (4) · [musica](#musica) (63) · [notificaciones-config](#notificaciones-config) (16) · [notificaciones-rrhh](#notificaciones-rrhh) (5) · [onboarding](#onboarding) (2) · [pago-consolidado](#pago-consolidado) (4) · [password-recovery](#password-recovery) (4) · [pdv-egresos](#pdv-egresos) (7) · [pedidos-online-admin](#pedidos-online-admin) (9) · [pedidos-online-auth](#pedidos-online-auth) (9) · [pedidos-online-config](#pedidos-online-config) (3) · [pedidos-online-pedidos](#pedidos-online-pedidos) (6) · [pedidos-online](#pedidos-online) (1) · [permissions](#permissions) (9) · [personas](#personas) (34) · [printers](#printers) (8) · [producto-sectores](#producto-sectores) (2) · [productos](#productos) (69) · [qr-upload](#qr-upload) (4) · [recetas](#recetas) (73) · [remote-tunnel](#remote-tunnel) (3) · [reportes-rrhh](#reportes-rrhh) (17) · [reportes](#reportes) (3) · [rrhh-funcionarios](#rrhh-funcionarios) (16) · [sectores-impresoras](#sectores-impresoras) (5) · [system](#system) (2) · [vacaciones](#vacaciones) (8) · [vales](#vales) (12) · [ventas](#ventas) (129) · [auto-updater](#auto-updater) (5)
+[acreditaciones-pos-reglas](#acreditaciones-pos-reglas) (9) · [adjuntos](#adjuntos) (5) · [app-mode](#app-mode) (3) · [asistencia-facial](#asistencia-facial) (4) · [asistencias](#asistencias) (19) · [auth](#auth) (7) · [backup](#backup) (14) · [banking](#banking) (29) · [busqueda-global](#busqueda-global) (1) · [caja-mayor](#caja-mayor) (54) · [comisiones](#comisiones) (16) · [compra-clases](#compra-clases) (6) · [compras](#compras) (42) · [configuracion-rrhh](#configuracion-rrhh) (6) · [convenios](#convenios) (12) · [cotizacion-mercado](#cotizacion-mercado) (1) · [cuentas-bancarias-destino](#cuentas-bancarias-destino) (5) · [cuentas-por-cobrar](#cuentas-por-cobrar) (15) · [cuentas-por-pagar](#cuentas-por-pagar) (20) · [cuentas-tienda](#cuentas-tienda) (5) · [dashboard-caja-mayor](#dashboard-caja-mayor) (1) · [dashboard-compras](#dashboard-compras) (1) · [dashboard-financiero](#dashboard-financiero) (1) · [dashboard-productos](#dashboard-productos) (1) · [dashboard-rrhh](#dashboard-rrhh) (1) · [dashboard-shortcuts](#dashboard-shortcuts) (4) · [dashboard-ventas](#dashboard-ventas) (1) · [db-config](#db-config) (5) · [delivery](#delivery) (9) · [disciplina-catalogos](#disciplina-catalogos) (2) · [disciplina-premios](#disciplina-premios) (4) · [disciplina-puntos](#disciplina-puntos) (7) · [disciplina-reportes](#disciplina-reportes) (2) · [disciplina-votacion](#disciplina-votacion) (13) · [disciplina](#disciplina) (10) · [documentos-tickets](#documentos-tickets) (13) · [empresa](#empresa) (2) · [equipos-comision](#equipos-comision) (11) · [face-models](#face-models) (3) · [factura-import](#factura-import) (20) · [facturacion](#facturacion) (21) · [feriados](#feriados) (4) · [files](#files) (5) · [financiero](#financiero) (58) · [formas-pago-online](#formas-pago-online) (5) · [funcionario-documentos](#funcionario-documentos) (5) · [funcionario-ficha](#funcionario-ficha) (8) · [funciones-tareas-lectura](#funciones-tareas-lectura) (5) · [funciones-tareas](#funciones-tareas) (24) · [gastos-caja](#gastos-caja) (8) · [horas-extra](#horas-extra) (3) · [images](#images) (2) · [kds](#kds) (9) · [liquidacion-final](#liquidacion-final) (5) · [liquidacion-sueldo](#liquidacion-sueldo) (31) · [menu-config](#menu-config) (2) · [mesa-qr](#mesa-qr) (3) · [movimientos-cliente](#movimientos-cliente) (4) · [musica](#musica) (63) · [notificaciones-config](#notificaciones-config) (16) · [notificaciones-rrhh](#notificaciones-rrhh) (7) · [onboarding](#onboarding) (2) · [pago-consolidado](#pago-consolidado) (4) · [password-recovery](#password-recovery) (4) · [pdv-egresos](#pdv-egresos) (7) · [pedidos-online-admin](#pedidos-online-admin) (18) · [pedidos-online-auth](#pedidos-online-auth) (10) · [pedidos-online-config](#pedidos-online-config) (6) · [pedidos-online-pedidos](#pedidos-online-pedidos) (18) · [pedidos-online](#pedidos-online) (1) · [permissions](#permissions) (9) · [personas](#personas) (35) · [printers](#printers) (8) · [producto-sectores](#producto-sectores) (2) · [productos](#productos) (69) · [qr-upload](#qr-upload) (4) · [recetas](#recetas) (73) · [red-cierre](#red-cierre) (5) · [red-convenios](#red-convenios) (37) · [red-venta](#red-venta) (12) · [remote-tunnel](#remote-tunnel) (3) · [reportes-rrhh](#reportes-rrhh) (18) · [reportes](#reportes) (3) · [rrhh-funcionarios](#rrhh-funcionarios) (16) · [sectores-impresoras](#sectores-impresoras) (5) · [solicitudes-rrhh](#solicitudes-rrhh) (9) · [system](#system) (2) · [ticket-disenos](#ticket-disenos) (10) · [totem](#totem) (7) · [vacaciones](#vacaciones) (8) · [vales](#vales) (12) · [ventas](#ventas) (133) · [auto-updater](#auto-updater) (5)
+
+## acreditaciones-pos-reglas
+
+`electron/handlers/acreditaciones-pos-reglas*.ts` — 9 métodos: 3L 5E 1D 0B
+
+- L `get-maquina-pos-reglas`(maquinaPosId) 🔒 BANCOS_VER
+- E `save-maquina-pos-regla`(data) 🔒 BANCOS_GESTIONAR
+- D `delete-maquina-pos-regla`(id) 🔒 BANCOS_GESTIONAR
+- E `cargar-reglas-observadas-pos`(maquinaPosId, proveedor) 🔒 BANCOS_GESTIONAR
+- E `sugerir-conciliacion-pos`(p) 🔒 BANCOS_GESTIONAR
+- E `conciliar-acreditaciones-pos`(p) 🔒 BANCOS_GESTIONAR
+- E `deshacer-conciliacion-pos`(id) 🔒 BANCOS_GESTIONAR
+- L `get-conciliaciones-pos`(cuentaBancariaId?) 🔒 BANCOS_VER
+- L `get-resumen-acreditaciones-pos`(p) 🔒 BANCOS_VER
 
 ## adjuntos
 
@@ -66,15 +80,15 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 
 ## auth
 
-`electron/handlers/auth*.ts` — 7 métodos: 3L 3E 1D 0B
+`electron/handlers/auth*.ts` — 7 métodos: 3L 1E 0D 3B
 
-- E `login`(loginData)
+- B `login`(loginData)
 - L `validate-credentials`(data)
-- E `logout`(sessionId)
+- B `logout`(sessionId)
 - E `updateSessionActivity`(sessionId)
 - L `getLoginSessions`(usuarioId)
 - L `getCurrentUser`()
-- D `restoreSession`(payload)
+- B `restoreSession`(payload)
 
 ## backup
 
@@ -215,6 +229,17 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 - D `eliminar-item-liquidacion-comision`(itemId) 🔒 COMISION_LIQUIDACION_GENERAR
 - D `anular-liquidacion-comision`(id) 🔒 COMISION_LIQUIDACION_ANULAR
 
+## compra-clases
+
+`electron/handlers/compra-clases*.ts` — 6 métodos: 3L 3E 0D 0B
+
+- L `get-compra-item-clases`(opts)
+- E `create-compra-item-clase`(data) 🔒 COMPRAS_GESTIONAR
+- E `update-compra-item-clase`(id, data) 🔒 COMPRAS_GESTIONAR
+- L `get-alias-productos-proveedor`(proveedorId, opts) 🔒 COMPRAS_VER
+- E `upsert-alias-producto`(data) 🔒 COMPRAS_GESTIONAR
+- L `get-reporte-compras-por-clase`(params) 🔒 COMPRAS_DASHBOARD_VER
+
 ## compras
 
 `electron/handlers/compras*.ts` — 42 métodos: 16L 18E 8D 0B
@@ -308,7 +333,7 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 
 ## cuentas-por-cobrar
 
-`electron/handlers/cuentas-por-cobrar*.ts` — 11 métodos: 4L 5E 2D 0B
+`electron/handlers/cuentas-por-cobrar*.ts` — 15 métodos: 4L 8E 3D 0B
 
 - L `get-cuentas-por-cobrar`(filtros?)
 - L `get-cuenta-por-cobrar`(id)
@@ -316,10 +341,14 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 - E `create-cuenta-por-cobrar`(data) 🔒 CPC_GESTIONAR
 - E `update-cuenta-por-cobrar`(id, data) 🔒 CPC_GESTIONAR
 - D `cancelar-cuenta-por-cobrar`(payload) 🔒 CPC_CANCELAR
+- D `cancelar-cpc-lote`(payload) 🔒 CPC_CANCELAR
+- E `reactivar-cuenta-por-cobrar`(payload) 🔒 CPC_CANCELAR
+- E `reactivar-cpc-lote`(payload) 🔒 CPC_CANCELAR
 - L `get-cuenta-por-cobrar-cuotas`(cpcId)
 - E `cobrar-cpc-cuota`(payload) 🔒 CPC_COBRAR
 - D `anular-cobro-cpc-cuota`(payload) 🔒 CPC_CANCELAR
 - E `recalcular-saldo-cliente`(clienteId) 🔒 CPC_GESTIONAR
+- E `fusionar-clientes`(payload) 🔒 CPC_GESTIONAR
 - E `cobrar-venta-credito`(data) 🔒 VENTAS_PDV
 
 ## cuentas-por-pagar
@@ -346,6 +375,16 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 - E `pagar-cuotas-compras-lote`(payload) 🔒 COMPRAS_GESTIONAR
 - L `get-cuotas-pendientes-compras`(filtros?)
 - D `cancelar-cpp-cuota`(payload) 🔒 COMPRAS_GESTIONAR
+
+## cuentas-tienda
+
+`electron/handlers/cuentas-tienda*.ts` — 5 métodos: 3L 1E 1D 0B
+
+- L `get-cuentas-tienda`(filtros)
+- L `get-vinculos-cuenta-tienda`(cuentaId)
+- E `vincular-cuenta-tienda`(cuentaId, clienteId, motivo?)
+- D `desvincular-cuenta-tienda`(cuentaId, motivo)
+- L `get-cuenta-tienda-de-cliente`(clienteId)
 
 ## dashboard-caja-mayor
 
@@ -413,7 +452,7 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 - E `delivery-cambiar-estado`(id, nuevoEstado, opts?) 🔒 VENTAS_PDV
 - E `delivery-asignar-repartidor`(id, funcionarioId) 🔒 VENTAS_PDV
 - E `delivery-convertir-modo`(id, payload) 🔒 VENTAS_PDV
-- E `delivery-cancelar`(id, motivo?) 🔒 VENTAS_DELIVERY_CANCELAR_COBRADO, VENTAS_PDV
+- E `delivery-cancelar`(id, motivo?, decisionPago?) 🔒 VENTAS_DELIVERY_CANCELAR_COBRADO, VENTAS_PDV
 - E `delivery-imprimir-ticket`(id, printerId?) 🔒 VENTAS_PDV
 
 ## disciplina-catalogos
@@ -425,9 +464,11 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 
 ## disciplina-premios
 
-`electron/handlers/disciplina-premios*.ts` — 2 métodos: 0L 2E 0D 0B
+`electron/handlers/disciplina-premios*.ts` — 4 métodos: 0L 4E 0D 0B
 
 - E `dr-calcular-premio`(periodoId)
+- E `dr-get-resultados-premio`(periodoId) 🔒 RRHH_DR_RESULTADOS_VER
+- E `dr-ajustar-resultado-premio`(d)
 - E `dr-aprobar-premio`(periodoId)
 
 ## disciplina-puntos
@@ -442,24 +483,40 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 - E `dr-mis-puntos`(f)
 - E `dr-mis-premios`()
 
+## disciplina-reportes
+
+`electron/handlers/disciplina-reportes*.ts` — 2 métodos: 0L 2E 0D 0B
+
+- E `dr-tablero`(q)
+- E `dr-reporte-persona`(q)
+
 ## disciplina-votacion
 
-`electron/handlers/disciplina-votacion*.ts` — 5 métodos: 0L 4E 1D 0B
+`electron/handlers/disciplina-votacion*.ts` — 13 métodos: 0L 12E 1D 0B
 
+- E `dr-get-periodos`(f)
 - E `dr-abrir-periodo`(data)
+- E `dr-get-participantes-encuesta`(encuestaId)
+- E `dr-set-participantes-encuesta`(encuestaId, items)
 - E `dr-mis-encuestas-pendientes`()
 - E `dr-votar`(periodoId, respuestas)
 - D `dr-cerrar-periodo`(periodoId)
+- E `dr-get-avance-periodo`(periodoId)
+- E `dr-publicar-resultados`(periodoId)
+- E `dr-get-sesion`(periodoId)
+- E `dr-mis-sesiones`()
+- E `dr-mis-resultados`()
 - E `dr-get-resultados-encuesta`(periodoId)
 
 ## disciplina
 
-`electron/handlers/disciplina*.ts` — 9 métodos: 0L 9E 0D 0B
+`electron/handlers/disciplina*.ts` — 10 métodos: 0L 10E 0D 0B
 
 - E `dr-get-tipos-falta`(filtros)
 - E `dr-save-tipo-falta`(data)
 - E `dr-set-tipo-falta-activo`(id, activo)
 - E `dr-registrar-falta`(data)
+- E `dr-preview-falta`(data)
 - E `dr-get-faltas`(f)
 - E `dr-mis-faltas`()
 - E `dr-apelar-falta`(faltaId, texto)
@@ -468,11 +525,12 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 
 ## documentos-tickets
 
-`electron/handlers/documentos-tickets*.ts` — 12 métodos: 1L 11E 0D 0B
+`electron/handlers/documentos-tickets*.ts` — 13 métodos: 1L 12E 0D 0B
 
 - L `get-detalle-variacion-items`(itemIds)
 - E `print-comanda`(params) 🔒 VENTAS_PDV
 - E `print-venta-ticket`(params) 🔒 VENTAS_PDV
+- E `print-fichas-venta`(params) 🔒 DOCUMENTOS_REIMPRIMIR_FICHAS
 - E `print-precuenta`(params) 🔒 VENTAS_PDV
 - E `print-recibo-cobro-cuota-ticket`(params) 🔒 CPC_COBRAR
 - E `print-recibo-pago-cuota-ticket`(params) 🔒 CAJA_MAYOR_OPERAR
@@ -647,6 +705,16 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 - L `get-moneda-cambio-by-moneda-principal`()
 - L `get-valor-en-moneda-principal`(monedaId, valor)
 
+## formas-pago-online
+
+`electron/handlers/formas-pago-online*.ts` — 5 métodos: 1L 3E 1D 0B
+
+- L `get-formas-pago-online`()
+- E `guardar-forma-pago-online`(input)
+- D `eliminar-forma-pago-online`(id)
+- E `mover-forma-pago-online`(id, direccion)
+- E `probar-forma-pago-online`(id)
+
 ## funcionario-documentos
 
 `electron/handlers/funcionario-documentos*.ts` — 5 métodos: 2L 2E 1D 0B
@@ -657,13 +725,68 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 - L `get-funcionario-documento-base64`(id)
 - E `update-funcionario-documento`(id, data) 🔒 RRHH_FUNCIONARIO_EDITAR
 
+## funcionario-ficha
+
+`electron/handlers/funcionario-ficha*.ts` — 8 métodos: 0L 8E 0D 0B
+
+- E `mi-ficha-get`()
+- E `mi-ficha-guardar`(d)
+- E `mi-ficha-foto`(base64)
+- E `mi-ficha-cedula`(base64)
+- E `mi-ficha-pedir-correccion`(texto)
+- E `ficha-get`(funcionarioId)
+- E `ficha-guardar`(funcionarioId, d)
+- E `ficha-verificar`(funcionarioId)
+
+## funciones-tareas-lectura
+
+`electron/handlers/funciones-tareas-lectura*.ts` — 5 métodos: 0L 5E 0D 0B
+
+- E `ft-cumplimiento`(filtros)
+- E `ft-vencidas`(filtros)
+- E `ft-historico`(filtros)
+- E `ft-de-turno-hoy`(fechaArg?)
+- E `ft-estado-motor`()
+
+## funciones-tareas
+
+`electron/handlers/funciones-tareas*.ts` — 24 métodos: 0L 24E 0D 0B
+
+- E `ft-funciones-list`(filtros)
+- E `ft-funciones-save`(data)
+- E `ft-funciones-set-activo`(id, activo)
+- E `ft-funciones-delete`(id)
+- E `ft-funciones-de`(funcionarioIdArg?, fechaArg?)
+- E `ft-plantillas-list`(filtros)
+- E `ft-plantillas-get`(id)
+- E `ft-plantillas-save`(data)
+- E `ft-plantillas-set-activo`(id, activo)
+- E `ft-plantillas-delete`(id)
+- E `ft-config-get`()
+- E `ft-config-set`(valores)
+- E `ft-mis-tareas-hoy`()
+- E `ft-tareas-list`(filtros)
+- E `ft-tarea-marcar`(tareaId, data)
+- E `ft-tarea-no-aplica`(tareaId, motivo)
+- E `ft-tarea-verificar`(tareaId, nota?)
+- E `ft-tarea-rechazar`(tareaId, motivo)
+- E `ft-tarea-crear-manual`(data)
+- E `ft-tarea-subir-foto`(tareaId, data)
+- E `ft-avisos`(filtros)
+- E `ft-aviso-marcar-enviado`(id, data)
+- E `ft-propuestas-list`(filtros)
+- E `ft-propuesta-resolver`(id, data)
+
 ## gastos-caja
 
-`electron/handlers/gastos-caja*.ts` — 5 métodos: 2L 2E 1D 0B
+`electron/handlers/gastos-caja*.ts` — 8 métodos: 4L 3E 1D 0B
 
 - E `create-gasto-caja`(data) 🔒 VENTAS_PDV
 - L `get-gastos-caja`(cajaId, incluirAnulados?) 🔒 VENTAS_PDV
 - D `anular-gasto-caja`(gastoId, motivo?, opts?) 🔒 VENTAS_PDV
+- E `create-pago-jornal`(data) 🔒 VENTAS_PDV
+- L `get-jornaleros-pdv`() 🔒 VENTAS_PDV
+- L `get-reporte-jornales`(filtros?) 🔒 RRHH_FUNCIONARIO_VER
 - E `edit-gasto-caja`(gastoId, data) 🔒 FINANCIERO_CAJA_GESTIONAR
 - L `get-gasto-caja`(gastoId) 🔒 FINANCIERO_CAJA_GESTIONAR
 
@@ -708,17 +831,23 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 
 ## liquidacion-sueldo
 
-`electron/handlers/liquidacion-sueldo*.ts` — 17 métodos: 5L 8E 3D 1B
+`electron/handlers/liquidacion-sueldo*.ts` — 31 métodos: 7L 17E 6D 1B
 
 - L `get-liquidacion-conceptos`()
 - B `seed-liquidacion-conceptos`()
 - E `update-liquidacion-concepto`(id, data) 🔒 RRHH_CONFIG_EDITAR
 - L `get-liquidaciones-sueldo`(filtros)
 - L `get-liquidacion-sueldo`(id)
-- E `generar-liquidacion-borrador`(payload) 🔒 RRHH_LIQUIDACION_GENERAR
+- E `generar-liquidacion-borrador`(payload)
+- L `get-cpc-cuotas-abiertas-funcionario`(funcionarioId, liquidacionId?)
 - E `agregar-item-liquidacion`(liquidacionId, data) 🔒 RRHH_LIQUIDACION_GENERAR
 - D `eliminar-item-liquidacion`(itemId) 🔒 RRHH_LIQUIDACION_GENERAR
+- E `cobrar-cpc-por-liquidacion`(payload) 🔒 RRHH_LIQUIDACION_PAGAR
+- D `revertir-cobro-cpc-por-liquidacion`(payload) 🔒 RRHH_LIQUIDACION_PAGAR
 - E `aprobar-liquidacion-sueldo`(id) 🔒 RRHH_LIQUIDACION_APROBAR
+- E `marcar-revisado-liquidacion`(id) 🔒 RRHH_LIQUIDACION_APROBAR
+- D `quitar-revisado-liquidacion`(id) 🔒 RRHH_LIQUIDACION_APROBAR
+- E `ejecutar-aprobacion-automatica-liquidaciones`(payload) 🔒 RRHH_LIQUIDACION_APROBAR
 - E `volver-borrador-liquidacion-sueldo`(id) 🔒 RRHH_LIQUIDACION_APROBAR
 - E `pagar-liquidacion-sueldo`(id, payload) 🔒 RRHH_LIQUIDACION_PAGAR
 - D `anular-liquidacion-sueldo`(id, motivo) 🔒 RRHH_LIQUIDACION_PAGAR
@@ -727,6 +856,14 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 - D `anular-bono`(id) 🔒 RRHH_BONO_OTORGAR
 - L `get-aguinaldos`(filtros)
 - E `calcular-aguinaldos-anio`(anio) 🔒 RRHH_LIQUIDACION_GENERAR
+- E `aprobar-aguinaldo`(id) 🔒 RRHH_AGUINALDO_APROBAR
+- E `volver-calculado-aguinaldo`(id) 🔒 RRHH_AGUINALDO_APROBAR
+- E `fijar-monto-aguinaldo`(id, payload) 🔒 RRHH_AGUINALDO_APROBAR
+- E `crear-aguinaldo-manual`(payload) 🔒 RRHH_AGUINALDO_APROBAR
+- E `pagar-aguinaldo`(id, payload) 🔒 RRHH_AGUINALDO_PAGAR
+- D `anular-pago-aguinaldo`(id, arg?) 🔒 RRHH_AGUINALDO_PAGAR
+- E `marcar-aguinaldo-pagado-externo`(id, payload) 🔒 RRHH_AGUINALDO_PAGAR
+- L `get-movimientos-aguinaldo-sin-enlazar`(filtros)
 
 ## menu-config
 
@@ -843,9 +980,11 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 
 ## notificaciones-rrhh
 
-`electron/handlers/notificaciones-rrhh*.ts` — 5 métodos: 2L 3E 0D 0B
+`electron/handlers/notificaciones-rrhh*.ts` — 7 métodos: 2L 5E 0D 0B
 
 - L `get-notificaciones-rrhh`(filtros?)
+- E `mis-notificaciones-rrhh`(limit?)
+- E `marcar-mi-notificacion-leida`(id)
 - E `marcar-notificacion-leida`(id)
 - E `marcar-todas-notificaciones-leidas`(usuarioId?)
 - E `generar-notificaciones-rrhh`() 🔒 RRHH_NOTIFICACIONES_VER
@@ -890,21 +1029,30 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 
 ## pedidos-online-admin
 
-`electron/handlers/pedidos-online-admin*.ts` — 9 métodos: 2L 6E 1D 0B
+`electron/handlers/pedidos-online-admin*.ts` — 18 métodos: 6L 10E 2D 0B
 
 - L `get-pedidos-online-admin`(filtros?)
 - E `contar-pedidos-online-pendientes`()
 - E `aceptar-pedido-online`(pedidoId, data?)
 - E `vincular-venta-pedido-online`(pedidoId, ventaId)
-- E `rechazar-pedido-online`(pedidoId, motivo) 🔒 VENTAS_DELIVERY_CANCELAR_COBRADO
+- E `rechazar-pedido-online`(pedidoId, motivo, decisionPago?) 🔒 VENTAS_DELIVERY_CANCELAR_COBRADO
+- L `resolver-cancelacion-pedido-online`(pedidoId, aprobar, respuesta?, decisionPago?)
+- E `marcar-pago-devuelto-pedido-online`(pedidoId)
+- E `pedidos-online-pagados-de-venta`(ventaId)
+- L `resolver-pago-pedido-online`(pedidoId, decisionPago)
 - L `get-zonas-delivery-admin`()
 - E `guardar-zona-delivery`(data)
+- L `get-dashboard-zonas-delivery`(params?) 🔒 VENTAS_PDV
 - D `eliminar-zona-delivery`(zonaId)
+- L `get-tienda-categorias-admin`()
+- E `guardar-tienda-categoria`(data)
+- D `eliminar-tienda-categoria`(categoriaId)
+- E `reordenar-tienda-categorias`(ids)
 - E `avanzar-estado-pedido-online`(pedidoId, nuevoEstado, data?)
 
 ## pedidos-online-auth
 
-`electron/handlers/pedidos-online-auth*.ts` — 9 métodos: 0L 9E 0D 0B
+`electron/handlers/pedidos-online-auth*.ts` — 10 métodos: 0L 10E 0D 0B
 
 - E `pub-otp-request`(telefonoRaw)
 - E `pub-otp-verify`(telefonoRaw, codigo)
@@ -915,25 +1063,41 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 - E `pub-cliente-perfil-update`(data)
 - E `pub-cliente-registrar`(data)
 - E `pub-cliente-google`(idToken)
+- E `pub-cliente-google-vincular`(idToken)
 
 ## pedidos-online-config
 
-`electron/handlers/pedidos-online-config*.ts` — 3 métodos: 2L 1E 0D 0B
+`electron/handlers/pedidos-online-config*.ts` — 6 métodos: 2L 4E 0D 0B
 
 - L `get-tienda-online-config-public`()
 - L `get-tienda-online-config`()
 - E `update-tienda-online-config`(data)
+- E `probar-tienda-upay`()
+- E `probar-tienda-pago`(proveedorId?)
+- E `probar-tienda-whatsapp`(data)
 
 ## pedidos-online-pedidos
 
-`electron/handlers/pedidos-online-pedidos*.ts` — 6 métodos: 4L 2E 0D 0B
+`electron/handlers/pedidos-online-pedidos*.ts` — 18 métodos: 8L 9E 1D 0B
 
+- L `get-monedas-tienda`()
 - L `get-zonas-delivery-online`()
 - E `crear-pedido-online`(data)
 - L `get-mis-pedidos-online`()
 - L `get-pedido-online-estado`(numero)
+- L `get-pedido-online-seguimiento`(token)
 - L `get-mesa-online-por-token`(token)
 - E `cotizar-envio-online`(lat, lng)
+- E `solicitar-cancelacion-pedido-online`(numero, motivo?)
+- E `modificar-pedido-online`(numero)
+- E `iniciar-pago-pedido-online`(numero, opciones?)
+- L `verificar-pago-pedido-online`(numero)
+- L `get-tarjetas-guardadas-online`()
+- E `abrir-registro-tarjeta-online`(opciones?)
+- E `confirmar-registro-tarjeta-online`(ref)
+- D `quitar-tarjeta-guardada-online`(id)
+- E `pagar-pedido-tarjeta-guardada-online`(numero, tarjetaId)
+- E `pub-pago-aviso`(proveedorId, body)
 
 ## pedidos-online
 
@@ -957,7 +1121,7 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 
 ## personas
 
-`electron/handlers/personas*.ts` — 34 métodos: 14L 14E 6D 0B
+`electron/handlers/personas*.ts` — 35 métodos: 15L 14E 6D 0B
 
 - L `get-personas`()
 - L `get-persona`(personaId)
@@ -985,6 +1149,7 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 - E `update-tipo-cliente`(tipoClienteId, tipoClienteData) 🔒 CLIENTES_GESTIONAR
 - D `delete-tipo-cliente`(tipoClienteId) 🔒 CLIENTES_GESTIONAR
 - L `get-clientes`(filters?)
+- L `get-clientes-paginated`(params?)
 - L `get-cliente`(clienteId)
 - E `create-cliente`(clienteData) 🔒 CLIENTES_GESTIONAR
 - E `update-cliente`(clienteId, clienteData) 🔒 CLIENTES_GESTIONAR
@@ -1175,6 +1340,75 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 - D `delete-receta-material`(materialId) 🔒 RECETAS_GESTIONAR
 - L `export-receta-pdf`(recetaId)
 
+## red-cierre
+
+`electron/handlers/red-cierre*.ts` — 5 métodos: 0L 5E 0D 0B
+
+- E `red-cierre-listar`(f?)
+- E `red-cierre-detalle`(id)
+- E `red-cierre-cerrar`(empresaParId, periodo)
+- E `red-cierre-cancelar-saldo`(empresaParId, periodo)
+- E `red-venta-anexo-liquidacion`(liquidacionId)
+
+## red-convenios
+
+`electron/handlers/red-convenios*.ts` — 37 métodos: 0L 37E 0D 0B
+
+- E `red-convenios-estado`()
+- E `red-convenios-habilitar`(habilitada)
+- E `red-convenios-guardar-empresa`(data)
+- E `red-convenios-emitir-clave`(empresaParId)
+- E `red-convenios-revocar-clave`(claveId)
+- E `red-convenios-guardar-clave-saliente`(empresaParId, clave)
+- E `red-convenios-ping`(empresaParId)
+- E `red-convenios-bandeja`(filtro?)
+- E `red-convenios-reintentar`(envioId)
+- E `red-convenios-deudas`(filtro?)
+- E `red-convenios-deuda-eventos`(deudaId)
+- E `red-convenios-deuda-proponer`(data)
+- E `red-convenios-deuda-confirmar`(uuid)
+- E `red-convenios-deuda-rechazar`(uuid, motivo)
+- E `red-convenios-deuda-pedir-anulacion`(uuid, motivo)
+- E `red-convenios-deuda-resolver-descuadre`(uuid, motivo)
+- E `red-convenios-deuda-aplicar`(uuid)
+- E `red-convenios-movimientos`(deudaId)
+- E `red-convenios-mov-pagar`(deudaUuid, movUuid, plata)
+- E `red-convenios-mov-desembolsar`(deudaUuid, movUuid, plata)
+- E `red-convenios-mov-devolver`(movOriginalUuid, movUuid, plata, motivo?)
+- E `red-convenios-mov-conciliar`(movUuid, plata, motivoDiferencia?)
+- E `red-convenios-mov-diferencia`(movUuid, motivo)
+- E `red-convenios-mov-pedir-anulacion`(movUuid, motivo)
+- E `red-convenios-comp-listar`()
+- E `red-convenios-comp-proponer`(items, horasRespuesta?)
+- E `red-convenios-comp-confirmar`(uuid)
+- E `red-convenios-comp-rechazar`(uuid, motivo)
+- E `red-convenios-comp-retirar`(uuid)
+- E `red-convenios-comp-pedir-anulacion`(uuid, motivo)
+- E `red-convenios-comp-aceptar-anulacion`(uuid)
+- E `red-convenios-comp-rechazar-anulacion`(uuid, motivo)
+- E `red-convenios-vinculo-listar`(filtro?)
+- E `red-convenios-vinculo-aprobar`(id, limite)
+- E `red-convenios-vinculo-revisar`(id, motivo)
+- E `red-convenios-vinculo-vincular`(id, clienteId)
+- E `red-convenios-vinculo-autorizacion`(id, autorizado)
+
+## red-venta
+
+`electron/handlers/red-venta*.ts` — 12 métodos: 0L 12E 0D 0B
+
+- E `red-venta-listar`(f)
+- E `red-venta-detalle`(uuid, rol?)
+- E `red-venta-anular`(uuid, motivo)
+- E `red-venta-corregir`(uuid, montoNuevo, motivo)
+- E `red-venta-rechazar-reclamo`(uuid, evidencia)
+- E `red-venta-sincronizar`(parId, desde?)
+- E `red-venta-reclamar`(uuid, motivo, nota?)
+- E `red-venta-retirar-reclamo`(uuid)
+- E `red-venta-no-descontar`(uuid, motivo)
+- E `red-venta-vincular`(uuid, funcionarioId)
+- E `red-venta-asignar-limite`(parId, funcionarioId, limite)
+- E `red-mis-creditos`() 🔒 RRHH_DR_MIS_DATOS
+
 ## remote-tunnel
 
 `electron/handlers/remote-tunnel*.ts` — 3 métodos: 0L 1E 0D 2B
@@ -1185,7 +1419,7 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 
 ## reportes-rrhh
 
-`electron/handlers/reportes-rrhh*.ts` — 17 métodos: 17L 0E 0D 0B
+`electron/handlers/reportes-rrhh*.ts` — 18 métodos: 18L 0E 0D 0B
 
 - L `get-reporte-liquidaciones-mes-data`(periodo)
 - L `export-reporte-liquidaciones-mes-excel`(periodo)
@@ -1199,6 +1433,7 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 - L `get-reporte-comisiones-mes-data`(periodo)
 - L `export-reporte-comisiones-mes-excel`(periodo)
 - L `export-recibo-liquidacion-pdf`(liquidacionId)
+- L `export-recibo-aguinaldo-pdf`(aguinaldoId)
 - L `get-reporte-aguinaldo-anual-data`(anio)
 - L `export-reporte-aguinaldo-anual-excel`(anio)
 - L `export-reporte-aguinaldo-anual-pdf`(anio)
@@ -1244,12 +1479,53 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 - E `update-sector-impresora`(id, data) 🔒 SECTORES_IMPRESORAS_CONFIGURAR
 - D `delete-sector-impresora`(id) 🔒 SECTORES_IMPRESORAS_CONFIGURAR
 
+## solicitudes-rrhh
+
+`electron/handlers/solicitudes-rrhh*.ts` — 9 métodos: 0L 8E 1D 0B
+
+- E `sol-vale-disponible`()
+- E `sol-mis-solicitudes`()
+- E `sol-crear`(data)
+- D `sol-cancelar`(id)
+- E `sol-responder-consulta`(id, texto)
+- E `sol-bandeja`(f)
+- E `sol-consultar`(id, texto)
+- E `sol-rechazar`(id, motivo)
+- E `sol-aprobar`(id, comentario?)
+
 ## system
 
 `electron/handlers/system*.ts` — 2 métodos: 1L 0E 0D 1B
 
 - L `get-pwa-access`()
 - B `get-system-mac-address`()
+
+## ticket-disenos
+
+`electron/handlers/ticket-disenos*.ts` — 10 métodos: 0L 10E 0D 0B
+
+- E `ticket-disenos-catalogo`()
+- E `ticket-disenos-list`(params)
+- E `ticket-disenos-get`(params)
+- E `ticket-disenos-save`(p)
+- E `ticket-disenos-activar`(params)
+- E `ticket-disenos-desactivar`(params)
+- E `ticket-disenos-delete`(params)
+- E `ticket-disenos-historial`(params)
+- E `ticket-disenos-preview`(p)
+- E `ticket-disenos-imprimir-prueba`(p)
+
+## totem
+
+`electron/handlers/totem*.ts` — 7 métodos: 4L 3E 0D 0B
+
+- L `get-totem-por-cobrar`() 🔒 PEDIDOS_ONLINE_GESTIONAR
+- L `get-totems`(opts?)
+- E `guardar-totem`(data)
+- E `rotar-token-totem`(id, opts?)
+- E `reimprimir-ticket-totem`(pedidoId) 🔒 PEDIDOS_ONLINE_GESTIONAR
+- L `get-totem-online-por-token`(token)
+- L `get-totem-llamador`(token)
 
 ## vacaciones
 
@@ -1283,7 +1559,7 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 
 ## ventas
 
-`electron/handlers/ventas*.ts` — 129 métodos: 58L 47E 24D 0B
+`electron/handlers/ventas*.ts` — 133 métodos: 59L 50E 24D 0B
 
 - L `get-buffet-metricas`(filtros)
 - L `getPreciosDelivery`()
@@ -1305,12 +1581,16 @@ La clasificación L/E/D es por el nombre del método (heurística, con correccio
 - E `createVenta`(data) 🔒 VENTAS_PDV
 - L `getVentasByDateRange`(desde, hasta, filtros?)
 - L `getVentasByCaja`(cajaId)
+- L `getVentaRapidaAbierta`(cajaId) 🔒 VENTAS_PDV
 - L `getResumenCaja`(cajaId)
 - L `getVentasTotalByCaja`(cajaId)
-- E `updateVenta`(id, data) 🔒 VENTAS_PDV
+- E `updateVenta`(id, data) 🔒 VENTAS_CANCELAR_CON_FICHAS, VENTAS_PDV
 - D `deleteVenta`(id) 🔒 VENTAS_PDV
 - L `getVentaItems`(ventaId)
 - L `getVentaItem`(id)
+- E `venta-deuda-estado`(ventaId)
+- E `comanda-items-listos`(params) 🔒 VENTAS_PDV
+- E `reimprimir-comanda-item-modificado`(params) 🔒 VENTAS_PDV
 - E `createVentaItem`(data) 🔒 VENTAS_PDV
 - E `materializar-pedido-online-en-venta`(pedidoId, opts?) 🔒 VENTAS_PDV
 - E `updateVentaItem`(id, data) 🔒 VENTAS_PDV

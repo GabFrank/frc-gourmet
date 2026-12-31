@@ -15,6 +15,7 @@ import { KdsComponent } from 'src/app/pages/ventas/kds/kds.component';
 import { ListAdicionalesComponent } from 'src/app/pages/gestion-recetas/list-adicionales/list-adicionales.component';
 import { ListAguinaldosComponent } from 'src/app/pages/rrhh/aguinaldos/list-aguinaldos.component';
 import { ListAsistenciasComponent } from 'src/app/pages/rrhh/asistencias/list-asistencias.component';
+import { ReporteJornalesComponent } from 'src/app/pages/rrhh/jornales/reporte-jornales.component';
 import { ListBonosComponent } from 'src/app/pages/rrhh/bonos/list-bonos.component';
 import { ListCajasComponent } from 'src/app/pages/financiero/cajas/list-cajas.component';
 import { ListCargosComponent } from 'src/app/pages/rrhh/cargos/list-cargos.component';
@@ -37,8 +38,12 @@ import { ListMonedasComponent } from 'src/app/pages/financiero/monedas/list-mone
 import { ListMotivosValeComponent } from 'src/app/pages/rrhh/motivos-vale/list-motivos-vale.component';
 import { ListNotificacionesRrhhComponent } from 'src/app/pages/rrhh/notificaciones/list-notificaciones-rrhh.component';
 import { ListPedidosOnlineComponent } from 'src/app/pages/ventas/pedidos-online/list-pedidos-online.component';
+import { ListCuentasTiendaComponent } from 'src/app/pages/ventas/pedidos-online/list-cuentas-tienda/list-cuentas-tienda.component';
 import { MesasQrComponent } from 'src/app/pages/ventas/pedidos-online/mesas-qr/mesas-qr.component';
+import { TotemsComponent } from 'src/app/pages/ventas/pedidos-online/totems/totems.component';
 import { ListPenalizacionesComponent } from 'src/app/pages/rrhh/penalizaciones/list-penalizaciones.component';
+import { ConfigFuncionesTareasComponent } from 'src/app/pages/rrhh/funciones-tareas/config-funciones-tareas/config-funciones-tareas.component';
+import { TableroFuncionesTareasComponent } from 'src/app/pages/rrhh/funciones-tareas/tablero-funciones-tareas/tablero-funciones-tareas.component';
 import { ListPermisosComponent } from 'src/app/pages/personalizacion/permisos/list-permisos/list-permisos.component';
 import { ListPersonasComponent } from 'src/app/pages/personas/personas/list-personas.component';
 import { ListPlantillasComponent } from 'src/app/pages/facturacion/plantillas/list-plantillas/list-plantillas.component';
@@ -52,15 +57,21 @@ import { ListTurnosComponent } from 'src/app/pages/rrhh/turnos/list-turnos.compo
 import { ListUsuariosComponent } from 'src/app/pages/personas/usuarios/list-usuarios.component';
 import { ListVacacionesComponent } from 'src/app/pages/rrhh/vacaciones/list-vacaciones.component';
 import { ListValesComponent } from 'src/app/pages/rrhh/vales/list-vales.component';
+import { ListSolicitudesComponent } from 'src/app/pages/rrhh/solicitudes/list-solicitudes.component';
 import { ModeConfigComponent } from 'src/app/pages/configuracion/mode-config/mode-config.component';
 import { ProductosDashboardComponent } from 'src/app/pages/productos/dashboard/productos-dashboard.component';
 import { ReportesRrhhPageComponent } from 'src/app/pages/rrhh/reportes/reportes-rrhh-page.component';
 import { RrhhDashboardComponent } from 'src/app/pages/rrhh/dashboard/rrhh-dashboard.component';
+import { ConfigDisciplinaComponent } from 'src/app/pages/rrhh/disciplina/config-disciplina/config-disciplina.component';
+import { RegistroDisciplinaComponent } from 'src/app/pages/rrhh/disciplina/registro-disciplina/registro-disciplina.component';
+import { AprobacionesDisciplinaComponent } from 'src/app/pages/rrhh/disciplina/aprobaciones-disciplina/aprobaciones-disciplina.component';
+import { ResultadosDisciplinaComponent } from 'src/app/pages/rrhh/disciplina/resultados-disciplina/resultados-disciplina.component';
 import { TiendaOnlineConfigComponent } from 'src/app/pages/ventas/pedidos-online/tienda-online-config.component';
 import { VentasDashboardComponent } from 'src/app/pages/ventas/dashboard/ventas-dashboard.component';
 import { VentasReportesComponent } from 'src/app/pages/reportes/ventas-reportes/ventas-reportes.component';
 import { FinanzasReportesComponent } from 'src/app/pages/reportes/finanzas-reportes/finanzas-reportes.component';
 import { ZonasDeliveryComponent } from 'src/app/pages/ventas/pedidos-online/zonas-delivery.component';
+import { TiendaCategoriasComponent } from 'src/app/pages/ventas/pedidos-online/tienda-categorias.component';
 import { ListPreciosDeliveryComponent } from 'src/app/pages/ventas/precios-delivery/list-precios-delivery.component';
 
 // ── Destinos fuera del sidenav (sub-listados y acciones) ──
@@ -68,6 +79,7 @@ import { ListCajasMayorComponent } from 'src/app/pages/financiero/caja-mayor/lis
 import { ListChequerasComponent } from 'src/app/pages/financiero/caja-mayor/cheques/list-chequeras/list-chequeras.component';
 import { ListChequesComponent } from 'src/app/pages/financiero/caja-mayor/cheques/list-cheques/list-cheques.component';
 import { ListCompraCategoriasComponent } from 'src/app/pages/compras/categorias/list-compra-categorias.component';
+import { ListCompraItemClasesComponent } from 'src/app/pages/compras/clases-item/list-compra-item-clases.component';
 import { ListCuentasBancariasComponent } from 'src/app/pages/financiero/caja-mayor/bancos/list-cuentas-bancarias/list-cuentas-bancarias.component';
 import { ListCuentasPorPagarComponent } from 'src/app/pages/financiero/caja-mayor/cuentas-por-pagar/list-cuentas-por-pagar/list-cuentas-por-pagar.component';
 import { ListEntradasVariasComponent } from 'src/app/pages/financiero/caja-mayor/entradas-varias/list-entradas-varias/list-entradas-varias.component';
@@ -94,6 +106,8 @@ import { AtajoConfigDialogComponent } from 'src/app/shared/components/atajo-conf
 import { ForceChangePasswordDialogComponent } from 'src/app/auth/force-change-password-dialog/force-change-password-dialog.component';
 import { PrinterSettingsComponent } from 'src/app/components/printer-settings/printer-settings.component';
 import { SectoresImpresorasSettingsComponent } from 'src/app/components/sectores-impresoras-settings/sectores-impresoras-settings.component';
+import { ListTicketDisenosComponent } from 'src/app/pages/configuracion/disenador-tickets/list-ticket-disenos/list-ticket-disenos.component';
+import { RedConveniosComponent } from 'src/app/pages/financiero/red-convenios/red-convenios.component';
 
 /**
  * ÁRBOL DE MENÚ — FUENTE ÚNICA DE VERDAD del sidenav Y del buscador global.
@@ -135,6 +149,9 @@ export const MENU_TREE: MenuNode[] = [
   // ═══════════════════════════ VENTAS ═══════════════════════════
   {
     id: 'grp-ventas', label: 'Ventas', icon: 'shopping_cart',
+    // Ordenado por tarea (2026-11): lo del día arriba; después cocina, tienda online y la
+    // configuración del PdV, cada cosa con su configuración al lado. Los ids no cambian: los
+    // overrides del ADMIN (orden/visibilidad por id) siguen valiendo.
     children: [
       { id: 'ventas-dashboard', label: 'Dashboard', icon: 'dashboard', permiso: 'VENTAS_DASHBOARD_VER',
         keywords: ['ventas', 'dashboard'],
@@ -148,24 +165,52 @@ export const MENU_TREE: MenuNode[] = [
       { id: 'buffet-dashboard', label: 'Buffet por kilo', icon: 'scale', permiso: 'VENTAS_DASHBOARD_VER',
         keywords: ['buffet', 'kilo', 'peso'],
         action: { component: BuffetDashboardComponent, title: 'Buffet por kilo', tabId: 'buffet-dashboard-tab', data: NAV } },
-      { id: 'pedidos-online', label: 'Pedidos Online', icon: 'shopping_bag', permiso: 'VENTAS_PDV',
-        keywords: ['pedidos', 'online', 'delivery'],
-        action: { component: ListPedidosOnlineComponent, title: 'Pedidos Online', tabId: 'pedidos-online-tab', data: NAV } },
-      { id: 'mesas-qr', label: 'QR de Mesas', icon: 'qr_code_2', permiso: 'VENTAS_PDV',
-        keywords: ['qr', 'mesa', 'mesas', 'autoservicio', 'tienda', 'lamina', 'imprimir'],
-        action: { component: MesasQrComponent, title: 'QR de Mesas', tabId: 'mesas-qr-tab', data: NAV } },
-      { id: 'kds', label: 'KDS — Cocina', icon: 'restaurant', permiso: 'COMANDAS_KDS_VER',
-        keywords: ['kds', 'cocina', 'comandas'],
-        action: { component: KdsComponent, title: 'KDS — Cocina', tabId: 'kds-tab', data: NAV } },
       {
-        id: 'grp-ventas-config', label: 'Configuración', icon: 'settings',
+        id: 'grp-ventas-cocina', label: 'Cocina', icon: 'restaurant',
         children: [
-          { id: 'tienda-online-config', label: 'Config Tienda Online', icon: 'storefront', permiso: 'VENTAS_PDV', esConfig: true,
-            keywords: ['tienda', 'online', 'config'],
+          { id: 'kds', label: 'KDS — Cocina', icon: 'restaurant', permiso: 'COMANDAS_KDS_VER',
+            keywords: ['kds', 'cocina', 'comandas'],
+            action: { component: KdsComponent, title: 'KDS — Cocina', tabId: 'kds-tab', data: NAV } },
+          { id: 'kds-pantallas', label: 'Pantallas KDS', icon: 'tv', permiso: 'COMANDAS_KDS_CONFIGURAR', esConfig: true,
+            keywords: ['pantallas', 'kds', 'cocina'],
+            action: { component: ListKdsPantallasComponent, title: 'Pantallas KDS', tabId: 'kds-pantallas-tab', data: NAV } },
+        ],
+      },
+      {
+        id: 'grp-ventas-tienda', label: 'Tienda online', icon: 'storefront',
+        children: [
+          { id: 'pedidos-online', label: 'Pedidos online', icon: 'shopping_bag', permiso: 'VENTAS_PDV',
+            keywords: ['pedidos', 'online', 'delivery'],
+            action: { component: ListPedidosOnlineComponent, title: 'Pedidos Online', tabId: 'pedidos-online-tab', data: NAV } },
+          { id: 'cuentas-tienda', label: 'Cuentas web', icon: 'manage_accounts', permiso: 'CLIENTES_VER',
+            keywords: ['cuentas', 'tienda', 'online', 'clientes', 'vincular', 'web', 'credito', 'cuentas de la tienda'],
+            action: { component: ListCuentasTiendaComponent, title: 'Cuentas de la Tienda', tabId: 'cuentas-tienda-tab', data: NAV } },
+          { id: 'mesas-qr', label: 'QR de mesas', icon: 'qr_code_2', permiso: 'VENTAS_PDV',
+            keywords: ['qr', 'mesa', 'mesas', 'autoservicio', 'tienda', 'lamina', 'imprimir'],
+            action: { component: MesasQrComponent, title: 'QR de Mesas', tabId: 'mesas-qr-tab', data: NAV } },
+          { id: 'totems', label: 'Tótems de autoatención', icon: 'touch_app', permiso: 'PEDIDOS_ONLINE_CONFIGURAR', esConfig: true,
+            keywords: ['totem', 'tótem', 'kiosco', 'autoatencion', 'autoservicio', 'llamador', 'turno'],
+            action: { component: TotemsComponent, title: 'Tótems', tabId: 'totems-tab', data: NAV } },
+          { id: 'tienda-online-config', label: 'Configuración', icon: 'storefront', permiso: 'PEDIDOS_ONLINE_CONFIGURAR', esConfig: true,
+            keywords: ['tienda', 'online', 'config', 'configuracion', 'ajustes', 'config tienda online'],
             action: { component: TiendaOnlineConfigComponent, title: 'Config Tienda Online', tabId: 'tienda-online-config-tab', data: NAV } },
+          { id: 'tienda-categorias', label: 'Categorías', icon: 'category', permiso: 'PEDIDOS_ONLINE_CONFIGURAR', esConfig: true,
+            keywords: ['tienda', 'online', 'categorias', 'carta', 'entradas', 'orden', 'categorias de la tienda'],
+            action: { component: TiendaCategoriasComponent, title: 'Categorías de la Tienda', tabId: 'tienda-categorias-tab', data: NAV } },
           { id: 'zonas-delivery', label: 'Zonas de Delivery', icon: 'pin_drop', permiso: 'VENTAS_PDV', esConfig: true,
             keywords: ['zonas', 'delivery', 'reparto'],
             action: { component: ZonasDeliveryComponent, title: 'Zonas de Delivery', tabId: 'zonas-delivery-tab', data: NAV } },
+        ],
+      },
+      {
+        id: 'grp-ventas-config', label: 'Ajustes del PdV', icon: 'settings',
+        children: [
+          { id: 'config-pdv', label: 'General', icon: 'tune', permiso: 'VENTAS_PDV', esConfig: true,
+            keywords: ['configuracion', 'pdv', 'punto', 'venta'],
+            action: { mode: 'dialog', component: PdvConfigDialogComponent, title: 'Configuración de PdV', data: {}, dialogConfig: { width: '760px', maxWidth: '95vw' } } },
+          { id: 'config-atajos', label: 'Atajos', icon: 'grid_view', permiso: 'VENTAS_PDV', esConfig: true,
+            keywords: ['atajos', 'accesos', 'pdv'],
+            action: { mode: 'dialog', component: AtajoConfigDialogComponent, title: 'Configurar Atajos', data: {}, dialogConfig: { width: '90vw', maxWidth: '90vw', height: '80vh' } } },
           // Zonas de entrega del delivery del PdV, con su precio. Distinto de
           // 'Zonas de Delivery', que es el mapa de cobertura de la tienda
           // online. Solo se alcanzaba desde una tarjeta del dashboard de
@@ -173,15 +218,6 @@ export const MENU_TREE: MenuNode[] = [
           { id: 'precios-delivery', label: 'Precios de Delivery', icon: 'local_shipping', permiso: 'VENTAS_PDV_CONFIGURAR', esConfig: true,
             keywords: ['precios', 'delivery', 'envio', 'zona', 'reparto', 'costo'],
             action: { component: ListPreciosDeliveryComponent, title: 'Precios de Delivery', tabId: 'precios-delivery-tab', data: NAV } },
-          { id: 'kds-pantallas', label: 'Pantallas KDS', icon: 'tv', permiso: 'COMANDAS_KDS_CONFIGURAR', esConfig: true,
-            keywords: ['pantallas', 'kds', 'cocina'],
-            action: { component: ListKdsPantallasComponent, title: 'Pantallas KDS', tabId: 'kds-pantallas-tab', data: NAV } },
-          { id: 'config-pdv', label: 'Configuración de PdV', icon: 'tune', permiso: 'VENTAS_PDV', esConfig: true,
-            keywords: ['configuracion', 'pdv', 'punto', 'venta'],
-            action: { mode: 'dialog', component: PdvConfigDialogComponent, title: 'Configuración de PdV', data: {}, dialogConfig: { width: '760px', maxWidth: '95vw' } } },
-          { id: 'config-atajos', label: 'Configurar Atajos', icon: 'grid_view', permiso: 'VENTAS_PDV', esConfig: true,
-            keywords: ['atajos', 'accesos', 'pdv'],
-            action: { mode: 'dialog', component: AtajoConfigDialogComponent, title: 'Configurar Atajos', data: {}, dialogConfig: { width: '90vw', maxWidth: '90vw', height: '80vh' } } },
         ],
       },
     ],
@@ -209,6 +245,9 @@ export const MENU_TREE: MenuNode[] = [
           { id: 'compra-categorias', label: 'Categorías de Compra', icon: 'category', permiso: 'COMPRAS_VER', esConfig: true,
             keywords: ['categoria', 'compra', 'compras'],
             action: { component: ListCompraCategoriasComponent, title: 'Categorias de Compra', tabId: 'compra-categorias-tab', data: {} } },
+          { id: 'compra-item-clases', label: 'Clases de ítem', icon: 'label', permiso: 'COMPRAS_VER', esConfig: true,
+            keywords: ['clase', 'clasificacion', 'cmv', 'gasto', 'reventa', 'compra'],
+            action: { component: ListCompraItemClasesComponent, title: 'Clases de ítem de compra', tabId: 'compra-item-clases-tab', data: {} } },
         ],
       },
     ],
@@ -258,6 +297,9 @@ export const MENU_TREE: MenuNode[] = [
       { id: 'financiero-dashboard', label: 'Dashboard', icon: 'dashboard', permiso: 'FINANCIERO_DASHBOARD_VER',
         keywords: ['financiero', 'dashboard'],
         action: { component: FinancieroDashboardComponent, title: 'Financiero Dashboard', tabId: 'financiero-dashboard-tab', data: NAV } },
+      { id: 'red-convenios', label: 'Red de convenios', icon: 'hub', permiso: 'RED_CONVENIOS_ADMIN',
+        keywords: ['convenios', 'red', 'empresas', 'bodega', 'farmacia'],
+        action: { component: RedConveniosComponent, title: 'Red de convenios', tabId: 'red-convenios-tab', data: NAV } },
       { id: 'cajas', label: 'Cajas', icon: 'point_of_sale', permiso: 'FINANCIERO_CAJA_VER',
         keywords: ['cajas', 'arqueo', 'apertura', 'cierre'],
         action: { component: ListCajasComponent, title: 'Cajas', tabId: 'cajas-tab', data: NAV } },
@@ -379,6 +421,9 @@ export const MENU_TREE: MenuNode[] = [
           { id: 'asistencias', label: 'Historial de marcaciones', icon: 'fact_check', permiso: 'RRHH_ASISTENCIA_REGISTRAR',
             keywords: ['asistencias', 'marcaciones', 'fichaje', 'presencia'],
             action: { component: ListAsistenciasComponent, title: 'Asistencias', tabId: 'asistencias-tab', data: NAV } },
+          { id: 'jornales', label: 'Jornales pagados', icon: 'engineering', permiso: 'RRHH_FUNCIONARIO_VER',
+            keywords: ['jornales', 'jornaleros', 'diaristas', 'entregadores', 'pago de jornal', 'habitualidad'],
+            action: { component: ReporteJornalesComponent, title: 'Jornales', tabId: 'jornales-tab', data: NAV } },
           { id: 'horas-extra', label: 'Horas extra', icon: 'more_time', permiso: 'RRHH_ASISTENCIA_JUSTIFICAR',
             keywords: ['horas', 'extra'],
             action: { component: ListHorasExtraComponent, title: 'Horas extra', tabId: 'horas-extra-tab', data: NAV } },
@@ -388,11 +433,31 @@ export const MENU_TREE: MenuNode[] = [
         ],
       },
       {
+        id: 'grp-rrhh-disciplina', label: 'Disciplina y reconocimiento', icon: 'military_tech',
+        children: [
+          { id: 'dr-registro', label: 'Registro de faltas y errores', icon: 'assignment_late', permiso: 'RRHH_DR_REGISTRAR',
+            keywords: ['disciplina', 'faltas', 'multas', 'advertencias', 'errores', 'registrar falta'],
+            action: { component: RegistroDisciplinaComponent, title: 'Registro de disciplina', tabId: 'dr-registro-tab', data: NAV } },
+          { id: 'dr-aprobaciones', label: 'Aprobaciones y apelaciones', icon: 'fact_check', permiso: 'RRHH_DR_APROBAR',
+            keywords: ['disciplina', 'aprobar', 'apelaciones', 'multas', 'premios', 'bandeja'],
+            action: { component: AprobacionesDisciplinaComponent, title: 'Aprobaciones de disciplina', tabId: 'dr-aprobaciones-tab', data: NAV } },
+          { id: 'dr-resultados', label: 'Tablero y resultados', icon: 'insights', permiso: 'RRHH_DR_RESULTADOS_VER',
+            keywords: ['disciplina', 'tablero', 'ranking', 'reporte', 'resultados', 'encuesta', 'multas', 'premios', 'neto'],
+            action: { component: ResultadosDisciplinaComponent, title: 'Resultados de disciplina', tabId: 'dr-resultados-tab', data: NAV } },
+          { id: 'dr-config', label: 'Configuración de disciplina', icon: 'tune', permiso: 'RRHH_DR_CONFIGURAR', esConfig: true,
+            keywords: ['disciplina', 'reconocimiento', 'tipos de falta', 'gravedades', 'premios', 'encuestas', 'criterios', 'grupos'],
+            action: { component: ConfigDisciplinaComponent, title: 'Configuración de disciplina', tabId: 'dr-config-tab', data: NAV } },
+        ],
+      },
+      {
         id: 'grp-rrhh-anticipos', label: 'Anticipos y Beneficios', icon: 'savings',
         children: [
           { id: 'vales', label: 'Vales', icon: 'receipt_long', permiso: 'RRHH_VALE_CREAR',
             keywords: ['vales', 'adelantos'],
             action: { component: ListValesComponent, title: 'Vales', tabId: 'vales-tab', data: NAV } },
+          { id: 'solicitudes-rrhh', label: 'Solicitudes', icon: 'inbox', permiso: 'RRHH_SOLICITUD_GESTIONAR',
+            keywords: ['solicitudes', 'pedidos', 'vales', 'app', 'funcionarios'],
+            action: { component: ListSolicitudesComponent, title: 'Solicitudes', tabId: 'solicitudes-rrhh-tab', data: NAV } },
           { id: 'prestamos-func', label: 'Préstamos', icon: 'account_balance', permiso: 'RRHH_PRESTAMO_OTORGAR',
             keywords: ['prestamos', 'creditos'],
             action: { component: ListPrestamosFuncionariosComponent, title: 'Prestamos a funcionarios', tabId: 'prestamos-func-tab', data: NAV } },
@@ -402,6 +467,17 @@ export const MENU_TREE: MenuNode[] = [
           { id: 'vacaciones', label: 'Vacaciones', icon: 'beach_access', permiso: 'RRHH_VACACION_GESTIONAR',
             keywords: ['vacaciones', 'descanso'],
             action: { component: ListVacacionesComponent, title: 'Vacaciones', tabId: 'vacaciones-tab', data: NAV } },
+        ],
+      },
+      {
+        id: 'grp-rrhh-ft', label: 'Funciones y tareas', icon: 'task_alt',
+        children: [
+          { id: 'ft-tablero', label: 'Tablero de tareas', icon: 'insights', permiso: 'RRHH_FT_VER_TODO',
+            keywords: ['tareas', 'funciones', 'checklist', 'cumplimiento', 'vencidas', 'avisos', 'propuestas'],
+            action: { component: TableroFuncionesTareasComponent, title: 'Tablero de tareas', tabId: 'ft-tablero-tab', data: NAV } },
+          { id: 'ft-config', label: 'Configurar funciones y tareas', icon: 'playlist_add_check', permiso: 'RRHH_FT_CONFIGURAR', esConfig: true,
+            keywords: ['tareas', 'funciones', 'plantillas', 'checklist', 'avisos', 'motor'],
+            action: { component: ConfigFuncionesTareasComponent, title: 'Funciones y tareas', tabId: 'ft-config-tab', data: NAV } },
         ],
       },
       {
@@ -499,6 +575,9 @@ export const MENU_TREE: MenuNode[] = [
       { id: 'impresoras', label: 'Impresoras', icon: 'print', permiso: 'IMPRESORAS_GESTIONAR', esConfig: true,
         keywords: ['impresoras', 'impresora', 'tickets'],
         action: { mode: 'dialog', component: PrinterSettingsComponent, title: 'Impresoras', data: {}, dialogConfig: { width: '800px', maxHeight: '90vh' } } },
+      { id: 'disenador-tickets', label: 'Diseño de tickets', icon: 'receipt_long', permiso: 'TICKETS_DISENAR', esConfig: true,
+        keywords: ['tickets', 'diseño', 'comanda', 'plantilla'],
+        action: { component: ListTicketDisenosComponent, title: 'Diseño de tickets', tabId: 'disenador-tickets-tab', data: NAV } },
       { id: 'sectores-impresoras', label: 'Sectores e impresoras', icon: 'device_hub', permiso: 'SECTORES_IMPRESORAS_CONFIGURAR', esConfig: true,
         keywords: ['sectores', 'impresoras'],
         action: { mode: 'dialog', component: SectoresImpresorasSettingsComponent, title: 'Sectores e impresoras', data: {}, dialogConfig: { width: '1000px', maxHeight: '90vh' } } },

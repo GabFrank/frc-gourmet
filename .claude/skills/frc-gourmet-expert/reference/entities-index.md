@@ -1,6 +1,6 @@
 # Índice de entidades
 
-**157 archivos `*.entity.ts`** en `src/app/database/entities/` (incluye `base.entity.ts` abstracto). Todas las entidades concretas extienden `BaseModel` (id, createdAt, updatedAt, createdBy, updatedBy). Listadas en `getEntitiesList()` de `database.config.ts`. Lista regenerada del filesystem.
+**231 archivos `*.entity.ts`** (conteo 2026-12-01) en `src/app/database/entities/` (incluye `base.entity.ts` abstracto). Todas las entidades concretas extienden `BaseModel` (id, createdAt, updatedAt, createdBy, updatedBy). Listadas en `getEntitiesList()` de `database.config.ts`. Lista regenerada del filesystem.
 
 > El esquema se gestiona **solo por migraciones** (`synchronize: false`). Una entity nueva exige también una migración driver-aware. Ver [architecture/database.md](../architecture/database.md).
 
@@ -154,6 +154,20 @@ Tablas con prefijo `dr_`, migración `1792785488053-DisciplinaReconocimiento` (P
 | DrVotoAgregado | `dr_voto_agregado` | **Sin BaseModel.** Suma por (periodo, evaluado, pregunta) UNIQUE; `datos_cifrados` mientras está abierto |
 | DrRespuestaTexto | `dr_respuesta_texto` | **Sin BaseModel.** Texto libre sin autor ni hora |
 
+## RRHH — Funciones y Tareas (`rrhh/funciones-tareas/`) — 9
+
+Tablas con prefijo `ft_`, migración `1793042064365-FuncionesTareas` (rama `feat-funciones-tareas`). Todas heredan `BaseModel`. Enums en `ft.enums.ts`. → [domains/rrhh-funciones-tareas.md](../domains/rrhh-funciones-tareas.md).
+
+| Entidad | Tabla | Notas |
+|---|---|---|
+| FtFuncion | `ft_funcion` | Función general (cargo) o específica (funcionario): exactamente uno, CHECK `CHK_ft_funcion_duenio` |
+| FtPlantillaTarea | `ft_plantilla_tarea` | Plantilla SIMPLE/CHECKLIST: alcance (cargo+turno · funcionario · grupo DR), `reemplaza_plantilla_id`, recurrencia, ancla/ventana, evidencia, verificador, tipo de falta sugerido |
+| FtPlantillaItem / FtReglaAviso | `ft_plantilla_item` / `ft_regla_aviso` | Ítems del checklist; reglas de aviso (momento, minutos, nivel 1–3, canal APP/WHATSAPP/AMBOS/GERENTE) |
+| FtTarea / FtTareaItem | `ft_tarea` / `ft_tarea_item` | Instancia con snapshot de título/ítems. UNIQUE (plantilla, funcionario, fecha, evento_ref) = idempotencia del motor |
+| FtConfig | `ft_config` | clave/valor (UNIQUE clave): interruptor `activo`, intervalo, reincidencia, canales, tope de foto, lock y último tick |
+| FtAvisoEnviado | `ft_aviso_enviado` | UNIQUE `clave` `ft:<tarea>:<momento>:<nivel>` insertada antes de enviar (dedupe) |
+| FtPropuestaFalta | `ft_propuesta_falta` | Nivel 3: propuesta PENDIENTE/REGISTRADA/DESCARTADA (nunca crea `dr_falta`) |
+
 ## IA (`ia/`) — 2
 
 | Entidad | Notas |
@@ -189,10 +203,19 @@ Lista completa en `getEntitiesList()` de `src/app/database/database.config.ts`. 
 ## Entidades nuevas 2026-07 (por dominio)
 
 - **facturacion/**: `Timbrado`, `TimbradoDetalle`, `Factura`, `FacturaItem`, `FacturaPlantilla`, `FacturacionConfig`. → [domains/facturacion.md](../domains/facturacion.md).
-- **pedidos-online/**: `PedidoOnline`, `PedidoOnlineItem`, `CuentaCliente`, `ZonaDelivery`, `TiendaOnlineConfig`, `CustomerRefreshToken`, `CodigoOtp`. → [domains/pedidos-online.md](../domains/pedidos-online.md).
+- **pedidos-online/**: `PedidoOnline`, `PedidoOnlineItem`, `CuentaCliente`, `ZonaDelivery`, `TiendaOnlineConfig`, `CustomerRefreshToken`, `CodigoOtp`, `Totem` (tabla `totems`, canal TOTEM; suma a `PedidoOnline` `totem_id`, `turno`, `fecha_turno`, `consumo`, `ruc`, `razon_social`, `clave_idempotencia` y a `TiendaOnlineConfig` `permite_totem`, `totem_sugeridos`, `ocultar_sin_stock`, `listo_desde_kds`; migraciones `TotemAutoatencion` y `TotemFase2`). F8 suma a `PedidoOnline` `pago_modalidad`, `pago_moneda_id`, `vuelto_para`, `pago_cotizacion`, `pago_observacion` y a `TiendaOnlineConfig` `metodos_pago` (migración `TiendaPagoMoneda`). F9 suma a `PedidoOnline` `cancelacion_solicitada_en`, `cancelacion_motivo`, `cancelacion_respuesta` y a `TiendaOnlineConfig` `whatsapp_proveedor`, `telefono_contacto` (migración `TiendaDetallePedido`). → [domains/pedidos-online.md](../domains/pedidos-online.md).
 - **ventas/**: `CobroParcial`, `CobroParcialItem` (+ cache `VentaItem.montoCubierto`, `PagoDetalle.cobroParcialId`). → [domains/ventas-pdv.md](../domains/ventas-pdv.md).
 - **financiero/**: `GastoCaja`, `EgresoCaja` (+ `ConteoDetalle.monto`, `Caja.motivoAjuste`).
 - **auth/**: `DeviceAuthCode` (login por QR).
 - **rrhh/**: `FuncionarioRostro` (+ `Asistencia.metodoRegistro`/`similitudFacial`, `Empresa` geocerca). → [domains/rrhh-asistencia-facial.md](../domains/rrhh-asistencia-facial.md).
 - **productos/**: flags `Producto.disponibleOnline`/`pausadoOnline`, `Compra.simplificada`, `PrecioVenta.recetaPresentacion`, `Presentacion.imageUrl`, `Sabor.imageUrl`.
 - **financiero/**: `MovimientoCliente.anulado`.
+
+## Entidades nuevas 2026-10/11 (por dominio)
+
+- **financiero/**: `MaquinaPosRegla`, `ConciliacionPos` (#320, PR #321) + columnas POS (medio, retenciones, `auto_acreditar`, `pagos_detalles.medio_pos`); `MovimientoCliente.liquidacionItemId` (liquidación de consumos CPC). → [domains/financiero-bancos-pos.md](../domains/financiero-bancos-pos.md).
+- **compras/**: `CompraItemClase` (#362) + `clase_id` en producto/subfamilia/compras_detalles, snapshot de costo en `CompraDetalle` (#363). → [domains/compras-cpp.md](../domains/compras-cpp.md).
+- **sistema/**: `TicketDiseno`, `TicketDisenoHistorial` (#374), además de `Empresa` y `MenuConfig`. → [domains/tickets-impresos.md](../domains/tickets-impresos.md).
+- **auth/** tiene 4: `LoginSession`, `RefreshToken`, `DeviceAuthCode`, `PasswordResetToken`. **musica/** (11) y **notificaciones/** (5) no tienen sección arriba: ver [domains/musica-ambiental.md](../domains/musica-ambiental.md).
+- Conteo por carpeta (2026-12-01): rrhh 63 (incluye disciplina 19 y funciones-tareas 9), financiero 43, productos 33, ventas 26, compras 13, musica 11, personas 9, pedidos-online 7, facturacion 6, notificaciones 5, auth 4, sistema 4, ia 2, personalizacion 2, shared 1, raíz 2 (`base`, `printer`). Los encabezados de las secciones de arriba conservan el conteo de su fecha.
+

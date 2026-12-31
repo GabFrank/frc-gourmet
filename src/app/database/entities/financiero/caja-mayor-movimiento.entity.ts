@@ -24,7 +24,8 @@ export class CajaMayorMovimiento extends BaseModel {
   @JoinColumn({ name: 'forma_pago_id' })
   formaPago!: any;
 
-  @Column({ type: 'decimal', precision: 10, scale: 2 })
+  // (18,2): con (10,2) Postgres desbordaba a partir de 100.000.000 Gs (#340).
+  @Column({ type: 'decimal', precision: 18, scale: 2 })
   monto!: number;
 
   @Column()
@@ -87,6 +88,9 @@ export class CajaMayorMovimiento extends BaseModel {
 
   @Column({ name: 'liquidacion_comision_id', type: 'int', nullable: true })
   liquidacionComisionId?: number;
+
+  @Column({ name: 'aguinaldo_id', type: 'int', nullable: true })
+  aguinaldoId?: number;
 
   @Column({ name: 'cuenta_por_cobrar_cuota_id', type: 'int', nullable: true })
   cuentaPorCobrarCuotaId?: number;

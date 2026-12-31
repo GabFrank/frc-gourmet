@@ -120,3 +120,6 @@ export type {
   PorLado,
   FuenteCampo,
 } from '../pages/financiero/caja-mayor/operaciones-financieras/create-operacion-financiera/operacion-financiera-validacion.util';
+
+// --- Ficha del funcionario (solicitudes): funciones puras compartidas con el servidor ---
+export * from '../shared/utils/funcionario-ficha.util';

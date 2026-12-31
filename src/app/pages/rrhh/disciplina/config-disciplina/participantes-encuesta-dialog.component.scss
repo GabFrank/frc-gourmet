@@ -1,0 +1,29 @@
+:host { display: block; }
+mat-dialog-content { min-width: 640px; }
+h4 { margin: 12px 0 6px; font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.alta { display: flex; align-items: center; gap: 12px; }
+.nombre { flex: 1; }
+.rol { width: 240px; }
+.lista { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.fila {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 6px;
+  background: var(--surface);
+}
+.ico { color: var(--text-secondary); }
+.nombre-fila { flex: 1; color: var(--text-primary); }
+.vacio, .sub { font-size: 13px; color: var(--text-secondary); padding: 4px 8px; }
+.spinner { display: flex; justify-content: center; padding: 16px; }
+.aviso, .error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.aviso { color: var(--text-secondary); mat-icon { color: var(--info-color); } }
+.error { color: var(--error-color); }
+mat-progress-spinner { display: inline-block; margin-right: 6px; vertical-align: middle; }

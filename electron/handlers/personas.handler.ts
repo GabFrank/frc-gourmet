@@ -9,7 +9,8 @@ import { Cliente } from '../../src/app/database/entities/personas/cliente.entity
 import { Convenio } from '../../src/app/database/entities/personas/convenio.entity';
 import { setEntityUserTracking } from '../utils/entity.utils'; // Import the utility function
 import { hashPassword, verifyPassword } from '../utils/password.utils';
-import { ensurePermission } from '../utils/auth.utils';
+import { ensurePermission, getEffectiveUser } from '../utils/auth.utils';
+import { comprometidoEnLiquidacion, creditoDisponibleCliente, reservadoWebPorClientes } from '../utils/credito-tienda.utils';
 
 export function registerPersonasHandlers(dataSource: DataSource, getCurrentUser: () => Usuario | null) {
 
@@ -326,7 +327,12 @@ export function registerPersonasHandlers(dataSource: DataSource, getCurrentUser:
         return { success: false, message: 'LA NUEVA PASSWORD DEBE SER DISTINTA A LA ACTUAL' };
       }
 
-      const currentUser = getCurrentUser();
+      // Usuario EFECTIVO: el del JWT si la llamada vino por /api/rpc, el de la
+      // consola si es IPC local. Con `getCurrentUser()` directo, por HTTP se
+      // comparaba contra quien estuviera logueado en la consola del servidor:
+      // nadie podía cambiar su contraseña desde un cliente, la PWA o /admin, ni
+      // siquiera el cambio forzado del primer ingreso.
+      const currentUser = getEffectiveUser(getCurrentUser);
       if (!currentUser || currentUser.id !== payload.usuarioId) {
         return { success: false, message: 'NO AUTORIZADO' };
       }
@@ -714,6 +720,70 @@ export function registerPersonasHandlers(dataSource: DataSource, getCurrentUser:
     }
   });
 
+  // Buscador paginado (crear delivery, asociar cliente, cobro del PdV): búsqueda en el servidor
+  // y crédito disponible por cliente, con la misma regla que el cobro a crédito.
+  ipcMain.handle('get-clientes-paginated', async (_event: any, params?: {
+    /** Un cliente puntual (para refrescar el crédito del ya asignado). */
+    id?: number;
+    termino?: string;
+    page?: number;
+    pageSize?: number;
+    activo?: boolean;
+    soloCredito?: boolean;
+  }) => {
+    try {
+      const page = Math.max(0, Math.floor(Number(params?.page) || 0));
+      const pageSize = Math.min(100, Math.max(1, Math.floor(Number(params?.pageSize) || 20)));
+      const qb = dataSource.getRepository(Cliente).createQueryBuilder('cliente')
+        .leftJoinAndSelect('cliente.persona', 'persona')
+        .leftJoinAndSelect('cliente.tipo_cliente', 'tipo_cliente')
+        .orderBy('persona.nombre', 'ASC')
+        .addOrderBy('cliente.id', 'ASC')
+        .skip(page * pageSize)
+        .take(pageSize);
+
+      const termino = (params?.termino || '').trim().toUpperCase();
+      if (termino) {
+        const t = `%${termino}%`;
+        // Teléfono y documento: se comparan también sin espacios ni guiones.
+        const digitos = termino.replace(/[\s-]/g, '');
+        const d = `%${digitos || termino}%`;
+        qb.andWhere(
+          `(UPPER(persona.nombre) LIKE :t
+            OR UPPER(COALESCE(persona.apellido, '')) LIKE :t
+            OR UPPER(COALESCE(cliente.razon_social, '')) LIKE :t
+            OR UPPER(COALESCE(cliente.ruc, '')) LIKE :t
+            OR REPLACE(REPLACE(UPPER(COALESCE(persona.documento, '')), ' ', ''), '-', '') LIKE :d
+            OR REPLACE(REPLACE(COALESCE(persona.telefono, ''), ' ', ''), '-', '') LIKE :d)`,
+          { t, d },
+        );
+      }
+      if (params?.activo !== undefined && params?.activo !== null) {
+        qb.andWhere('cliente.activo = :activo', { activo: !!params.activo });
+      }
+      if (params?.id) {
+        qb.andWhere('cliente.id = :id', { id: Number(params.id) });
+      }
+      if (params?.soloCredito) {
+        qb.andWhere('cliente.credito = :cred', { cred: true });
+      }
+
+      const [clientes, total] = await qb.getManyAndCount();
+      const conCredito = clientes.filter((c) => c.credito && Number(c.limite_credito) > 0).map((c) => c.id);
+      const reservados = await reservadoWebPorClientes(dataSource.manager, conCredito);
+      // Lo que ya descuenta una liquidación aprobada no ocupa crédito (misma regla que el cobro).
+      const liberados = new Map<number, number>();
+      for (const id of conCredito) liberados.set(id, await comprometidoEnLiquidacion(dataSource.manager, id));
+      const items = clientes.map((c) => Object.assign(c, {
+        creditoDisponible: creditoDisponibleCliente(c, (reservados.get(c.id) || 0) - (liberados.get(c.id) || 0)),
+      }));
+      return { items, total };
+    } catch (error) {
+      console.error('Error getting clientes paginated:', error);
+      throw error;
+    }
+  });
+
   ipcMain.handle('get-cliente', async (_event: any, clienteId: number) => {
     try {
       const clienteRepository = dataSource.getRepository(Cliente);
@@ -820,8 +890,13 @@ export function registerPersonasHandlers(dataSource: DataSource, getCurrentUser:
       }
 
       await setEntityUserTracking(dataSource, cliente, currentUser?.id, true);
+      // El saldo se mueve sólo con ajustes atómicos (#190): un `save()` con el
+      // `saldoActual` leído arriba pisaría un cobro que entre en el medio
+      // (#350). TypeORM no escribe las columnas en `undefined`.
+      (cliente as any).saldoActual = undefined;
       const updatedCliente = await clienteRepository.save(cliente);
-      return { success: true, cliente: updatedCliente };
+      const saldo = await clienteRepository.findOne({ where: { id: clienteId }, select: ['id', 'saldoActual'] });
+      return { success: true, cliente: { ...updatedCliente, saldoActual: saldo?.saldoActual } };
     } catch (error) {
       console.error('Error updating cliente:', error);
       throw error;
@@ -841,6 +916,8 @@ export function registerPersonasHandlers(dataSource: DataSource, getCurrentUser:
 
       cliente.activo = false;
       await setEntityUserTracking(dataSource, cliente, currentUser?.id, true);
+      // Sin el saldo leído: no pisa un cobro concurrente (#350, ver update-cliente).
+      (cliente as any).saldoActual = undefined;
       await clienteRepository.save(cliente);
       return { success: true };
     } catch (error) {

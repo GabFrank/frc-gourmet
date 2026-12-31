@@ -32,6 +32,10 @@
    ├ Bonos                           card_giftcard  → ListBonosComponent                  [RRHH_BONO_OTORGAR]
    ├ Aguinaldos                      star           → ListAguinaldosComponent             [RRHH_LIQUIDACION_GENERAR]
    ├ Vacaciones                      beach_access   → ListVacacionesComponent             [RRHH_VACACION_GESTIONAR]
+   ├ ▾ Disciplina y reconocimiento   military_tech  (grupo `grp-rrhh-disciplina`, fase 2 DR)
+   │  ├ Registro de faltas y errores assignment_late→ RegistroDisciplinaComponent        [RRHH_DR_REGISTRAR]
+   │  ├ Aprobaciones y apelaciones  fact_check     → AprobacionesDisciplinaComponent     [RRHH_DR_APROBAR]
+   │  └ Configuración de disciplina tune           → ConfigDisciplinaComponent           [RRHH_DR_CONFIGURAR] (esConfig)
    ├ Feriados                        celebration    → ListFeriadosComponent               [RRHH_CONFIG_EDITAR]
    ├ Permisos                        verified_user  → ListPermisosComponent               [SISTEMA_PERMISO_GESTIONAR]
    └ Config RRHH                     tune           → ListConfiguracionRrhhComponent      [RRHH_CONFIG_EDITAR]
@@ -51,7 +55,8 @@
 ▾ Compras                            shopping_cart
    ├ Dashboard                       dashboard      → ComprasDashboardComponent           [COMPRAS_DASHBOARD_VER]
    ├ Compras                         shopping_cart  → ListComprasComponent                [COMPRAS_VER]
-   └ Importaciones IA                auto_awesome   → ListFacturaImportsComponent         [COMPRAS_IMPORTAR_FACTURA]
+   ├ Importaciones IA                auto_awesome   → ListFacturaImportsComponent         [COMPRAS_IMPORTAR_FACTURA]
+   └ (Configuración) Clases de ítem  label          → ListCompraItemClasesComponent       [COMPRAS_VER] (esConfig, #362)
 ▾ Financiero                         attach_money
    ├ Dashboard                       dashboard      → FinancieroDashboardComponent        [FINANCIERO_DASHBOARD_VER]
    ├ Cajas                           point_of_sale  → ListCajasComponent                  [FINANCIERO_CAJA_VER]
@@ -72,12 +77,15 @@
    ├ Backup y Restauración           backup         → BackupRestoreComponent              [SISTEMA_BACKUP]
    ├ Configurar IA                   auto_awesome   → IaConfigComponent                   [SISTEMA_CONFIGURAR_IA]
    ├ Configurar BD                   storage        → DbConfigComponent                   [SISTEMA_BD_CONFIGURAR]
-   └ Modo de operación              hub            → ModeConfigComponent                 [SISTEMA_MODO_CONFIGURAR]
+   ├ Modo de operación              hub            → ModeConfigComponent                 [SISTEMA_MODO_CONFIGURAR]
+   └ Diseño de tickets               receipt_long   → ListTicketDisenosComponent          [TICKETS_DISENAR] (esConfig, #374)
 ─────
 [Salir]                              exit_to_app    → logout()                            (sin permiso)
 ```
 
 ## Detalles
+
+- **Fuente de verdad del árbol:** `src/app/services/menu-tree.ts` (ítems con `id`, `permiso`, `esConfig`, `keywords`, `action`). Este dibujo puede atrasarse: ante la duda, leer ese archivo. Ítems agregados en nov 2026: «Clases de ítem» (Compras, #362) y «Diseño de tickets» (Configuración, #374).
 
 - Modo **collapsed (60px)**: solo iconos centrados. Modo **expanded (250px)**: iconos + título + paneles.
 - `isMenuExpanded` persiste durante la sesión (no en localStorage). `expandedMenu` controla qué panel está abierto (uno solo).
@@ -111,3 +119,12 @@ De izquierda a derecha:
 - **Controles de ventana custom** (`*ngIf="!isMacOS"`): minimizar / maximizar-restaurar / cerrar (vía IPC `window:*`).
 
 > El botón de notificaciones con `matBadge` está **comentado** en el template. El badge de notificaciones RRHH vive en el item "Notificaciones" del sidenav.
+
+> **Disciplina y reconocimiento** (RRHH): las cuatro pantallas viven en `src/app/pages/rrhh/disciplina/`
+> (ids de hoja `dr-registro`, `dr-aprobaciones`, `dr-resultados`, `dr-config`). La configuración tiene un acceso a
+> *Configuración RRHH* para `DR_TOPE_DESCUENTO_MENSUAL` y `DR_VOTACION_MIN_VOTANTES` (no se duplican).
+> Ver [../domains/rrhh-disciplina.md](../domains/rrhh-disciplina.md).
+> **Funciones y tareas** (RRHH): grupo `grp-rrhh-ft` en `src/app/services/menu-tree.ts` con dos hojas:
+> `ft-tablero` (*Tablero de tareas*, `RRHH_FT_VER_TODO`) y `ft-config` (*Configurar funciones y tareas*,
+> `RRHH_FT_CONFIGURAR`, `esConfig`). Pantallas en `src/app/pages/rrhh/funciones-tareas/`. En la PWA:
+> `/rrhh/mis-tareas` y `/rrhh/verificar-tareas`. Ver [domains/rrhh-funciones-tareas.md](../domains/rrhh-funciones-tareas.md).

@@ -33,6 +33,7 @@ import {
   pdfFooterPaginado,
 } from '../utils/pdf.utils';
 import { Empresa } from '../../src/app/database/entities/sistema/empresa.entity';
+import { ajustarSaldoCliente, ajustarSaldoCuentaBancaria } from '../utils/saldo-atomico.utils';
 
 /** Linea de corte punteada (para separar/recortar recibos en una hoja). */
 function lineaCorte(): any {
@@ -142,7 +143,7 @@ function calcEstadoCuota(monto: number, montoCobrado: number): CuentaPorCobrarCu
 }
 
 /** Cuotas pendientes/parciales (de CxC ACTIVO) de un cliente, vencimiento ASC. */
-async function getCuotasCobrablesCliente(manager: any, clienteId: number): Promise<any[]> {
+export async function getCuotasCobrablesCliente(manager: any, clienteId: number): Promise<any[]> {
   return manager.getRepository(CuentaPorCobrarCuota)
     .createQueryBuilder('cuota')
     .innerJoinAndSelect('cuota.cuentaPorCobrar', 'cpc')
@@ -152,6 +153,8 @@ async function getCuotasCobrablesCliente(manager: any, clienteId: number): Promi
     .andWhere('cuota.estado IN (:...est)', {
       est: [CuentaPorCobrarCuotaEstado.PENDIENTE, CuentaPorCobrarCuotaEstado.PARCIAL],
     })
+    // #381 G2a: las CPC de deudas entre empresas de la red se cobran desde la red, no en el cobro consolidado.
+    .andWhere('NOT EXISTS (SELECT 1 FROM red_deudas rd WHERE rd.cuenta_por_cobrar_id = cpc.id AND rd.manual_desde IS NULL)')
     .orderBy('cuota.fechaVencimiento', 'ASC')
     .addOrderBy('cuota.id', 'ASC')
     .getMany();
@@ -455,8 +458,7 @@ export function registerConveniosHandlers(
 
         // Reducir saldo del cliente
         if (clienteEntity) {
-          clienteEntity.saldoActual = +(Number(clienteEntity.saldoActual) - montoCliente).toFixed(2);
-          await queryRunner.manager.save(Cliente, clienteEntity);
+          clienteEntity.saldoActual = await ajustarSaldoCliente(queryRunner.manager, clienteEntity.id, -montoCliente);
         }
 
         // MovimientoCliente PAGO (agregado por cliente)
@@ -494,8 +496,7 @@ export function registerConveniosHandlers(
       if (fuente === CobroConsolidadoFuente.CUENTA_BANCARIA) {
         const cb = await queryRunner.manager.getRepository(CuentaBancaria).findOne({ where: { id: cuentaBancariaId } });
         if (!cb) throw new Error('Cuenta bancaria no encontrada');
-        cb.saldo = +(Number(cb.saldo) + totalGeneral).toFixed(2);
-        await queryRunner.manager.save(CuentaBancaria, cb);
+        cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, totalGeneral);
         await registrarMovimientoBancario(queryRunner.manager, dataSource, {
           cuentaBancariaId,
           tipo: MovimientoBancarioTipo.ENTRADA_MANUAL,

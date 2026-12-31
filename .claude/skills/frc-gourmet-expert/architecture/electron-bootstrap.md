@@ -44,7 +44,7 @@ app.on('activate')   // macOS
 
 ### Orden de registro de handlers
 
-Todos los `registerXxxHandlers(...)` viven en **una sola función**, `registerAllAppHandlers()` en `electron/utils/register-all-handlers.ts` (fuente única — ver [ipc-pattern.md](ipc-pattern.md#registro)). `main.ts` sólo la llama; **no tiene lista propia**. Los tests E2E llaman la misma función, así que la app real y los tests registran exactamente el mismo set (antes divergían → bug "handler no registrado en handlerRegistry").
+Todos los `registerXxxHandlers(...)` viven en **una sola función**, `registerAllAppHandlers()` en `electron/utils/register-all-handlers.ts` (fuente única — ver [ipc-pattern.md](ipc-pattern.md#2-handler-electron-main)). `main.ts` sólo la llama; **no tiene lista propia**. Los tests E2E llaman la misma función, así que la app real y los tests registran exactamente el mismo set (antes divergían → bug "handler no registrado en handlerRegistry").
 
 `installHandlerRegistry()` debe correr **antes** de `registerAllAppHandlers()` para capturar todos los canales en `handlerRegistry`. El orden dentro de la función es representativo (bloque real en `register-all-handlers.ts`):
 

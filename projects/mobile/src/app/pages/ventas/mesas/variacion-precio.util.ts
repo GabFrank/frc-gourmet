@@ -15,6 +15,8 @@ export interface SaborCalculo {
   costo: number;
   /** suma de adicionales del sabor, por unidad y SIN ponderar */
   adicTotal: number;
+  /** #244: parte de `adicTotal` de adicionales marcados «cobrar entero en media pizza» */
+  adicEntero?: number;
   /** parte de la pizza que ocupa (0.5 = mitad) */
   proporcion: number;
 }
@@ -78,8 +80,10 @@ export function etiquetaProporcion(proporciones: number[], idx: number): string 
  * - **Precio base**: `PROMEDIO` promedia los precios de los sabores elegidos;
  *   cualquier otro valor (default `MAYOR_PRECIO`) toma el más caro. No se
  *   pondera: el tamaño de la pizza es el mismo se divida como se divida.
- * - **Adicionales y costo**: SÍ se ponderan por proporción — un extra cargado en
- *   media pizza cuesta la mitad, igual que el desktop.
+ * - **Adicionales**: se ponderan por proporción (un extra en media pizza cuesta
+ *   la mitad), salvo los marcados «cobrar entero en media pizza» (#244), que van
+ *   completos. Igual que el desktop y la tienda.
+ * - **Costo**: se pondera por proporción.
  */
 export function calcularTotalesVariacion(
   sabores: SaborCalculo[],
@@ -93,7 +97,17 @@ export function calcularTotalesVariacion(
     estrategia === 'PROMEDIO'
       ? precios.reduce((a, b) => a + b, 0) / precios.length
       : Math.max(...precios);
-  const totalAdicionales = sabores.reduce((sum, s) => sum + s.adicTotal * s.proporcion, 0);
+  const totalAdicionales = sabores.reduce((sum, s) => sum + adicionalesEnSabor(s), 0);
   const costoCalculado = sabores.reduce((sum, s) => sum + s.costo * s.proporcion, 0);
   return { precioCalculado, totalAdicionales, costoCalculado };
+}
+
+/**
+ * #244: lo que suman los adicionales de un sabor: los marcados «entero» completos
+ * y el resto × proporción.
+ */
+export function adicionalesEnSabor(s: Pick<SaborCalculo, 'adicTotal' | 'adicEntero' | 'proporcion'>): number {
+  const total = Number(s.adicTotal) || 0;
+  const entero = Math.min(total, Math.max(0, Number(s.adicEntero) || 0));
+  return (total - entero) * (Number(s.proporcion) || 0) + entero;
 }

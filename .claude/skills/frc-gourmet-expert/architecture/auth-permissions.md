@@ -58,7 +58,7 @@ Persona (entidad raíz, datos personales)
 
 **Refresh tokens:** el modo server (Fastify + `@fastify/jwt`) emite access + refresh tokens. En modo `client`/PWA el access token va en `Authorization: Bearer` a `/api/rpc` y el shim hace refresh automático ante 401.
 
-**Validación en backend:** en modo server, el `jwt.verify` corre en el middleware de Fastify y el usuario del token se propaga vía `withRequestUser(...)` (AsyncLocalStorage) a los handlers. En desktop standalone el handler confía en `getCurrentUser()` del main process. En ambos casos, los handlers sensibles **revalidan permisos** (`ensurePermission`).
+**Validación en backend:** en modo server, el `jwt.verify` corre en el middleware de Fastify y el usuario del token se propaga vía `withRequestUser(...)` (AsyncLocalStorage) a los handlers; desde #356 el `getCurrentUser` que recibe cada handler ya devuelve ese usuario del request (ver «getCurrentUser» abajo). En desktop standalone, IPC local y schedulers (sin request) devuelve el usuario global del main process. En ambos casos, los handlers sensibles **revalidan permisos** (`ensurePermission`).
 
 ## Contraseña temporal (`mustChangePassword`)
 
@@ -156,6 +156,8 @@ El rol ADMINISTRADOR se auto-sincroniza con todos los permisos al arranque, así
 Los handlers sensibles **SÍ** validan permisos del usuario efectivo vía `ensurePermission(dataSource, getCurrentUser, 'CODIGO')` / `checkPermission(...)` (`electron/utils/auth.utils.ts`). El frontend ya no es la única frontera. Detalles:
 - **Cache** de permisos por usuario con TTL 30s (un cambio de rol surte efecto en ≤30s).
 - **`withRequestUser` (AsyncLocalStorage):** en modo server el rpc-router envuelve cada invocación con el usuario del JWT; `checkPermission` lee de ahí primero, cayendo a `getCurrentUser()` en standalone/desktop.
+- **Usuario efectivo en los handlers (#356, nov 2026):** `registerAllAppHandlers` (`electron/utils/register-all-handlers.ts`) envuelve una sola vez `getCurrentUser = () => getEffectiveUser(rawGetCurrentUser)` y se lo pasa a todos los `register*Handlers`. `getEffectiveUser` (`electron/utils/auth.utils.ts`) devuelve el usuario del request (AsyncLocalStorage) o, sin request, el global. Antes, un handler llamado por HTTP veía al usuario logueado en la **consola del servidor**: `createdBy`/`updatedBy` y los chequeos manuales (`get-gasto`, `get-vale`, pago consolidado) quedaban a nombre equivocado. Registros viejos no se corrigieron. Test: `npm run test:usuario-efectivo`.
+- **`/api/rpc` fail-closed por usuario (#358):** con `dataSource`, el rpc-router relee el usuario del token en cada llamada: token sin `id` → 401 `NO AUTENTICADO: token sin usuario`; error de BD → 503 `NO SE PUDO VERIFICAR EL USUARIO, REINTENTE`; usuario inexistente o `activo=false` → 401 `NO AUTENTICADO: usuario inexistente o inactivo`. `login`, `logout` y `restoreSession` están en `BLOCKED_CHANNELS` (403 por HTTP; la sesión HTTP va por `/api/auth/*`). En `/api/auth/refresh` un usuario inactivo pierde todos sus refresh tokens (`revokeAllForUser`) y recibe 401. Sigue siendo default-allow + deny-list para los canales: la frontera por canal es `ensurePermission`.
 - `clearPermissionCache(usuarioId?)` invalida manualmente.
 
 > Riesgo residual: el IPC `setCurrentUser` sigue existiendo y un usuario autenticado podría intentar spoofear a otro. Mitigado porque cada handler revalida permisos contra el usuario efectivo. Ver [reference/known-bugs.md](../reference/known-bugs.md).
@@ -186,6 +188,10 @@ propiedades `undefined` al calcular el diff del UPDATE. Está verificado en
 `npm run test:sin-fuga-datos` (asserts 5, 5b y 5c), que es también la garantía de no-regresión de
 todo lo anterior.
 
+## Usuario «Sistema / Online» en rutas públicas (#365, nov 2026)
+
+`/pub/rpc` (tienda online, menú QR, pedidos de clientes sin login de staff) corre dentro de `comoSistemaOnline()` = `withRequestUser(sistema, fn)` (`electron/server/public-routes.ts`). El usuario sale de `getUsuarioSistemaOnline(ds)` (`electron/utils/usuario-sistema.utils.ts`): nickname `SISTEMA_ONLINE` (`NICKNAME_SISTEMA_ONLINE`), persona «SISTEMA / ONLINE», **inactivo, sin roles**, clave aleatoria nunca guardada; se crea al primer uso (sin migración), se cachea (reintenta a los 30 s si falla) y se autocorrige si alguien lo activa o le asigna roles. Efectos: lo que crea un comensal o cliente online queda con `created_by = SISTEMA_ONLINE`, y cualquier `ensurePermission` dentro de una ruta pública **falla** en vez de heredar los permisos de quien esté en la consola. Si no se puede resolver el usuario, `/pub/rpc` responde 503 `servicio_no_disponible`; una `op` desconocida no lo resuelve.
+
 ## Auth Guard
 
 `src/app/guards/auth.guard.ts`:
@@ -201,6 +207,8 @@ canActivate(route, state): boolean {
 Sólo chequea login, no permisos. Aplicado al routing (que sólo es `/login`, así que técnicamente no protege nada — la app entera está bloqueada vía `*ngIf="isAuthenticated"` en `app.component.html`).
 
 ## getCurrentUser (main process)
+
+> Desde #356 los handlers **no** reciben esta función cruda: reciben `() => getEffectiveUser(rawGetCurrentUser)`, que prioriza el usuario del request HTTP. Lo de abajo describe el global, que sólo vale sin request (desktop standalone, IPC local, schedulers).
 
 ```typescript
 // main.ts líneas 69-78
