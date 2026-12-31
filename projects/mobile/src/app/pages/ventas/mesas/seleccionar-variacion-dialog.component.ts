@@ -73,6 +73,8 @@ interface SaborVM {
   ingredientesRemovidos: number[];
   ingredientesIntercambiados: { recetaIngredienteId: number; reemplazoProductoId: number }[];
   adicTotal: number;
+  /** #244: parte de adicTotal que se cobra entera aunque el sabor sea una fracción */
+  adicEntero?: number;
   /** true si tiene alguna personalización cargada (muestra el ✓) */
   personalizado: boolean;
   /** etiqueta de porción pre-computada: `1/2`, `60%`, o vacío si es único */
@@ -459,6 +461,7 @@ export class SeleccionarVariacionDialogComponent implements OnInit {
     s.ingredientesRemovidos = [];
     s.ingredientesIntercambiados = [];
     s.adicTotal = 0;
+    s.adicEntero = 0;
     s.personalizado = false;
   }
 
@@ -494,6 +497,7 @@ export class SeleccionarVariacionDialogComponent implements OnInit {
     s.ingredientesRemovidos = res.ingredientesRemovidos || [];
     s.ingredientesIntercambiados = res.ingredientesIntercambiados || [];
     s.adicTotal = res.precioAdicionalTotal;
+    s.adicEntero = res.precioAdicionalEntero || 0;
     s.personalizado =
       s.adicionales.length > 0 ||
       s.observaciones.length > 0 ||

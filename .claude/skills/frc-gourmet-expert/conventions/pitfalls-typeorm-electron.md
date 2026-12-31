@@ -197,8 +197,7 @@ Verificado sobre una BD creada con las migraciones del repo:
 SELECT id FROM ventas WHERE created_at >= '2026-08-01T00:00:00.000Z';  -- []  ← se pierde
 ```
 
-En **Postgres no pasa**: la columna es `timestamp` nativo y el driver parsea el ISO.
-O sea que el bug sólo se ve en standalone, que es el despliegue default.
+En **Postgres también fallaba** (#317, corregido en PR #345): las columnas son `timestamp without time zone` y guardan la hora local del proceso; un literal ISO con `Z` pierde la zona al compararse y el límite se corre +3 h en America/Asuncion. Por eso `fechaParamSql` devuelve en Postgres la hora local sin zona (`YYYY-MM-DD HH:mm:ss.SSS`) y en SQLite el ISO UTC con espacio. Supone que Node corre en la misma zona con que se guardaron los datos. Test: `npm run test:fecha-param-pg` (se saltea solo si no hay Postgres). #345 también pasó por `fechaParamSql` el `toISOString()` de `ingresoEgresoRango` (`reportes-finanzas.helper.ts`). **Deuda:** los vencimientos de cheques todavía comparan `toISOString()` contra columnas `date`.
 
 **Regla:** todo parámetro de fecha que se compare contra una columna
 `datetime`/`timestamp` en SQL crudo pasa por
@@ -526,3 +525,13 @@ El `z-index` es necesario porque el ripple (`.mat-mdc-button-persistent-ripple`)
 es el otro absolute del botón. Y ojo con `overflow: hidden` en el botón: el
 badge tiene que caer **por dentro** del borde, no montado encima como haría
 matBadge.
+
+## Saldos: nunca `save()` de la entidad entera con el saldo leído — ajustes atómicos (#190/#350, nov 2026)
+
+`cuentas_bancarias.saldo`, `cuentas_bancarias.saldo_reservado` y `clientes.saldo_actual` se cambian **sólo** con los helpers de `electron/utils/saldo-atomico.utils.ts`: `ajustarSaldoCuentaBancaria`, `ajustarSaldoReservadoCuentaBancaria(…, {minCero})` y `ajustarSaldoCliente`. Hacen `UPDATE … SET col = ROUND(col + delta, 2), updated_at = …` y devuelven el saldo nuevo. Usar el `manager` de la transacción.
+
+- No hacer `save()` de la entidad después del ajuste: reescribe con el valor viejo la otra columna de saldo o un cobro concurrente (read-modify-write; en Postgres se perdían movimientos).
+- Para guardar otros campos de una entidad con saldo: poner el saldo en `undefined` antes del `save()` y releer (`update-cliente`, `delete-cliente`, `update-cuenta-bancaria`, `delete-cuenta-bancaria`; #350).
+- Un SET absoluto (`recalcular-saldo-cliente`) va en transacción con `SELECT … FOR UPDATE` del cliente en Postgres.
+- La guardia estática de `npm run test:saldos-atomicos` frena que reaparezcan `+=`/`-=` sobre saldos o un `save()` tras el ajuste.
+- `caja_mayor_saldos` sigue con `actualizarSaldoCajaMayor` (caja-mayor-utils.ts).

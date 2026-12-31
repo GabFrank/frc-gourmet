@@ -106,6 +106,7 @@
           <mat-menu #m="matMenu">
             <button mat-menu-item (click)="verDetalle(r)"><mat-icon>visibility</mat-icon><span>Ver detalle</span></button>
             <button mat-menu-item (click)="cancelar(r)" *ngIf="r.estado === 'ACTIVO'"><mat-icon>block</mat-icon><span>Cancelar</span></button>
+            <button mat-menu-item (click)="reactivar(r)" *ngIf="r.estado === 'CANCELADO' && !(+r.montoCobrado > 0)"><mat-icon>restore</mat-icon><span>Reactivar</span></button>
           </mat-menu>
         </td>
       </ng-container>

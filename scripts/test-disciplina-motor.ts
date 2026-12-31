@@ -128,7 +128,7 @@ caso('votación ponderada (peso 2) y SI_NO normalizado', () => {
   let a: AgregadoVoto | null = null;
   a = acumular(a, { tipo: 'ESCALA', valor: 10 }, 2); // Fermina pesa 2
   a = acumular(a, { tipo: 'ESCALA', valor: 4 }, 1);
-  eq(a, { sumaPonderada: 24, sumaPesos: 3, cantidad: 2, conteoSi: 0, conteoNo: 0 });
+  eq(a, { sumaPonderada: 24, sumaPesos: 3, sumaSimple: 14, cantidad: 2, conteoSi: 0, conteoNo: 0 });
   let sn: AgregadoVoto | null = null;
   sn = acumular(sn, { tipo: 'SI_NO', valor: true }, 2);
   sn = acumular(sn, { tipo: 'SI_NO', valor: false }, 1);

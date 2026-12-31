@@ -67,6 +67,13 @@
                 <p class="help-text">Los adicionales inactivos no aparecerán en las opciones</p>
               </div>
 
+              <div class="checkbox-field">
+                <mat-checkbox formControlName="cobroEnteroEnFraccion" color="primary">
+                  Cobrar entero en media pizza (o cualquier fracción)
+                </mat-checkbox>
+                <p class="help-text">Marcado: en una pizza de varios sabores se cobra el precio completo (ej. borde relleno). Sin marcar: se cobra la parte del sabor (mitad → 50 %).</p>
+              </div>
+
               <!-- ✅ NUEVO: Campo para Receta con PaginatedDropdown -->
               <div class="receta-field">
                 <app-paginated-dropdown
@@ -172,6 +179,7 @@
                 <td mat-cell *matCellDef="let adicional">
                   <div class="adicional-info">
                     <span class="adicional-nombre">{{adicional.nombre}}</span>
+                    <span class="adicional-entero" *ngIf="adicional.cobroEnteroEnFraccion">· ENTERO EN MEDIA PIZZA</span>
                   </div>
                 </td>
               </ng-container>

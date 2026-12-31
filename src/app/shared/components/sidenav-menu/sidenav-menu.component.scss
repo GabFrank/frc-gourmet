@@ -14,7 +14,22 @@ $icon-size: 20px;
 $icon-gap: 12px;
 $item-pad-x: 12px;
 $row-height: 44px;
+$row-pad-y: 6px;
 $level-indent: 10px;
+
+// Nombre largo (#360): hasta 2 líneas y recién ahí «…»; el nombre completo
+// queda en el tooltip ([title]). La fila crece solo si hace falta.
+@mixin titulo-dos-lineas {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 16px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 :host {
   display: block;
@@ -22,7 +37,10 @@ $level-indent: 10px;
 
 // ── Ítems hoja (mat-list-item) ──
 :host ::ng-deep a.mat-mdc-list-item {
-  height: $row-height;
+  height: auto;
+  min-height: $row-height;
+  padding-top: $row-pad-y;
+  padding-bottom: $row-pad-y;
   padding-left: $item-pad-x;
   padding-right: 6px;
 
@@ -44,27 +62,40 @@ $level-indent: 10px;
     overflow: visible; // que el glifo no se recorte
   }
 
-  // Texto: usa el ancho restante; elipsis solo si realmente no entra.
+  // Texto: usa el ancho restante; dos líneas y elipsis solo si igual no entra.
   .mdc-list-item__primary-text {
     font-size: 13px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    @include titulo-dos-lineas;
+  }
+
+  // MDC agrega pseudo-elementos de línea base que fijan la altura del texto.
+  .mdc-list-item__primary-text::before,
+  .mdc-list-item__primary-text::after {
+    display: none;
+  }
+
+  .mdc-list-item__content {
+    align-self: center;
   }
 }
 
 // ── Hoja de nivel superior (Dashboard, etc.) ──
 .nav-list-item {
-  height: $row-height;
-  padding: 0 $item-pad-x;
+  height: auto;
+  min-height: $row-height;
+  padding: $row-pad-y $item-pad-x;
   display: flex;
   align-items: center;
 }
 
 // ── Header de rama (grupo) ──
-.nav-panel-header {
-  height: $row-height;
-  padding: 0 $item-pad-x;
+// El tema de Material fija 48/64 px (colapsado/expandido): se pisa con
+// min-height para que un título de dos líneas haga crecer la fila.
+.nav-panel-header,
+.nav-panel-header.mat-expanded {
+  height: auto;
+  min-height: $row-height;
+  padding: $row-pad-y $item-pad-x;
 }
 
 // El contenido del header no debe correr por debajo del chevron de expandir:
@@ -92,9 +123,8 @@ $level-indent: 10px;
 
   .nav-title {
     font-size: 13px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: 0;
+    @include titulo-dos-lineas;
   }
 
   // Modo mini (sidenav colapsado): iconos centrados, sin margen.

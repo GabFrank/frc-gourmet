@@ -54,6 +54,7 @@ import { dispatchEvento } from '../services/notificacion.service';
 import { selectUsuarioPublico } from '../utils/select-usuario-publico.util';
 import { dispararEventoFt } from '../services/funciones-tareas/eventos';
 import { FtEvento, FtEventoCaja } from '../../src/app/database/entities/rrhh/funciones-tareas/ft.enums';
+import { ajustarSaldoCuentaBancaria } from '../utils/saldo-atomico.utils';
 
 // Alias local para mantener firma legacy de actualizarSaldo
 const actualizarSaldo = actualizarSaldoCajaMayor;
@@ -112,6 +113,11 @@ async function notificarCierreCajaMayor(dataSource: DataSource, cajaId: number):
     console.warn('[caja-mayor] no se pudo notificar el cierre:', (e as Error).message);
   }
 }
+
+// #350: campos que update-caja-mayor no acepta (tienen su propio flujo o los pone el sistema).
+const CAJA_MAYOR_CAMPOS_NO_EDITABLES = [
+  'estado', 'fechaApertura', 'fechaCierre', 'responsable', 'activo', 'saldos', 'movimientos',
+];
 
 export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser: () => Usuario | null) {
 
@@ -175,8 +181,7 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
     if (op.tipoOperacion === TipoOperacionFinanciera.DEPOSITO_BANCARIO && op.cuentaBancariaDestino) {
       const cb = await cbRepo.findOne({ where: { id: op.cuentaBancariaDestino.id } });
       if (cb) {
-        cb.saldo = Number(cb.saldo) - Number(op.montoDestino || 0);
-        await queryRunner.manager.save(CuentaBancaria, cb);
+        cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, -(Number(op.montoDestino || 0)));
         await registrarMovimientoBancario(queryRunner.manager, dataSource, {
           cuentaBancariaId: cb.id,
           tipo: MovimientoBancarioTipo.AJUSTE_NEGATIVO,
@@ -188,8 +193,7 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
     } else if (op.tipoOperacion === TipoOperacionFinanciera.RETIRO_BANCARIO && op.cuentaBancariaOrigen) {
       const cb = await cbRepo.findOne({ where: { id: op.cuentaBancariaOrigen.id } });
       if (cb) {
-        cb.saldo = Number(cb.saldo) + Number(op.montoOrigen || 0);
-        await queryRunner.manager.save(CuentaBancaria, cb);
+        cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, Number(op.montoOrigen || 0));
         await registrarMovimientoBancario(queryRunner.manager, dataSource, {
           cuentaBancariaId: cb.id,
           tipo: MovimientoBancarioTipo.AJUSTE_POSITIVO,
@@ -203,8 +207,7 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
       if (op.cuentaBancariaOrigen) {
         const cbO = await cbRepo.findOne({ where: { id: op.cuentaBancariaOrigen.id } });
         if (cbO) {
-          cbO.saldo = Number(cbO.saldo) + Number(op.montoOrigen || 0);
-          await queryRunner.manager.save(CuentaBancaria, cbO);
+          cbO.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cbO.id, Number(op.montoOrigen || 0));
           await registrarMovimientoBancario(queryRunner.manager, dataSource, {
             cuentaBancariaId: cbO.id,
             tipo: MovimientoBancarioTipo.AJUSTE_POSITIVO,
@@ -217,8 +220,7 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
       if (op.cuentaBancariaDestino) {
         const cbD = await cbRepo.findOne({ where: { id: op.cuentaBancariaDestino.id } });
         if (cbD) {
-          cbD.saldo = Number(cbD.saldo) - Number(op.montoDestino || 0);
-          await queryRunner.manager.save(CuentaBancaria, cbD);
+          cbD.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cbD.id, -(Number(op.montoDestino || 0)));
           await registrarMovimientoBancario(queryRunner.manager, dataSource, {
             cuentaBancariaId: cbD.id,
             tipo: MovimientoBancarioTipo.AJUSTE_NEGATIVO,
@@ -263,11 +265,22 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
     try {
       await ensurePermission(dataSource, getCurrentUser, 'FINANCIERO_CAJA_GESTIONAR');
       const repo = dataSource.getRepository(CajaMayor);
+      // #350: solo los campos de alta; id, estado, fechas, activo y saldos los pone el sistema.
+      const nombre = String(data?.nombre ?? '').trim().toUpperCase();
+      if (!nombre) throw new Error('El nombre de la caja mayor es obligatorio');
+      if (nombre.length > 100) throw new Error('El nombre de la caja mayor admite hasta 100 caracteres');
+      let responsable: Usuario | null = null;
+      if (data?.responsable?.id != null) {
+        responsable = await dataSource.getRepository(Usuario).findOneBy({ id: Number(data.responsable.id) });
+        if (!responsable) throw new Error(`Usuario responsable ID ${data.responsable.id} no existe`);
+      }
       const entity = repo.create({
-        ...data,
+        nombre,
+        descripcion: data?.descripcion ? String(data.descripcion).trim().toUpperCase() : null,
+        ...(responsable ? { responsable } : {}),
         fechaApertura: new Date(),
         estado: CajaMayorEstado.ABIERTA,
-      });
+      } as any);
       await setEntityUserTracking(dataSource, entity, getCurrentUser()?.id, false);
       const saved: any = await repo.save(entity);
       // Funciones y Tareas: post-commit, nunca lanza ni demora la apertura.
@@ -285,30 +298,78 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
       const repo = dataSource.getRepository(CajaMayor);
       const entity = await repo.findOneBy({ id });
       if (!entity) throw new Error(`Caja Mayor ID ${id} not found`);
-      repo.merge(entity, data);
-      await setEntityUserTracking(dataSource, entity, getCurrentUser()?.id, true);
-      return await repo.save(entity);
+      // #350: solo nombre y descripcion. Estado, fechas, responsable y saldos tienen su propio flujo
+      // (el cierre va por cerrar-caja-mayor, con validacion).
+      // Clientes de versiones anteriores cerraban con update({estado:'CERRADA', fechaCierre}):
+      // ese caso exacto pasa por el cierre validado (con la hora del servidor).
+      const claves = Object.keys(data || {}).filter((k) => data[k] !== undefined);
+      if (data?.estado === CajaMayorEstado.CERRADA && claves.every((k) => k === 'estado' || k === 'fechaCierre')) {
+        console.warn(`[caja-mayor] cierre por update-caja-mayor (cliente viejo) → cierre validado, caja ${id}`);
+        return await cerrarCajaMayorValidado(id);
+      }
+      const prohibidos = CAJA_MAYOR_CAMPOS_NO_EDITABLES.filter((k) => data && data[k] !== undefined);
+      if (data && data.id !== undefined && Number(data.id) !== Number(id)) prohibidos.push('id');
+      if (prohibidos.length) {
+        throw new Error(`CAMPO_NO_EDITABLE: ${prohibidos.join(', ')}. Para cerrar la caja mayor use «Cerrar caja mayor».`);
+      }
+      const cambios: any = {};
+      if (data && data.nombre !== undefined) {
+        const nombre = String(data.nombre ?? '').trim().toUpperCase();
+        if (!nombre) throw new Error('El nombre de la caja mayor es obligatorio');
+        if (nombre.length > 100) throw new Error('El nombre de la caja mayor admite hasta 100 caracteres');
+        cambios.nombre = nombre;
+      }
+      if (data && data.descripcion !== undefined) {
+        const descripcion = data.descripcion == null ? '' : String(data.descripcion).trim().toUpperCase();
+        if (descripcion.length > 255) throw new Error('La descripcion de la caja mayor admite hasta 255 caracteres');
+        cambios.descripcion = descripcion || null;
+      }
+      if (!Object.keys(cambios).length) return entity;
+      const usuarioId = getEffectiveUser(getCurrentUser)?.id;
+      if (usuarioId) cambios.updatedBy = { id: usuarioId };
+      await repo.update(id, cambios);
+      return await repo.findOneBy({ id });
     } catch (error) {
       console.error(`Error updating caja mayor ID ${id}:`, error);
       throw error;
     }
   });
 
+  // #350: el cierre se valida y es atomico (solo una ABIERTA y activa pasa a CERRADA, una sola vez).
+  const cerrarCajaMayorValidado = async (id: number) => {
+    const repo = dataSource.getRepository(CajaMayor);
+    const entity = await repo.findOneBy({ id });
+    if (!entity) throw new Error(`Caja Mayor ID ${id} not found`);
+    const motivo = (c: CajaMayor) => c.activo === false
+      ? 'CAJA_MAYOR_INACTIVA: la caja mayor esta desactivada'
+      : 'CAJA_MAYOR_YA_CERRADA: la caja mayor ya esta cerrada';
+    if (entity.activo === false || entity.estado !== CajaMayorEstado.ABIERTA) throw new Error(motivo(entity));
+    const usuarioId = getEffectiveUser(getCurrentUser)?.id;
+    const res = await dataSource.createQueryBuilder()
+      .update(CajaMayor)
+      .set({
+        estado: CajaMayorEstado.CERRADA,
+        fechaCierre: new Date(),
+        ...(usuarioId ? { updatedBy: { id: usuarioId } } : {}),
+      } as any)
+      .where({ id, estado: CajaMayorEstado.ABIERTA, activo: true })
+      .execute();
+    if (!res.affected) {
+      const ahora = await repo.findOneBy({ id });
+      throw new Error(motivo(ahora || entity));
+    }
+    const saved = await repo.findOneBy({ id });
+    // Notificar el cierre (no bloquea ni rompe el cierre si falla el envio).
+    notificarCierreCajaMayor(dataSource, id).catch(() => undefined);
+    // Funciones y Tareas: post-commit, nunca lanza ni demora el cierre.
+    dispararEventoFt(dataSource, FtEvento.CAJA_CERRADA, id, FtEventoCaja.MAYOR, usuarioId);
+    return saved;
+  };
+
   ipcMain.handle('cerrar-caja-mayor', async (_event: any, id: number) => {
     try {
       await ensurePermission(dataSource, getCurrentUser, 'FINANCIERO_CAJA_GESTIONAR');
-      const repo = dataSource.getRepository(CajaMayor);
-      const entity = await repo.findOneBy({ id });
-      if (!entity) throw new Error(`Caja Mayor ID ${id} not found`);
-      entity.estado = CajaMayorEstado.CERRADA;
-      entity.fechaCierre = new Date();
-      await setEntityUserTracking(dataSource, entity, getCurrentUser()?.id, true);
-      const saved = await repo.save(entity);
-      // Notificar el cierre (no bloquea ni rompe el cierre si falla el envio).
-      notificarCierreCajaMayor(dataSource, id).catch(() => undefined);
-      // Funciones y Tareas: post-commit, nunca lanza ni demora el cierre.
-      dispararEventoFt(dataSource, FtEvento.CAJA_CERRADA, id, FtEventoCaja.MAYOR, getCurrentUser()?.id);
-      return saved;
+      return await cerrarCajaMayorValidado(id);
     } catch (error) {
       console.error(`Error cerrando caja mayor ID ${id}:`, error);
       throw error;
@@ -882,6 +943,12 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
           `Anular desde el modulo de Liquidaciones de Sueldo (revierte vales, cuotas CPP, aguinaldos y comisiones).`
         );
       }
+      if (original.aguinaldoId) {
+        throw new Error(
+          `Este movimiento corresponde al aguinaldo #${original.aguinaldoId}. ` +
+          `Anular el pago desde RRHH → Aguinaldos (lo vuelve a APROBADO).`
+        );
+      }
       if (original.cuentaPorPagarCuotaId) {
         throw new Error(
           `Este movimiento corresponde al pago/cobro de la cuota CPP #${original.cuentaPorPagarCuotaId}. ` +
@@ -1290,8 +1357,7 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
         const cbRepo = queryRunner.manager.getRepository(CuentaBancaria);
         const cb = await cbRepo.findOne({ where: { id: cuentaBancariaId } });
         if (!cb) throw new Error(`CuentaBancaria ${cuentaBancariaId} no encontrada`);
-        cb.saldo = Number(cb.saldo) - monto;
-        await queryRunner.manager.save(CuentaBancaria, cb);
+        cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, -monto);
         await registrarMovimientoBancario(queryRunner.manager, dataSource, {
           cuentaBancariaId,
           tipo: MovimientoBancarioTipo.SALIDA_MANUAL,
@@ -1371,8 +1437,7 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
       if (esBanco) {
         const cb = await queryRunner.manager.findOne(CuentaBancaria, { where: { id: Number(cuentaBancariaId) } });
         if (!cb) throw new Error(`Cuenta bancaria ${cuentaBancariaId} no encontrada`);
-        cb.saldo = Number(cb.saldo) - montoBanco;
-        await queryRunner.manager.save(CuentaBancaria, cb);
+        cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, -montoBanco);
         await registrarMovimientoBancario(queryRunner.manager, dataSource, {
           cuentaBancariaId: Number(cuentaBancariaId),
           tipo: MovimientoBancarioTipo.SALIDA_MANUAL,
@@ -1422,8 +1487,7 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
           const cb = await queryRunner.manager.findOne(CuentaBancaria, { where: { id: cbId } });
           if (cb) {
             const montoBanco = Number(gasto.montoCuentaBancaria) > 0 ? Number(gasto.montoCuentaBancaria) : Number(gasto.monto);
-            cb.saldo = Number(cb.saldo) + montoBanco;
-            await queryRunner.manager.save(CuentaBancaria, cb);
+            cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, montoBanco);
             await registrarMovimientoBancario(queryRunner.manager, dataSource, {
               cuentaBancariaId: cb.id,
               tipo: MovimientoBancarioTipo.AJUSTE_POSITIVO,
@@ -1522,8 +1586,7 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
         const cbOld = await queryRunner.manager.findOne(CuentaBancaria, { where: { id: gasto.cuentaBancariaId } });
         if (cbOld) {
           const montoBancoOld = Number(gasto.montoCuentaBancaria) > 0 ? Number(gasto.montoCuentaBancaria) : Number(gasto.monto);
-          cbOld.saldo = Number(cbOld.saldo) + montoBancoOld;
-          await queryRunner.manager.save(CuentaBancaria, cbOld);
+          cbOld.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cbOld.id, montoBancoOld);
           await registrarMovimientoBancario(queryRunner.manager, dataSource, {
             cuentaBancariaId: gasto.cuentaBancariaId,
             tipo: MovimientoBancarioTipo.AJUSTE_POSITIVO,
@@ -1599,8 +1662,7 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
       if (esBanco) {
         const cbNew = await queryRunner.manager.findOne(CuentaBancaria, { where: { id: Number(cuentaBancariaId) } });
         if (!cbNew) throw new Error(`Cuenta bancaria ${cuentaBancariaId} no encontrada`);
-        cbNew.saldo = Number(cbNew.saldo) - montoBancoNew;
-        await queryRunner.manager.save(CuentaBancaria, cbNew);
+        cbNew.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cbNew.id, -montoBancoNew);
         await registrarMovimientoBancario(queryRunner.manager, dataSource, {
           cuentaBancariaId: Number(cuentaBancariaId),
           tipo: MovimientoBancarioTipo.SALIDA_MANUAL,
@@ -2219,8 +2281,7 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
         const cbRepo = queryRunner.manager.getRepository(CuentaBancaria);
         const cb = await cbRepo.findOne({ where: { id: cuentaBancariaId } });
         if (!cb) throw new Error(`CuentaBancaria ${cuentaBancariaId} no encontrada`);
-        cb.saldo = Number(cb.saldo) + monto;
-        await queryRunner.manager.save(CuentaBancaria, cb);
+        cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, monto);
         await registrarMovimientoBancario(queryRunner.manager, dataSource, {
           cuentaBancariaId,
           tipo: MovimientoBancarioTipo.ENTRADA_MANUAL,
@@ -2298,8 +2359,7 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
         const cbRepo = queryRunner.manager.getRepository(CuentaBancaria);
         const cb = await cbRepo.findOne({ where: { id: entrada.cuentaBancaria.id } });
         if (cb) {
-          cb.saldo = Number(cb.saldo) - Number(entrada.monto);
-          await queryRunner.manager.save(CuentaBancaria, cb);
+          cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, -(Number(entrada.monto)));
           await registrarMovimientoBancario(queryRunner.manager, dataSource, {
             cuentaBancariaId: entrada.cuentaBancaria.id,
             tipo: MovimientoBancarioTipo.AJUSTE_NEGATIVO,
@@ -2545,8 +2605,7 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
           const cbRepo = queryRunner.manager.getRepository(CuentaBancaria);
           const cb = await cbRepo.findOne({ where: { id: data.cuentaBancariaDestinoId } });
           if (!cb) throw new Error(`Cuenta bancaria destino ${data.cuentaBancariaDestinoId} no encontrada`);
-          cb.saldo = Number(cb.saldo) + Number(data.montoDestino);
-          await queryRunner.manager.save(CuentaBancaria, cb);
+          cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, Number(data.montoDestino));
           await registrarMovimientoBancario(queryRunner.manager, dataSource, {
             cuentaBancariaId: data.cuentaBancariaDestinoId,
             tipo: MovimientoBancarioTipo.ENTRADA_MANUAL,
@@ -2562,8 +2621,7 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
           const cbRepo = queryRunner.manager.getRepository(CuentaBancaria);
           const cb = await cbRepo.findOne({ where: { id: data.cuentaBancariaOrigenId } });
           if (!cb) throw new Error(`Cuenta bancaria origen ${data.cuentaBancariaOrigenId} no encontrada`);
-          cb.saldo = Number(cb.saldo) - Number(data.montoOrigen);
-          await queryRunner.manager.save(CuentaBancaria, cb);
+          cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, -(Number(data.montoOrigen)));
           await registrarMovimientoBancario(queryRunner.manager, dataSource, {
             cuentaBancariaId: data.cuentaBancariaOrigenId,
             tipo: MovimientoBancarioTipo.SALIDA_MANUAL,
@@ -2639,8 +2697,7 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
           if (!cbDestino) throw new Error(`Cuenta bancaria destino ${data.cuentaBancariaDestinoId} no encontrada`);
 
           // Débito en origen
-          cbOrigen.saldo = Number(cbOrigen.saldo) - Number(data.montoOrigen);
-          await queryRunner.manager.save(CuentaBancaria, cbOrigen);
+          cbOrigen.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cbOrigen.id, -(Number(data.montoOrigen)));
           await registrarMovimientoBancario(queryRunner.manager, dataSource, {
             cuentaBancariaId: data.cuentaBancariaOrigenId,
             tipo: MovimientoBancarioTipo.SALIDA_MANUAL,
@@ -2650,8 +2707,7 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
           });
 
           // Crédito en destino
-          cbDestino.saldo = Number(cbDestino.saldo) + Number(data.montoDestino);
-          await queryRunner.manager.save(CuentaBancaria, cbDestino);
+          cbDestino.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cbDestino.id, Number(data.montoDestino));
           await registrarMovimientoBancario(queryRunner.manager, dataSource, {
             cuentaBancariaId: data.cuentaBancariaDestinoId,
             tipo: MovimientoBancarioTipo.ENTRADA_MANUAL,
@@ -2912,6 +2968,8 @@ export function registerCajaMayorHandlers(dataSource: DataSource, getCurrentUser
         .addSelect('cuota.monto', 'monto')
         .addSelect('cuota.montoCobrado', 'montoCobrado')
         .where("cuota.estado IN ('PENDIENTE', 'PARCIAL')")
+        // #322: CPC canceladas antes del arreglo conservan cuotas PENDIENTE.
+        .andWhere("cpc.estado = 'ACTIVO'")
         .getRawMany();
 
       const grupos = new Map<number, {

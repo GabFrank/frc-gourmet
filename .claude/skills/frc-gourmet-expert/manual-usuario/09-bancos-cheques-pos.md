@@ -21,6 +21,8 @@ Crear cada cuenta:
 | **Saldo reservado** | Cheques diferidos emitidos pero no cobrados. |
 | **Saldo futuro** | Suma de `montoEsperado` de acreditaciones POS pendientes (estado PENDIENTE). |
 
+> **El saldo no se edita a mano (desde nov 2026):** el saldo inicial se carga sólo al crear la cuenta; al editarla, «Saldo actual» aparece bloqueado. Para corregirlo, cargá un movimiento manual de **ajuste** (positivo o negativo) con el motivo, que es obligatorio.
+
 ## 2. Movimiento bancario manual
 
 Para anotar movimientos no rastreados automáticamente (ej: cargo bancario, intereses cobrados):
@@ -115,6 +117,13 @@ Cuando llega tu extracto bancario, podés comparar:
 - Ingresar `montoAcreditado` real.
 - Si difiere del esperado: estado → CON_DIFERENCIA.
 - Si igual: estado → VERIFICADO.
+
+### Medio de pago, reglas y conciliación (desde oct 2026)
+
+- **Al cobrar con tarjeta** aparece el selector **Medio** (Crédito, Débito o QR). Por defecto Crédito; nunca frena el cobro.
+- **Reglas por medio:** en la máquina POS, pestaña «Reglas por medio», se carga para cada medio el plazo (días hábiles o corridos), la comisión, el IVA de la comisión y las retenciones. «Cargar reglas observadas» trae las que ya se vieron en Bancard, Stone y Upay (las no verificadas quedan inactivas).
+- **Auto-acreditar:** si la máquina lo tiene apagado, la acreditación no entra sola al banco: queda pendiente («Vencida sin conciliar») hasta conciliarla.
+- **Conciliar crédito:** en la lista de acreditaciones, se elige el crédito real del banco y las acreditaciones que cubre; la diferencia queda anotada. Se puede deshacer desde «Ver conciliaciones», que también tiene el «Resumen del mes».
 
 ## 9. Errores comunes
 

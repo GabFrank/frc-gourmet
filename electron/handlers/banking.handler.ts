@@ -18,6 +18,7 @@ import { dbQuery } from '../utils/db-query';
 import { getMovimientosBancariosUnificados } from '../utils/movimientos-bancarios';
 import { ensurePermission } from '../utils/auth.utils';
 import { calcularParaMaquina } from './acreditaciones-pos-reglas.handler';
+import { ajustarSaldoCuentaBancaria, ajustarSaldoReservadoCuentaBancaria } from '../utils/saldo-atomico.utils';
 
 // Incrementa el numero de cheque (soporta sufijos no numericos: extrae digitos finales)
 function siguienteNumeroCheque(actual: string): string {
@@ -61,8 +62,7 @@ export async function procesarAcreditacionesPendientes(dataSource: DataSource): 
     for (const acred of pendientes) {
       const cb = await cbRepo.findOne({ where: { id: acred.cuentaBancaria.id } });
       if (!cb) continue;
-      cb.saldo = Number(cb.saldo) + Number(acred.montoEsperado);
-      await queryRunner.manager.save(CuentaBancaria, cb);
+      cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, Number(acred.montoEsperado));
       await registrarMovimientoBancario(queryRunner.manager, dataSource, {
         cuentaBancariaId: cb.id,
         tipo: MovimientoBancarioTipo.ACREDITACION_POS,
@@ -144,8 +144,10 @@ export function registerBankingHandlers(
     try {
       await ensurePermission(dataSource, getCurrentUser, 'BANCOS_GESTIONAR');
       const repo = dataSource.getRepository(CuentaBancaria);
+      // #350.1: el alta nunca pisa una cuenta existente (id) ni trae reservado.
+      const { id: _id, saldoReservado: _reservado, ...altaData } = data || {};
       const entity = repo.create({
-        ...data,
+        ...altaData,
         nombre: data.nombre?.toUpperCase(),
         banco: data.banco?.toUpperCase(),
         numeroCuenta: data.numeroCuenta?.toUpperCase(),
@@ -168,7 +170,12 @@ export function registerBankingHandlers(
       const existing = await repo.findOne({ where: { id } });
       if (!existing) throw new Error(`CuentaBancaria ${id} no encontrada`);
 
+      // #350.1: el saldo no se edita a mano. Los ajustes van como movimiento con
+      // motivo (create-movimiento-bancario). Se ignora lo que venga del cliente.
       const updateData = { ...data };
+      delete updateData.saldo;
+      delete updateData.saldoReservado;
+      delete updateData.id;
       if (data.nombre) updateData.nombre = data.nombre.toUpperCase();
       if (data.banco) updateData.banco = data.banco.toUpperCase();
       if (data.numeroCuenta) updateData.numeroCuenta = data.numeroCuenta.toUpperCase();
@@ -176,8 +183,13 @@ export function registerBankingHandlers(
       if (data.alias) updateData.alias = data.alias.toUpperCase();
 
       Object.assign(existing, updateData);
+      // El save() no toca las columnas de saldo: así no pisa un ajuste que entró
+      // con el diálogo abierto (#190/#350).
+      (existing as any).saldo = undefined;
+      (existing as any).saldoReservado = undefined;
       await setEntityUserTracking(dataSource, existing, getCurrentUser()?.id, true);
-      return await repo.save(existing);
+      await repo.save(existing);
+      return await repo.findOne({ where: { id }, relations: ['moneda'] });
     } catch (error) {
       console.error(`Error updating cuenta bancaria ${id}:`, error);
       throw error;
@@ -191,6 +203,8 @@ export function registerBankingHandlers(
       const existing = await repo.findOne({ where: { id } });
       if (!existing) throw new Error(`CuentaBancaria ${id} no encontrada`);
       existing.activo = false;
+      (existing as any).saldo = undefined;
+      (existing as any).saldoReservado = undefined;
       await setEntityUserTracking(dataSource, existing, getCurrentUser()?.id, true);
       await repo.save(existing);
       return { success: true };
@@ -449,8 +463,7 @@ export function registerBankingHandlers(
       if (yaAcreditadoAuto) {
         // Ya se sumo montoEsperado al saldo. Ajustar por la diferencia (puede ser + o -)
         if (diferencia !== 0) {
-          cb.saldo = Number(cb.saldo) + diferencia;
-          await queryRunner.manager.save(CuentaBancaria, cb);
+          cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, diferencia);
           await registrarMovimientoBancario(queryRunner.manager, dataSource, {
             cuentaBancariaId: cb.id,
             tipo: diferencia > 0 ? MovimientoBancarioTipo.AJUSTE_POSITIVO : MovimientoBancarioTipo.AJUSTE_NEGATIVO,
@@ -461,8 +474,7 @@ export function registerBankingHandlers(
         }
       } else {
         // Aun no acreditada: sumar el monto real al saldo
-        cb.saldo = Number(cb.saldo) + montoReal;
-        await queryRunner.manager.save(CuentaBancaria, cb);
+        cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, montoReal);
         await registrarMovimientoBancario(queryRunner.manager, dataSource, {
           cuentaBancariaId: cb.id,
           tipo: MovimientoBancarioTipo.ACREDITACION_POS,
@@ -525,15 +537,20 @@ export function registerBankingHandlers(
       if (monedaCuentaId != null && monedaPagoId != null && monedaCuentaId !== monedaPagoId) {
         throw new Error('MONEDA_NO_COINCIDE_CON_CUENTA');
       }
-      cb.saldo = Number(cb.saldo) + monto;
-      await repo.save(cb);
-      await registrarMovimientoBancario(dataSource.manager, dataSource, {
-        cuentaBancariaId,
-        tipo: MovimientoBancarioTipo.ENTRADA_MANUAL,
-        monto,
-        observacion: 'TRANSFERENCIA/PIX RECIBIDA',
-        numeroComprobante: payload.numeroComprobante,
-        responsable: getCurrentUser(),
+      // Saldo y movimiento en la misma transacción (#350): si falla el
+      // movimiento, el saldo no queda sumado sin su respaldo. Sin `save(cb)`
+      // después: el UPDATE atómico ya guardó el saldo y un save releería la fila
+      // y podría pisar un ajuste concurrente con este valor (#190).
+      await dataSource.transaction(async (manager) => {
+        cb.saldo = await ajustarSaldoCuentaBancaria(manager, cb.id, monto);
+        await registrarMovimientoBancario(manager, dataSource, {
+          cuentaBancariaId,
+          tipo: MovimientoBancarioTipo.ENTRADA_MANUAL,
+          monto,
+          observacion: 'TRANSFERENCIA/PIX RECIBIDA',
+          numeroComprobante: payload.numeroComprobante,
+          responsable: getCurrentUser(),
+        });
       });
       return { success: true, saldoActual: Number(cb.saldo) };
     } catch (error) {
@@ -603,13 +620,15 @@ export function registerBankingHandlers(
       const tipo = data.tipoMovimiento as MovimientoBancarioTipo;
       const monto = Number(data.monto);
       if (!cuentaBancariaId || monto <= 0) throw new Error('Datos invalidos');
+      // #350.1: un ajuste de saldo siempre lleva motivo.
+      const esAjuste = tipo === MovimientoBancarioTipo.AJUSTE_POSITIVO || tipo === MovimientoBancarioTipo.AJUSTE_NEGATIVO;
+      if (esAjuste && !String(data.observacion ?? '').trim()) throw new Error('El ajuste de saldo requiere un motivo');
 
       const cb = await cbRepo.findOne({ where: { id: cuentaBancariaId } });
       if (!cb) throw new Error(`CuentaBancaria ${cuentaBancariaId} no encontrada`);
 
       const esIngreso = tipo === MovimientoBancarioTipo.ENTRADA_MANUAL || tipo === MovimientoBancarioTipo.AJUSTE_POSITIVO;
-      cb.saldo = Number(cb.saldo) + (esIngreso ? monto : -monto);
-      await queryRunner.manager.save(CuentaBancaria, cb);
+      cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, (esIngreso ? monto : -monto));
 
       const currentUser = getCurrentUser();
       const mov = mbRepo.create({
@@ -843,11 +862,9 @@ export function registerBankingHandlers(
       await queryRunner.manager.save(Chequera, chequera);
 
       if (esDiferido) {
-        cb.saldoReservado = Number(cb.saldoReservado) + monto;
-        await queryRunner.manager.save(CuentaBancaria, cb);
+        cb.saldoReservado = await ajustarSaldoReservadoCuentaBancaria(queryRunner.manager, cb.id, monto);
       } else {
-        cb.saldo = Number(cb.saldo) - monto;
-        await queryRunner.manager.save(CuentaBancaria, cb);
+        cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, -monto);
         await registrarMovimientoBancario(queryRunner.manager, dataSource, {
           cuentaBancariaId: cb.id,
           tipo: MovimientoBancarioTipo.SALIDA_MANUAL,
@@ -915,10 +932,9 @@ export function registerBankingHandlers(
       const monto = Number(cheque.monto);
 
       if (cheque.esDiferido) {
-        cb.saldoReservado = Math.max(0, Number(cb.saldoReservado) - monto);
+        cb.saldoReservado = await ajustarSaldoReservadoCuentaBancaria(queryRunner.manager, cb.id, -monto, { minCero: true });
       }
-      cb.saldo = Number(cb.saldo) - monto;
-      await queryRunner.manager.save(CuentaBancaria, cb);
+      cb.saldo = await ajustarSaldoCuentaBancaria(queryRunner.manager, cb.id, -monto);
       await registrarMovimientoBancario(queryRunner.manager, dataSource, {
         cuentaBancariaId: cb.id,
         tipo: MovimientoBancarioTipo.SALIDA_MANUAL,
@@ -983,8 +999,7 @@ export function registerBankingHandlers(
       if (cheque.esDiferido) {
         const cb = await cbRepo.findOne({ where: { id: cheque.cuentaBancaria.id } });
         if (cb) {
-          cb.saldoReservado = Math.max(0, Number(cb.saldoReservado) - Number(cheque.monto));
-          await queryRunner.manager.save(CuentaBancaria, cb);
+          cb.saldoReservado = await ajustarSaldoReservadoCuentaBancaria(queryRunner.manager, cb.id, -(Number(cheque.monto)), { minCero: true });
         }
       }
 

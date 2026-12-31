@@ -615,11 +615,19 @@ export class TomarPedidoPage implements OnInit {
           precioVentaPresentacion: { id: p.precioId },
           precioAdicionales: sel.precioAdicionalTotal,
           estado: 'ACTIVO',
+          // La comanda espera a que se guarde la personalización (ver abajo).
+          comandaDiferida: true,
         } as any),
       );
 
       // La personalización se crea tras el item (necesita su id).
-      if (item?.id) await this.persistirPersonalizacion(item.id, sel);
+      if (item?.id) {
+        try {
+          await this.persistirPersonalizacion(item.id, sel);
+        } finally {
+          await this.avisarComandaItemListo(ventaId, item.id);
+        }
+      }
 
       const precioLinea = p.precio + sel.precioAdicionalTotal;
       this.pedido.unshift({ nombre: p.nombre, cantidad: sel.cantidad, precio: precioLinea });
@@ -803,6 +811,8 @@ export class TomarPedidoPage implements OnInit {
         cantidadSabores: sel.sabores.length,
         precioAdicionales: sel.precioAdicionalTotal,
         estado: 'ACTIVO',
+        // Los sabores y su personalización se guardan después: la comanda espera.
+        comandaDiferida: true,
       };
       if (sel.precioVentaPresentacionId) {
         itemData.precioVentaPresentacion = { id: sel.precioVentaPresentacionId };
@@ -810,7 +820,7 @@ export class TomarPedidoPage implements OnInit {
       const item: any = await firstValueFrom(this.repo.createVentaItem(itemData));
 
       const itemId = item?.id;
-      if (itemId) {
+      if (itemId) try {
         for (const s of sel.sabores) {
           const savedSabor: any = await firstValueFrom(
             this.repo.createVentaItemSabor({
@@ -825,6 +835,8 @@ export class TomarPedidoPage implements OnInit {
           // saber a qué mitad corresponde (igual que el PdV desktop).
           await this.persistirPersonalizacion(itemId, s, savedSabor?.id);
         }
+      } finally {
+        await this.avisarComandaItemListo(ventaId, itemId);
       }
 
       const precioLineaVar = sel.precioCalculado + sel.precioAdicionalTotal;
@@ -835,6 +847,19 @@ export class TomarPedidoPage implements OnInit {
       this.snack.open(mensajeDeError(e, 'No se pudo agregar la variación'), 'CERRAR', { duration: 6000 });
     } finally {
       this.guardando = false;
+    }
+  }
+
+  /**
+   * Avisa que el ítem ya tiene guardados sus modificadores y puede salir a
+   * cocina. Si el aviso falla, el servidor lo imprime igual a los pocos
+   * segundos con lo guardado: nunca corta el alta.
+   */
+  private async avisarComandaItemListo(ventaId: number, ventaItemId: number): Promise<void> {
+    try {
+      await firstValueFrom(this.repo.comandaItemsListos({ ventaId, ventaItemIds: [ventaItemId] }));
+    } catch (e) {
+      console.warn('[tomar-pedido] aviso de comanda lista falló (sale por el respaldo):', e);
     }
   }
 

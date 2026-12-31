@@ -11,7 +11,7 @@ import { MatDividerModule } from '@angular/material/divider';
 import { MatTableModule } from '@angular/material/table';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { firstValueFrom } from 'rxjs';
+import { debounceTime, distinctUntilChanged, firstValueFrom } from 'rxjs';
 
 import { RepositoryService } from '../../../database/repository.service';
 import { esCajaCerrada, mensajeDeErrorCaja } from '../../utils/caja-error.util';
@@ -65,7 +65,26 @@ export interface CobrarVentaDialogData {
   puedeFinalizar?: boolean;
   /** Nombre de la terminal dueña de la caja, para explicar el bloqueo. */
   terminalDeLaCaja?: string;
+  /**
+   * F8: cómo dijo el cliente de la tienda que va a pagar. Sólo PRECARGA los campos (forma de
+   * pago, moneda y «paga con»); nada se guarda hasta que el cajero agrega la línea y finaliza.
+   */
+  pagoPrevisto?: { metodoPago: string; pagoMonedaId: number | null; vueltoPara: number | null; resumen: string; observacion?: string | null };
 }
+
+/** F8: método de la tienda → formas de pago del PdV, en orden de preferencia (por nombre). */
+const FORMA_PAGO_POR_METODO: Record<string, string[]> = {
+  EFECTIVO: ['EFECTIVO'],
+  TARJETA_POS: ['TARJETA DEBITO', 'TARJETA CREDITO'],
+  QR: ['QR', 'TRANSFERENCIA'],
+  PIX: ['PIX'],
+  TRANSFERENCIA: ['TRANSFERENCIA'],
+  UPAY: ['UPAY ONLINE'],
+  BANCARD: ['BANCARD ONLINE'],
+  ICPAY: ['PIX ONLINE'],
+  // F8b: a cuenta — la deuda ya se registró al aceptar; la venta llega saldada.
+  CREDITO: ['CREDITO'],
+};
 
 interface DetalleRow {
   id: number;
@@ -233,8 +252,8 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
   // Cliente asignado a la venta + autocomplete para asignar / cambiar
   selectedCliente: Cliente | null = null;
   clienteControl = new FormControl<Cliente | string | null>(null);
-  clientes: Cliente[] = [];
   filteredClientes: Cliente[] = [];
+  private clienteReqSeq = 0;
   clienteLabel = '';
   clienteChipColor: 'success' | 'info' = 'info';
   savingCliente = false;
@@ -283,25 +302,82 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
       this.selectedMoneda = this.data.principalMoneda || this.data.monedas[0];
       this.autoFillValor();
     }
+    this.precargarPagoPrevisto();
   }
 
-  private async loadClientes(): Promise<void> {
-    try {
-      const list = await firstValueFrom(this.repositoryService.getClientes({ activo: true }));
-      this.clientes = (list || []).map((c: any) => {
-        c._label = this.clienteDisplayLabel(c);
-        return c;
-      });
-      this.filteredClientes = this.clientes.slice(0, 50);
-      // Si la venta ya tiene cliente, preseleccionar
-      const c: any = this.data.venta?.cliente;
-      if (c?.id) {
-        const existente = this.clientes.find((x: any) => x.id === c.id) || c;
-        this.selectedCliente = existente as Cliente;
-      }
-    } catch (e) {
-      console.error('Error cargando clientes en cobrar-venta:', e);
+  /** Texto «Pago del cliente: …» que muestra el diálogo (precalculado). */
+  pagoPrevistoTexto = '';
+
+  /**
+   * F8: deja puestos forma de pago, moneda y monto según lo que eligió el cliente en la tienda.
+   * Sólo en la primera ronda (sin líneas cargadas): si el cajero ya empezó a cobrar, no se toca.
+   */
+  private precargarPagoPrevisto(): void {
+    const pp = this.data.pagoPrevisto;
+    if (!pp) return;
+    this.pagoPrevistoTexto = [pp.resumen, pp.observacion].filter(Boolean).join(' · ');
+    if (this.detalleRows.length > 0) return;
+    const nombres = FORMA_PAGO_POR_METODO[pp.metodoPago] || [];
+    const forma = nombres.map((n) => this.formasPago.find((fp: any) => String(fp.nombre).toUpperCase() === n)).find(Boolean);
+    if (forma) { this.selectedFormaPago = forma; this.onFormaPagoChange(); }
+    if (pp.metodoPago === 'EFECTIVO' && pp.pagoMonedaId != null) {
+      const m = this.data.monedas.find((x) => x.id === pp.pagoMonedaId);
+      // Sin la moneda (p. ej. se desactivó) no se precarga el monto: quedaría en otra moneda.
+      if (!m) return;
+      this.selectedMoneda = m;
+      this.autoFillValor();
+      // «Paga con»: el billete que entrega; el diálogo calcula el vuelto como siempre.
+      if (pp.vueltoPara != null && pp.vueltoPara > 0) this.valorInput = pp.vueltoPara;
     }
+  }
+
+  /**
+   * Preselecciona el cliente de la venta y carga las primeras opciones del buscador.
+   * La búsqueda es en el servidor (antes se traían todos los clientes activos).
+   */
+  private async loadClientes(): Promise<void> {
+    const c: any = this.data.venta?.cliente;
+    if (c?.id) {
+      this.selectedCliente = c as Cliente;
+      // Trae el crédito disponible del cliente preseleccionado (no viene con la venta).
+      try {
+        const res = await firstValueFrom(this.repositoryService.getClientesPaginated({ id: c.id, pageSize: 1 }));
+        const fresco = res?.items?.[0];
+        if (fresco && (this.selectedCliente as any)?.id === fresco.id) this.selectedCliente = fresco as Cliente;
+      } catch (e) {
+        console.error('Error leyendo crédito del cliente en cobrar-venta:', e);
+      }
+    }
+    await this.buscarClientes('');
+  }
+
+  /** Busca clientes activos en el servidor (20 por vez). Descarta respuestas viejas. */
+  private async buscarClientes(termino: string): Promise<void> {
+    const seq = ++this.clienteReqSeq;
+    try {
+      const res = await firstValueFrom(this.repositoryService.getClientesPaginated({
+        termino: termino.trim() || undefined,
+        page: 0,
+        pageSize: 20,
+        activo: true,
+      }));
+      if (seq !== this.clienteReqSeq) return;
+      this.filteredClientes = (res?.items || []).map((x: any) => {
+        x._label = this.clienteDisplayLabel(x);
+        return x;
+      });
+    } catch (e) {
+      if (seq !== this.clienteReqSeq) return;
+      console.error('Error buscando clientes en cobrar-venta:', e);
+      this.filteredClientes = [];
+      this.snackBar.open('No se pudo buscar clientes. El cobro sigue igual sin cliente.', 'Cerrar', { duration: 3000 });
+    }
+  }
+
+  /** Crédito disponible de un cliente (null = sin crédito). */
+  creditoDisponible(c: any): number | null {
+    const v = c?.creditoDisponible;
+    return v === null || v === undefined ? null : Number(v);
   }
 
   private clienteDisplayLabel(c: Cliente | null): string {
@@ -313,16 +389,12 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
   }
 
   private setupClienteAutocomplete(): void {
-    this.clienteControl.valueChanges.subscribe((value) => {
-      if (typeof value === 'string') {
-        const filter = value.toUpperCase();
-        this.filteredClientes = this.clientes
-          .filter((c) => this.clienteDisplayLabel(c).toUpperCase().includes(filter))
-          .slice(0, 50);
-      } else {
-        this.filteredClientes = this.clientes.slice(0, 50);
-      }
-    });
+    this.clienteControl.valueChanges
+      .pipe(debounceTime(250), distinctUntilChanged())
+      .subscribe((value) => {
+        // Al elegir una opción el valor es el objeto cliente: no hay que buscar.
+        if (typeof value === 'string' || value == null) this.buscarClientes(value || '');
+      });
   }
 
   displayCliente = (c: any): string => (c && typeof c === 'object' ? this.clienteDisplayLabel(c) : '');
@@ -368,7 +440,7 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
       this.selectedCliente = null;
       (this.data.venta as any).cliente = null;
       this.clienteControl.setValue('', { emitEvent: false });
-      this.filteredClientes = this.clientes.slice(0, 50);
+      this.buscarClientes('');
       this.snackBar.open('Cliente removido de la venta', 'Cerrar', { duration: 2000 });
       this.refreshClienteLabel();
     } catch (e) {
@@ -388,8 +460,11 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
     });
     ref.afterClosed().subscribe(async (result) => {
       if (result?.saved && result.cliente) {
-        await this.loadClientes();
-        const nuevo = this.clientes.find((c) => c.id === result.cliente.id) || result.cliente;
+        let nuevo: any = result.cliente;
+        try {
+          const res = await firstValueFrom(this.repositoryService.getClientesPaginated({ id: result.cliente.id, pageSize: 1 }));
+          nuevo = res?.items?.[0] || nuevo;
+        } catch { /* se asigna igual con lo que devolvió el alta */ }
         if (nuevo) await this.onClienteSelected(nuevo as Cliente);
       }
     });
@@ -503,6 +578,20 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
     } catch (e) {
       console.error('Error cargando estado de cobro por ítems:', e);
     }
+  }
+
+  /** Descuentos − aumentos globales (F9) en moneda principal (#325): la
+   *  factura los refleja como descuento o como línea de recargo. */
+  private ajusteGlobalNeto(): number {
+    let neto = 0;
+    for (const d of this.detalleRows) {
+      const enPrincipal = this.convertToPrincipal(d.valor, d.moneda.id);
+      if (d.tipo === TipoDetalle.DESCUENTO) neto += enPrincipal;
+      else if (d.tipo === TipoDetalle.AUMENTO) neto -= enPrincipal;
+    }
+    const dec = Number(this.data.principalMoneda?.decimales ?? 0) || 0;
+    const f = Math.pow(10, dec);
+    return Math.round(neto * f) / f;
   }
 
   /** Factor de la ronda: dinero aún adeudado (antes de los pagos de esta sesión,
@@ -1319,6 +1408,10 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
       this.snackBar.open('Esta venta ya fue cobrada.', 'CERRAR', { duration: 4000 });
       return;
     }
+    if ((this.data.venta as any)?.estado === VentaEstado.CANCELADA) {
+      this.snackBar.open('Esta venta fue cancelada: no se puede cobrar.', 'CERRAR', { duration: 5000 });
+      return;
+    }
     this.setProcessing(true);
 
     try {
@@ -1603,6 +1696,10 @@ export class CobrarVentaDialogComponent implements OnInit, AfterViewInit {
         cliente: this.selectedCliente,
         moneda: this.data.principalMoneda,
         total: this.totalPrincipal,
+        // Lo cobrado de verdad, con el ajuste F9 (descuento > 0, recargo < 0) (#416).
+        totalCobrado: this.totalPrincipal - this.ajusteGlobalNeto(),
+        costoDelivery: this.costoDelivery,
+        ajusteGlobal: this.ajusteGlobalNeto(),
       },
     });
     ref.afterClosed().subscribe((result) => {

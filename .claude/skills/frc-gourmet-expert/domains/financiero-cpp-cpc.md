@@ -112,6 +112,10 @@ Si `tipo=PRESTAMO_FUNCIONARIO` y se especifica `cajaMayorId/monedaId/formaPagoId
 
 **Lista préstamos funcionarios**: dice "Cobrar cuota", "Cobrado", "Saldo a cobrar" (terminología invertida vs CPP normal).
 
+### Cuota en guaraníes con fracción (PR #369, nov 2026)
+
+La tolerancia al pagar una cuota CPP es media unidad de la moneda (`toleranciaDe(decimales)` de `pago-consolidado.util.ts`: 0,5 en Gs, 0,005 con 2 decimales). Una cuota de 1.136.452,7 se cierra PAGADA con 1.136.453 (se guarda lo realmente pagado). Una cuota sin ningún pago no se da por saldada por la tolerancia. Aplica a `aplicarEstadoPagoCuota`, `revertirEstadoPagoCuota` y al cierre de la CPP. Test: `test:cpp-cuota-centavos`.
+
 ## Cuentas por Cobrar (CPC)
 
 ```typescript
@@ -161,7 +165,7 @@ CuentaPorCobrarCuota {
 
 ⚠️ `anular-cobro-cpc-cuota` arranca con `bloquearSiPagoConsolidado(..., CPC_CUOTA, ...)`: una cuota cobrada dentro de un **cobro consolidado** no se revierte por este camino, se anula el evento entero desde Caja Mayor.
 
-⚠️ `cobrar-cpc-cuota` (el camino viejo) **no toma lock pesimista** sobre cuota/CPC/cliente. El cobro consolidado sí. Dos cobros simultáneos del mismo cliente por caminos distintos pueden pisarse `saldoActual` en modo server (se recupera con `recalcular-saldo-cliente`).
+⚠️ `cobrar-cpc-cuota` (el camino viejo) **no toma lock pesimista** sobre cuota/CPC. El cobro consolidado sí. Desde #349 el `saldoActual` del cliente ya no se pisa (ajuste atómico `ajustarSaldoCliente`); lo que sigue sin lock es el estado de cuota/CPC. `cobrar-cpc-cuota` rechaza cuotas de una CPC CANCELADO («La cuenta por cobrar está cancelada»).
 
 ### Cobro consolidado desde Caja Mayor (2026-08)
 
@@ -187,6 +191,30 @@ Un cajero parado en la ficha del cliente **no llega al cobro múltiple desde ah�
 ### Cobro de CPC vía liquidación de sueldo (funcionario-cliente, 2026-07)
 
 Si el cliente comparte `persona_id` con un funcionario, sus cuotas CPC que vencen en el mes se **descuentan de la liquidación de sueldo** (concepto `CREDITO_CONSUMO`, referenciaTipo `CPC_CUOTA`). Al pagar la liquidación se cobra la cuota atómicamente (cuota COBRADA/PARCIAL, baja `saldoActual`, `MovimientoCliente` PAGO) **sin** movimiento aparte de Caja Mayor (neteado en el EGRESO_SALARIO). Anular la liquidación revierte el cobro. La columna `cuentas_por_cobrar_cuotas.liquidacion_id` evita que una cuota se tome en dos borradores. Detalles → [rrhh-liquidaciones.md](rrhh-liquidaciones.md).
+
+### Cancelar CPC y sus cuotas (#322 PR #346, #347 PR #351, nov 2026)
+
+- `cancelar-cuenta-por-cobrar` (`CPC_CANCELAR`) usa `cancelarCpcEnTx`: CPC → CANCELADO, cuotas PENDIENTE/PARCIAL → CANCELADO con `cancelarCuotasAbiertasDeCpc` (`electron/utils/cpc-cuotas.utils.ts`), `ajustarSaldoCliente(−montoTotal)` y MovimientoCliente AJUSTE_NEGATIVO.
+- El mismo helper lo usan `updateVenta` → CANCELADA y `cancelarVentaCompletaEnTx` (anular venta a crédito o rechazar pedido online, #347). Una guardia estática exige el helper en cada `estado = CANCELADO` de CPC.
+- `get-caja-mayor-cpc-resumen`, `get-saldo-cliente` y `get-cliente-estado-cuenta` filtran `cpc.estado = ACTIVO`. Las CPC viejas canceladas con cuotas PENDIENTE **no** se corrigieron en los datos (sin arreglos retroactivos).
+- `recalcular-saldo-cliente` (`CPC_GESTIONAR`) va en transacción, con lock del cliente y UPDATE de la columna sola. Test: `test:cpc-cancelada-cuotas`.
+
+### `cancelar-cpc-lote` (PR #367, nov 2026)
+
+Cierra CPC **sin cobrar** en lote (p. ej. consumos ya descontados por otra vía). `CPC_CANCELAR`, sin UI (API/RPC).
+- Params: `{ clienteIds?, ids?, motivo, simular?, esperado? }`. Sólo cancela CPC ACTIVO **sin cobros**; las demás van a `saltadas` con razón NO_EXISTE / NO_ACTIVA / CON_COBROS. Una transacción; en Postgres FOR UPDATE de las CPC; tope 2000.
+- `simular:true` corre todo y hace rollback; la real exige `esperado {cantidad, total}` igual al simulado (si no: «Volvé a simular»).
+- Devuelve `{ simulado, motivo, cantidadCanceladas, total, totalPorMoneda, porCliente (saldoAntes/saldoDespues), canceladas, saltadas }`. No mueve caja ni banco. Vuelta atrás: `scripts/sql/restaurar-cpc-lote.sql`. Test: `test:cpc-lote`.
+- Para unir dos fichas del mismo cliente (mover CPC entre clientes) ver `fusionar-clientes` en [personas-clientes.md](personas-clientes.md).
+
+### Reactivar CPC cancelada (#380, dic 2026)
+
+Deshace una cancelación **manual** (`cancelar-cuenta-por-cobrar` / `cancelar-cpc-lote`). Permiso `CPC_CANCELAR` (el mismo de cancelar, sin migración).
+- `reactivar-cuenta-por-cobrar` `{ id, motivo }` y `reactivar-cpc-lote` `{ ids, motivo, simular?, esperado? }` (**solo por ids**, nunca por cliente; misma forma que `cancelar-cpc-lote`: simular hace rollback, la real exige `esperado {cantidad,total}`, tope 2000). Devuelve `{ simulado, motivo, cantidadReactivadas, total, reactivadas, saltadas }`.
+- `reactivarCpcEnTx`: CPC → ACTIVO, `fechaCancelacion`/`motivoCancelacion` a null, `observacion` += `REACTIVADA dd/mm/aaaa: <motivo>`; cuotas CANCELADO sin cobro → PENDIENTE (`reactivarCuotasCanceladasDeCpc`); `ajustarSaldoCliente(+montoTotal)`; MovimientoCliente AJUSTE_POSITIVO `REACTIVACION CPC #id - <motivo>` con `ventaId`. El AJUSTE_NEGATIVO de la cancelación queda como traza.
+- No reactivables (razón en `saltadas` o error): `NO_CANCELADA`, `CON_COBROS`, `OTRA_CANCELACION` (la canceló la anulación/edición de la venta: no hay más movimientos `CANCELACION CPC #id - …` que `REACTIVACION CPC #id - …`), `VENTA_CANCELADA`, `VENTA_CON_OTRA_CPC`, `NO_EXISTE`. En Postgres, FOR UPDATE de las CPC.
+- No valida límite de crédito ni bloqueo del cliente: es restaurar una deuda real. Las cuotas vuelven a PENDIENTE aunque su vencimiento ya haya pasado por una liquidación o un cobro consolidado (no se habían descontado: entran en el próximo).
+- UI: Caja mayor › Cuentas por cobrar, menú de la fila «Reactivar» (CANCELADO sin cobros) con motivo obligatorio. Test: `test:cpc-reactivar`.
 
 ## Cobro Consolidado por Convenio
 

@@ -39,6 +39,10 @@ export class DrVotoAgregado {
   @Column({ name: 'suma_pesos', type: 'decimal', precision: 18, scale: 2, nullable: true })
   sumaPesos?: number | null;
 
+  /** Suma SIN ponderar (vista personal, §3). */
+  @Column({ name: 'suma_simple', type: 'decimal', precision: 18, scale: 2, nullable: true })
+  sumaSimple?: number | null;
+
   @Column({ type: 'integer', nullable: true })
   cantidad?: number | null;
 

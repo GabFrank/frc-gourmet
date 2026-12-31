@@ -18,7 +18,7 @@ import { parseLocalDate } from '../utils/date.utils';
 import { ensurePermission } from '../utils/auth.utils';
 import { errorCajaCerrada } from '../utils/caja-abierta.utils';
 import { aplicarEstadoPagoCuota, revertirEstadoPagoCuota } from './cuentas-por-pagar.handler';
-import { getCotizacionCompraLocal } from '../utils/moneda.utils';
+import { getCotizacionBidireccional } from '../utils/moneda.utils';
 import { crearCompraSimplificadaTx } from './compras.handler';
 import { selectUsuarioPublico } from '../utils/select-usuario-publico.util';
 
@@ -93,7 +93,8 @@ export function registerPdvEgresosHandlers(
       if (!(monto > 0)) throw new Error('Cada linea de pago debe tener un monto mayor a 0.');
       const fp = await validarFormaPagoEfectivo(qr, Number(l.formaPagoId));
       let cot: number | null = l.cotizacion != null ? Number(l.cotizacion) : null;
-      if (cot == null) cot = await getCotizacionCompraLocal(dataSource, Number(l.monedaId), p.cppMonedaId);
+      // Bidireccional: ver el mismo arreglo en cuentas-por-pagar (#332).
+      if (cot == null) cot = (await getCotizacionBidireccional(dataSource, Number(l.monedaId), p.cppMonedaId))?.tasa ?? null;
       if (cot == null || !(cot > 0)) throw new Error('Falta la cotizacion para convertir una linea a la moneda de la deuda.');
       const montoCpp = +(monto * cot).toFixed(2);
       totalCpp += montoCpp;
@@ -195,7 +196,7 @@ export function registerPdvEgresosHandlers(
       const userId = getCurrentUser()?.id;
       const vale = await qr.manager.findOne(Vale, {
         where: { id: Number(data.valeId) },
-        relations: ['funcionario', 'funcionario.persona', 'moneda'],
+        relations: ['funcionario', 'funcionario.persona', 'moneda', 'autorizadoPor'],
       });
       if (!vale) throw new Error(`Vale ${data.valeId} no encontrado.`);
       if (vale.estado !== ValeEstado.SOLICITADO) {
@@ -212,7 +213,9 @@ export function registerPdvEgresosHandlers(
       const upd = await qr.manager.getRepository(Vale)
         .createQueryBuilder()
         .update(Vale)
-        .set({ estado: ValeEstado.CONFIRMADO, formaPago: { id: formaPago.id } as any, autorizadoPor: userEntity || null })
+        // Un vale autorizado desde una solicitud (PLAN-solicitudes-funcionario) conserva a quien lo
+        // autorizó; el cajero que lo paga queda en el egreso. Los vales sin autorización la toman del cajero.
+        .set({ estado: ValeEstado.CONFIRMADO, formaPago: { id: formaPago.id } as any, autorizadoPor: (vale.autorizadoPor as any) || userEntity || null })
         .where('id = :id AND estado = :estado', { id: vale.id, estado: ValeEstado.SOLICITADO })
         .execute();
       if (!upd.affected) throw new Error('El vale ya fue pagado o cambió de estado.');
@@ -364,6 +367,10 @@ export function registerPdvEgresosHandlers(
         if (vale) {
           if (vale.estado === ValeEstado.DESCONTADO) {
             throw new Error('El vale ya fue descontado en una liquidación; no se puede anular.');
+          }
+          // Ya incluido en una liquidación (aunque sea borrador): anularlo dejaría el descuento colgado.
+          if ((vale as any).liquidacionId) {
+            throw new Error(`El vale está incluido en la liquidación #${(vale as any).liquidacionId}; quitalo de la liquidación antes de anular el pago.`);
           }
           // Si el egreso creó el vale → se anula. Si solo pagó un vale ya
           // solicitado → el vale vuelve a SOLICITADO (queda pendiente de pago).

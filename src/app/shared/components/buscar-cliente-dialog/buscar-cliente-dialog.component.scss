@@ -11,3 +11,29 @@ table {
 tr.mat-mdc-row:hover {
   background-color: rgba(255, 255, 255, 0.04);
 }
+
+.credito-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  background-color: rgba(76, 175, 80, 0.2);
+  color: #81c784;
+
+  &.agotado {
+    background-color: rgba(244, 67, 54, 0.2);
+    color: #e57373;
+  }
+}
+
+.credito-limite {
+  font-size: 11px;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+
+.sin-credito {
+  opacity: 0.5;
+}

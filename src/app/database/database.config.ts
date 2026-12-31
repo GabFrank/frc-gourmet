@@ -44,6 +44,9 @@ import { Funcionario } from './entities/rrhh/funcionario.entity';
 import { HistoricoCargo } from './entities/rrhh/historico-cargo.entity';
 import { HistoricoSalario } from './entities/rrhh/historico-salario.entity';
 import { FuncionarioDocumento } from './entities/rrhh/funcionario-documento.entity';
+import { FuncionarioFicha } from './entities/rrhh/funcionario-ficha.entity';
+import { SolicitudRrhh } from './entities/rrhh/solicitudes/solicitud-rrhh.entity';
+import { SolicitudMensaje } from './entities/rrhh/solicitudes/solicitud-mensaje.entity';
 import { Turno } from './entities/rrhh/turno.entity';
 import { FuncionarioTurno } from './entities/rrhh/funcionario-turno.entity';
 import { Asistencia } from './entities/rrhh/asistencia.entity';
@@ -67,6 +70,8 @@ import { DrPeriodo } from './entities/rrhh/disciplina/dr-periodo.entity';
 import { DrResultadoPremio } from './entities/rrhh/disciplina/dr-resultado-premio.entity';
 import { DrParticipacion } from './entities/rrhh/disciplina/dr-participacion.entity';
 import { DrVotoAgregado } from './entities/rrhh/disciplina/dr-voto-agregado.entity';
+import { DrEncuestaParticipante } from './entities/rrhh/disciplina/dr-encuesta-participante.entity';
+import { DrPeriodoParticipante } from './entities/rrhh/disciplina/dr-periodo-participante.entity';
 import { DrRespuestaTexto } from './entities/rrhh/disciplina/dr-respuesta-texto.entity';
 import { DrLiquidacionPendiente } from './entities/rrhh/disciplina/dr-liquidacion-pendiente.entity';
 // RRHH - Funciones y Tareas (tablas ft_*)
@@ -88,6 +93,7 @@ import { LiquidacionItem } from './entities/rrhh/liquidacion-item.entity';
 import { LiquidacionConcepto } from './entities/rrhh/liquidacion-concepto.entity';
 import { Bono } from './entities/rrhh/bono.entity';
 import { Aguinaldo } from './entities/rrhh/aguinaldo.entity';
+import { AguinaldoPago } from './entities/rrhh/aguinaldo-pago.entity';
 import { Vacacion } from './entities/rrhh/vacacion.entity';
 import { VacacionPeriodo } from './entities/rrhh/vacacion-periodo.entity';
 import { VacacionVenta } from './entities/rrhh/vacacion-venta.entity';
@@ -208,6 +214,8 @@ import { OnboardingTaskOverride } from './entities/personalizacion/onboarding-ta
 // Sistema (config global)
 import { Empresa } from './entities/sistema/empresa.entity';
 import { MenuConfig } from './entities/sistema/menu-config.entity';
+import { TicketDiseno } from './entities/sistema/ticket-diseno.entity';
+import { TicketDisenoHistorial } from './entities/sistema/ticket-diseno-historial.entity';
 
 // Import compras entities
 import { Proveedor } from './entities/compras/proveedor.entity';
@@ -220,6 +228,7 @@ import { FormasPago } from './entities/compras/forma-pago.entity';
 import { DocumentoCompraImportado } from './entities/compras/documento-compra-importado.entity';
 import { OcrAliasProveedor } from './entities/compras/ocr-alias-proveedor.entity';
 import { OcrAliasProducto } from './entities/compras/ocr-alias-producto.entity';
+import { CompraItemClase } from './entities/compras/compra-item-clase.entity';
 
 // IA Prompt config
 import { IaPromptConfig } from './entities/ia/ia-prompt-config.entity';
@@ -335,13 +344,67 @@ import { CajaUnicaAbiertaPorDispositivo1790617935368 } from './migrations/179061
 import { DisciplinaReconocimiento1792785488053 } from './migrations/1792785488053-DisciplinaReconocimiento';
 import { FuncionesTareas1793042064365 } from './migrations/1793042064365-FuncionesTareas';
 import { AcreditacionesPosReglas1793110000000 } from './migrations/1793110000000-AcreditacionesPosReglas';
+import { FichasCantina1793299117857 } from './migrations/1793299117857-FichasCantina';
+import { CajaMayorMontosAmplios1793302813170 } from './migrations/1793302813170-CajaMayorMontosAmplios';
+import { PdvTiposVenta1793381465964 } from './migrations/1793381465964-PdvTiposVenta';
+import { TiendaOnlineSeguridad1793727680955 } from './migrations/1793727680955-TiendaOnlineSeguridad';
+import { TiendaSeguimientoMesa1793727681955 } from './migrations/1793727681955-TiendaSeguimientoMesa';
+import { TiendaIngresoClientes1793727682955 } from './migrations/1793727682955-TiendaIngresoClientes';
+import { TiendaPagoOnline1793727683955 } from './migrations/1793727683955-TiendaPagoOnline';
+import { TiendaCategorias1793727684955 } from './migrations/1793727684955-TiendaCategorias';
+import { TiendaPersonalizarSabores1793727685955 } from './migrations/1793727685955-TiendaPersonalizarSabores';
+import { TiendaPagoMoneda1793912540026 } from './migrations/1793912540026-TiendaPagoMoneda';
+import { TiendaDetallePedido1793919146544 } from './migrations/1793919146544-TiendaDetallePedido';
+import { TiendaTelefonoContactoCuenta1793995236513 } from './migrations/1793995236513-TiendaTelefonoContactoCuenta';
+import { TiendaPagoProveedores1793998020104 } from './migrations/1793998020104-TiendaPagoProveedores';
+import { TiendaVinculoCuentaCliente1794069224523 } from './migrations/1794069224523-TiendaVinculoCuentaCliente';
+import { TiendaPagosMultiIcpay1794242488018 } from './migrations/1794242488018-TiendaPagosMultiIcpay';
+import { TiendaAvisosPedido1794318252364 } from './migrations/1794318252364-TiendaAvisosPedido';
+import { TiendaAvisosPreferenciaCuenta1794424012805 } from './migrations/1794424012805-TiendaAvisosPreferenciaCuenta';
+import { TiendaFormaPagoOnlinePos1794427578823 } from './migrations/1794427578823-TiendaFormaPagoOnlinePos';
+import { PedidoOnlineAviso } from './entities/pedidos-online/pedido-online-aviso.entity';
+import { PagoOnlineEvento } from './entities/pedidos-online/pago-online-evento.entity';
+import { TarjetaGuardada } from './entities/pedidos-online/tarjeta-guardada.entity';
+import { ClasificacionItemsCompra1794356000000 } from './migrations/1794356000000-ClasificacionItemsCompra';
+import { CompraDetalleSnapshotCosto1794700000000 } from './migrations/1794700000000-CompraDetalleSnapshotCosto';
+import { MovimientoClienteLiquidacionItem1794800000000 } from './migrations/1794800000000-MovimientoClienteLiquidacionItem';
+import { TiendaPagoDinelco1794900000000 } from './migrations/1794900000000-TiendaPagoDinelco';
+import { TiendaTarjetaGuardada1795000000000 } from './migrations/1795000000000-TiendaTarjetaGuardada';
+import { TicketDisenos1795200000000 } from './migrations/1795200000000-TicketDisenos';
+import { AguinaldoSeparado1795300000000 } from './migrations/1795300000000-AguinaldoSeparado';
+import { AguinaldoManualParcial1796200000000 } from './migrations/1796200000000-AguinaldoManualParcial';
+import { FacturaNumeroUnico1797700000000 } from './migrations/1797700000000-FacturaNumeroUnico';
+import { RedConveniosBase1795400000000 } from './migrations/1795400000000-RedConveniosBase';
+import { RedEmpresaPar, RedClaveEntrante, RedEnvio, RedRecibido } from './entities/red/red-convenios.entity';
+import { RedDeuda, RedDeudaEvento } from './entities/red/red-deuda.entity';
+import { RedConveniosDeuda1795600000000 } from './migrations/1795600000000-RedConveniosDeuda';
+import { RedDeudaMovimiento } from './entities/red/red-deuda-movimiento.entity';
+import { RedCompensacion, RedCompensacionItem, RedCompensacionEvento } from './entities/red/red-compensacion.entity';
+import { RedConveniosCompensacion1795750000000 } from './migrations/1795750000000-RedConveniosCompensacion';
+import { RedConveniosMovimientos1795700000000 } from './migrations/1795700000000-RedConveniosMovimientos';
+import { RedVinculo } from './entities/red/red-vinculo.entity';
+import { RedConveniosVinculo1795800000000 } from './migrations/1795800000000-RedConveniosVinculo';
+import { RedVenta, RedVentaDescuento, RedCierre, RedCierreAjuste, RedLimite } from './entities/red/red-venta.entity';
+import { RedConveniosVenta1796000000000 } from './migrations/1796000000000-RedConveniosVenta';
+import { RedConveniosDescuentoAvisado1796100000000 } from './migrations/1796100000000-RedConveniosDescuentoAvisado';
+import { SolicitudesFuncionario1797604418835 } from './migrations/1797604418835-SolicitudesFuncionario';
+import { TotemAutoatencion1795400000000 } from './migrations/1795400000000-TotemAutoatencion';
+import { TotemFase21795500000000 } from './migrations/1795500000000-TotemFase2';
+import { PagoJornalPdv1795800000000 } from './migrations/1795800000000-PagoJornalPdv';
+import { AdicionalCobroEnteroFraccion1795900000000 } from './migrations/1795900000000-AdicionalCobroEnteroFraccion';
+import { LiquidacionAprobacionAutomatica1795950000000 } from './migrations/1795950000000-LiquidacionAprobacionAutomatica';
+import { VotacionesV21795600000000 } from './migrations/1795600000000-VotacionesV2';
 import { CuentaCliente } from './entities/pedidos-online/cuenta-cliente.entity';
+import { CuentaClienteVinculo } from './entities/pedidos-online/cuenta-cliente-vinculo.entity';
 import { CodigoOtp } from './entities/pedidos-online/codigo-otp.entity';
 import { ZonaDelivery } from './entities/pedidos-online/zona-delivery.entity';
 import { PedidoOnline } from './entities/pedidos-online/pedido-online.entity';
+import { FormaPagoOnline } from './entities/pedidos-online/forma-pago-online.entity';
 import { PedidoOnlineItem } from './entities/pedidos-online/pedido-online-item.entity';
 import { CustomerRefreshToken } from './entities/pedidos-online/customer-refresh-token.entity';
 import { TiendaOnlineConfig } from './entities/pedidos-online/tienda-online-config.entity';
+import { TiendaCategoria, TiendaCategoriaProducto } from './entities/pedidos-online/tienda-categoria.entity';
+import { Totem } from './entities/pedidos-online/totem.entity';
 // Atajo (accesos rápidos) entities
 import { PdvAtajoGrupo } from './entities/ventas/pdv-atajo-grupo.entity';
 import { PdvAtajoItem } from './entities/ventas/pdv-atajo-item.entity';
@@ -447,12 +510,20 @@ function getEntitiesList(): any[] {
       PasswordResetToken,
       // Pedidos online (web app)
       CuentaCliente,
+      CuentaClienteVinculo,
       CodigoOtp,
       ZonaDelivery,
       PedidoOnline,
+      FormaPagoOnline,
+      PedidoOnlineAviso,
+      PagoOnlineEvento,
+      TarjetaGuardada,
       PedidoOnlineItem,
       CustomerRefreshToken,
       TiendaOnlineConfig,
+      TiendaCategoria,
+      TiendaCategoriaProducto,
+      Totem,
       // Shared
       Adjunto,
       // Notificaciones (Email + WhatsApp)
@@ -480,6 +551,9 @@ function getEntitiesList(): any[] {
       HistoricoCargo,
       HistoricoSalario,
       FuncionarioDocumento,
+      FuncionarioFicha,
+      SolicitudRrhh,
+      SolicitudMensaje,
       Turno,
       FuncionarioTurno,
       Asistencia,
@@ -503,6 +577,8 @@ function getEntitiesList(): any[] {
       DrResultadoPremio,
       DrParticipacion,
       DrVotoAgregado,
+      DrEncuestaParticipante,
+      DrPeriodoParticipante,
       DrRespuestaTexto,
       DrLiquidacionPendiente,
       // Funciones y Tareas
@@ -524,6 +600,7 @@ function getEntitiesList(): any[] {
       LiquidacionConcepto,
       Bono,
       Aguinaldo,
+      AguinaldoPago,
       Vacacion,
       VacacionPeriodo,
       VacacionVenta,
@@ -597,7 +674,26 @@ function getEntitiesList(): any[] {
       OnboardingTaskOverride,
       // Sistema (config global)
       Empresa,
+      // Red de convenios entre empresas (#381)
+      RedEmpresaPar,
+      RedClaveEntrante,
+      RedEnvio,
+      RedRecibido,
+      RedDeuda,
+      RedDeudaEvento,
+      RedDeudaMovimiento,
+      RedCompensacion,
+      RedCompensacionItem,
+      RedCompensacionEvento,
+      RedVinculo,
+      RedVenta,
+      RedVentaDescuento,
+      RedCierre,
+      RedCierreAjuste,
+      RedLimite,
       MenuConfig,
+      TicketDiseno,
+      TicketDisenoHistorial,
       // Productos entities
       Familia,
       Subfamilia,
@@ -643,6 +739,7 @@ function getEntitiesList(): any[] {
       DocumentoCompraImportado,
       OcrAliasProveedor,
       OcrAliasProducto,
+      CompraItemClase,
       // IA Prompt config + sugerencias
       IaPromptConfig,
       IaPromptSugerencia,
@@ -807,6 +904,55 @@ function getMigrations(driverType: 'sqlite' | 'postgres'): Function[] {
     // Funciones y Tareas (funciones por cargo/funcionario, tareas y checklists) — tablas ft_*
     FuncionesTareas1793042064365,
     AcreditacionesPosReglas1793110000000,
+    // Cantina de eventos: fichas de la venta directa (pdv_config, producto, ventas)
+    FichasCantina1793299117857,
+    // Caja Mayor: monto y saldo a numeric(18,2) (issue #340, sólo Postgres)
+    CajaMayorMontosAmplios1793302813170,
+    // PdV: tipos de venta habilitados (mesas, comandas, venta rápida), global
+    PdvTiposVenta1793381465964,
+    TiendaOnlineSeguridad1793727680955,
+    TiendaSeguimientoMesa1793727681955,
+    TiendaIngresoClientes1793727682955,
+    TiendaPagoOnline1793727683955,
+    TiendaCategorias1793727684955,
+    TiendaPersonalizarSabores1793727685955,
+    TiendaPagoMoneda1793912540026,
+    TiendaDetallePedido1793919146544,
+    TiendaTelefonoContactoCuenta1793995236513,
+    TiendaPagoProveedores1793998020104,
+    TiendaVinculoCuentaCliente1794069224523,
+    TiendaPagosMultiIcpay1794242488018,
+    TiendaAvisosPedido1794318252364,
+    TiendaAvisosPreferenciaCuenta1794424012805,
+    TiendaFormaPagoOnlinePos1794427578823,
+    // Compras: clase de ítem (CMV / gasto operativo / reventa) y alias con marca
+    ClasificacionItemsCompra1794356000000,
+    // Compras: snapshot del costo por línea para revertirlo al anular (#189)
+    CompraDetalleSnapshotCosto1794700000000,
+    // Liquidación: cobro de CPC enlazado al ítem que lo descontó
+    MovimientoClienteLiquidacionItem1794800000000,
+    TiendaPagoDinelco1794900000000,
+    TiendaTarjetaGuardada1795000000000,
+    // Diseñador de tickets térmicos (diseños por tipo e impresora + historial)
+    TicketDisenos1795200000000,
+    AguinaldoSeparado1795300000000,
+    RedConveniosBase1795400000000,
+    TotemAutoatencion1795400000000,
+    TotemFase21795500000000,
+    // Pago de jornal en el PdV (jornaleros y entregadores)
+    PagoJornalPdv1795800000000,
+    AdicionalCobroEnteroFraccion1795900000000,
+    LiquidacionAprobacionAutomatica1795950000000,
+    VotacionesV21795600000000,
+    RedConveniosDeuda1795600000000,
+    RedConveniosMovimientos1795700000000,
+    RedConveniosCompensacion1795750000000,
+    RedConveniosVinculo1795800000000,
+    RedConveniosVenta1796000000000,
+    RedConveniosDescuentoAvisado1796100000000,
+    AguinaldoManualParcial1796200000000,
+    SolicitudesFuncionario1797604418835,
+    FacturaNumeroUnico1797700000000,
   ];
 }
 

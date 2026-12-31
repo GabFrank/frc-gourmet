@@ -51,6 +51,7 @@ Soy el experto interno del sistema FRC Gourmet. Conozco la arquitectura, los dom
 | **Modo cliente/servidor** (F4 standalone/server/client, Fastify, HTTP routing, device_id) | [architecture/cliente-servidor.md](architecture/cliente-servidor.md) |
 | **Cliente Mobile (PWA)** (`projects/mobile`, shim HTTP→/api/rpc, shell mobile, cobertura admin) | [architecture/mobile-pwa.md](architecture/mobile-pwa.md) |
 | **Setup en PC nueva / Postgres** (la app crea la DB, configurar, modos, primer login) | [workflows/setup-pc-nueva.md](workflows/setup-pc-nueva.md) |
+| **Instalación + carga inicial por un agente** (entrevista, modo server, `/api/rpc` con JWT, orden de carga, payloads) | [`docs/runbooks/RUNBOOK-INSTALACION-Y-CARGA-INICIAL.md`](../../../docs/runbooks/RUNBOOK-INSTALACION-Y-CARGA-INICIAL.md) |
 | **Release y deploy** (semantic-release, canales, GitHub Actions, auto-update, deploy a un local real) | [workflows/release-y-deploy.md](workflows/release-y-deploy.md) |
 | `main.ts`, ciclo de vida Electron, custom protocols | [architecture/electron-bootstrap.md](architecture/electron-bootstrap.md) |
 | Tabs, sidenav, layout principal, ThemeService | [architecture/frontend-shell.md](architecture/frontend-shell.md) |
@@ -59,7 +60,7 @@ Soy el experto interno del sistema FRC Gourmet. Conozco la arquitectura, los dom
 | Login, sesiones, roles, permisos, `getCurrentUser` | [architecture/auth-permissions.md](architecture/auth-permissions.md) |
 | **Productos** (Familia/Subfamilia/Producto/Presentación/Precios) | [domains/productos.md](domains/productos.md) |
 | **Recetas, Sabores, Variaciones** (cada variación su propia receta desde 2026-07, multi-sabor pizza, Gestión de Sabores) | [domains/recetas-sabores-variaciones.md](domains/recetas-sabores-variaciones.md) |
-| **Ventas y PdV** (mesas, comandas, atajos, delivery/retiro **y su conversión**, cobro parcial por ítems, cajas compartidas, utilitarios del cajón) | [domains/ventas-pdv.md](domains/ventas-pdv.md) |
+| **Ventas y PdV** (mesas, comandas, atajos, delivery/retiro **y su conversión**, cobro parcial por ítems, cajas compartidas, utilitarios del cajón, **fichas de cantina**) | [domains/ventas-pdv.md](domains/ventas-pdv.md) |
 | **Compras** (proveedor, finalizar, pago unificado vía CPP, compra simplificada) | [domains/compras-cpp.md](domains/compras-cpp.md) |
 | **Facturación legal** (SET/SIFEN, timbrado+numeración, emisión desde el cobro del PdV, plantillas pdfmake) | [domains/facturacion.md](domains/facturacion.md) |
 | **Pedidos Online / Storefront** (webapp pública tipo iFood, `/pub/*`, auth de cliente, bandeja PdV, pizza online) | [domains/pedidos-online.md](domains/pedidos-online.md) |
@@ -88,7 +89,7 @@ Soy el experto interno del sistema FRC Gourmet. Conozco la arquitectura, los dom
 | TODOs pendientes del proyecto | [workflows/todos-pendientes.md](workflows/todos-pendientes.md) |
 | Árbol completo del sidenav | [reference/menu-sidenav-tree.md](reference/menu-sidenav-tree.md) |
 | Lista de handlers IPC con responsabilidades | [reference/handlers-index.md](reference/handlers-index.md) |
-| Índice de las 157 entidades por dominio | [reference/entities-index.md](reference/entities-index.md) |
+| Índice de las 231 entidades por dominio | [reference/entities-index.md](reference/entities-index.md) |
 | Catálogo de enums clave | [reference/enums-index.md](reference/enums-index.md) |
 | Bugs conocidos sin resolver | [reference/known-bugs.md](reference/known-bugs.md) |
 
@@ -127,18 +128,73 @@ Estas las debo respetar SIEMPRE, sin que el usuario las repita:
 
 ---
 
-## 4. Estado actual del repo (snapshot 2026-05-15, ampliado y reauditado 2026-07-26)
+## 4. Estado actual del repo (snapshot 2026-05-15, reauditado 2026-07-26, actualizado 2026-12-01)
 
 > Esta sección puede quedar desactualizada. Si el usuario pregunta por estado actual, **revisar `git log` y memorias antes de responder**.
-> Canal alpha en `develop` va por **`v1.21.0-alpha.98`** (2026-07). El "primer stable v1.1.0" del snapshot viejo es historia lejana.
+> Canal alpha en `develop` va por **`v1.21.0-alpha.190`** (2026-12-01; es la que corre Don Franco). El "primer stable v1.1.0" del snapshot viejo es historia lejana.
+> Conteos reales al 2026-12-01: **231** `.entity.ts`, **84** handlers, **~1050** canales IPC, **92** migraciones, **~137** códigos en `SEED_PERMISOS`.
 
-### Sesión 2026-10-26 — Funciones y Tareas (rama `feat-funciones-tareas`, sin mergear)
+### Oct–nov 2026 — lo que entró a `develop` (PRs #316–#374)
+
+- **Seguridad/servidor:** handlers ven al **usuario del request** (`getEffectiveUser`, #356); `/api/rpc` **fail-closed** con usuario borrado/inactivo y sin `login`/`logout`/`restoreSession` por HTTP (#358); `/pub/rpc` corre como usuario de servicio **`SISTEMA_ONLINE`** (#365). → [architecture/auth-permissions.md](architecture/auth-permissions.md).
+- **Saldos:** ajustes atómicos de saldo en cuentas bancarias y clientes (`saldo-atomico.utils.ts`, #349); saves que no pisan saldo (#352); saldo bancario no editable (#361); caja mayor: sólo nombre/descr. y cierre validado (#364). → [conventions/pitfalls-typeorm-electron.md](conventions/pitfalls-typeorm-electron.md), [domains/financiero-bancos-pos.md](domains/financiero-bancos-pos.md), [domains/financiero-caja-mayor.md](domains/financiero-caja-mayor.md).
+- **POS:** acreditaciones por medio (crédito/débito/QR), reglas por máquina, IVA/retenciones, días hábiles, conciliación agrupada (#321). → [domains/financiero-bancos-pos.md](domains/financiero-bancos-pos.md).
+- **CPC/CPP:** cancelar CPC o venta a crédito cancela cuotas (#346, #351); `cancelar-cpc-lote` (#367) y `fusionar-clientes` (#368), ambos con **simular + esperado**; cuota CPP en Gs con fracción (#369). → [domains/financiero-cpp-cpc.md](domains/financiero-cpp-cpc.md), [domains/personas-clientes.md](domains/personas-clientes.md).
+- **Compras:** clasificación de ítems por clase/destino CMV/GASTO_OPERATIVO/REVENTA (#362); anular compra revierte el costo promedio (#363). → [domains/compras-cpp.md](domains/compras-cpp.md).
+- **RRHH:** liquidación descuenta consumos a crédito vencidos y `cobrar-cpc-por-liquidacion` cierra lo descontado a mano (`8da4a316`); DR + FT mergeados juntos (#318). → [domains/rrhh-liquidaciones.md](domains/rrhh-liquidaciones.md).
+- **Impresión:** diseñador de tickets térmicos para 13 documentos, ESC/POS o imagen, fábrica intacta sin diseño activo (#374); comanda con ADD/SIN en doble alto (#316); pre-cuenta tras cobro parcial con PAGADO/SALDO (#348). → [domains/tickets-impresos.md](domains/tickets-impresos.md).
+- **Reportes:** `fechaParamSql` en Postgres usa hora local sin zona (#345).
+- **Patrón nuevo para operaciones masivas sobre datos de producción:** `simular:true` (corre y hace rollback) + la real exige `esperado` igual al simulado + devuelve `respaldo` + SQL de vuelta atrás en `scripts/sql/`. Usarlo en cualquier método nuevo que corrija datos en lote.
+- **Abiertos sin mergear:** #370 tienda online (piloto), #372 dinelco, #373 tarjeta guardada dinelco. Implementaciones pausadas por el propietario desde 18/11/2026 salvo pedido puntual.
+
+### Sesión 2026-12-18 — Solicitudes del funcionario (vale) y ficha completa
+- Plan: `docs/planes/PLAN-solicitudes-funcionario.md`. Migración `1797604418835-SolicitudesFuncionario` (aditiva): `funcionario_ficha` (1:1, emergencia, salud, ubicación lat/lng), `solicitudes_rrhh` (tipo, estado, `datos` JSON, `vale_id`), `solicitud_mensajes` (hilo de consultas). En SQLite reconstruye `notificaciones_rrhh` para ampliar el CHECK de `tipo` (SOLICITUD_NUEVA/CONSULTA/RESUELTA, FICHA_CORRECCION).
+- Handlers: `funcionario-ficha.handler.ts` (`mi-ficha-*` del propio funcionario, `ficha-*` para RRHH; salud solo con `RRHH_FICHA_SALUD_VER`) y `solicitudes-rrhh.handler.ts` (`sol-*`). Faltantes de la ficha en `src/app/shared/utils/funcionario-ficha.util.ts` (`@frc/shared-core`), los mismos en el server y la PWA.
+- Reglas: solo mensualeros; disponible = salario × `VALE_SOLICITUD_PORCENTAJE_MAX`% − vales del mes − solicitudes abiertas; nadie resuelve lo propio; **aprobar = autorizar** (Vale SOLICITADO con `autorizadoPor`). El pago reusa `pagar-vale-caja` (PdV, `PDV_PAGAR_VALE`, que no pisa `autorizadoPor`) o `confirmar-vale` (caja mayor o banco). Interruptor `SOLICITUDES_ACTIVAS` (false por defecto).
+- Avisos propios del funcionario: `mis-notificaciones-rrhh` y `marcar-mi-notificacion-leida`. `get-notificaciones-rrhh` (el viejo) no exige permiso y devuelve todas: pendiente de cerrar.
+- PWA: `/rrhh/mi-perfil`, `/rrhh/mis-solicitudes`, `/rrhh/mis-avisos`, `/rrhh/solicitudes`. Escritorio: RRHH › Anticipos › Solicitudes y la pestaña «Ficha (app)» en el detalle del funcionario.
+- Tests: `test:funcionario-ficha`, `test:funcionario-ficha-e2e`, `test:solicitudes-vale-e2e` (con `SOL_E2E_PG=<base>` corre en Postgres, con la aprobación y el pago concurrentes).
+
+### Sesión 2026-12-13 — Pago de jornal en el PdV (jornaleros y entregadores)
+- Plan: `docs/planes/PLAN-pago-jornal-pdv.md`. Utilitarios del PdV › **Pago de jornal** (`pago-jornal-dialog`). Un pago es un `GastoCaja` más (descuenta del cajón y entra al resumen de cierre) con columnas nuevas: `tipo_pago` (`JORNAL`|`ENTREGADOR`|null), `funcionario_id`, `turno_id`, `asistencia_id`, `asistencia_creada_por_pago`, `beneficiario_nombre`, `monto_motivo` (migración `1795800000000-PagoJornalPdv`, aditiva; subcategorías PERSONAL › JORNALES y PERSONAL › ENTREGADORES).
+- Lógica en `electron/services/pago-jornal.service.ts`; canales en `gastos-caja.handler.ts`: `create-pago-jornal` (VENTAS_PDV, mismo guard de caja abierta y transacción que `create-gasto-caja`), `get-jornaleros-pdv` (id, nombre, jornal, turnos activos; sin salario/IPS), `get-reporte-jornales` (RRHH_FUNCIONARIO_VER o FINANCIERO_CAJA_VER).
+- JORNAL: funcionario activo con `esJornalero`; un gasto + una `Asistencia` (`metodo_registro='PAGO_JORNAL'`) por turno; si el monto ≠ `valorJornal` exige `montoMotivo`; anti-duplicado funcionario+día+turno con `FOR UPDATE` en Postgres (error `JORNAL_DUPLICADO:` → la UI ofrece «PAGAR IGUAL» con `confirmarDuplicado`); extra opcional = otro gasto sin asistencia. ENTREGADOR: sin funcionario, nombre obligatorio.
+- `anular-gasto-caja` borra la asistencia solo si la creó el pago y ningún otro pago activo la usa (nunca las de RRHH).
+- RRHH › Asistencia › **Jornales pagados** (`reporte-jornales.component`): por persona/semana/mes, alerta de habitualidad (días pagados en 30 ≥ umbral, 15 por defecto), entregadores aparte y cuántos pagos de PERSONAL siguen saliendo por «Gastos» común.
+- Tests: `npm run test:pago-jornal` y `test:pago-jornal-pg` (concurrencia).
+
+### Sesión 2026-10-26 — Funciones y Tareas (mergeado junto con DR en PR #318)
 
 - **Funciones y Tareas (FT):** módulo RRHH nuevo en la rama `bot/ceo-frc-gourmet/feat-funciones-tareas` (se mergea junto con DR, PR #314). 9 tablas `ft_*` (migración aditiva `1793042064365-FuncionesTareas`, up/down/up en SQLite y Postgres), motor en `electron/services/funciones-tareas/` (tick cada `intervalo_min`, solo en standalone/server, lock en base, **apagado por defecto**), handlers `funciones-tareas.handler.ts` y `funciones-tareas-lectura.handler.ts` (lecturas para el bot Gerente). Funciones generales por cargo + específicas por funcionario; plantillas por cargo(+turno), funcionario o área (grupo DR), con reemplazo de general por específica; avisos con dedupe atómico por canal `APP`/`WHATSAPP`/`AMBOS`/`GERENTE`; nivel 3 → `ft_propuesta_falta` (nunca `dr_falta`); hooks post-commit de caja PDV/Mayor y compras que nunca rompen la operación; foto de evidencia en `ft-evidencias` (incluida en el backup); nadie verifica lo propio. 5 permisos `RRHH_FT_*`. Tests: `npm run test:funciones-tareas` (122/122) y `test:funciones-tareas-migracion` (11/11), no están en `test:all`. Pantallas: tablero y configuración en escritorio; *Mis tareas* y *Verificar tareas* en la PWA. Manual: `docs/testing/TESTING-CHECKLIST-FUNCIONES-TAREAS.md`. Detalles → [domains/rrhh-funciones-tareas.md](domains/rrhh-funciones-tareas.md).
 
 ### Sesión 2026-10-24 — Disciplina y Reconocimiento, fase 1 (backend)
 
 - **Disciplina y Reconocimiento (DR) fase 1 MERGED (PR #313):** módulo RRHH nuevo, **solo backend** (sin pantallas; fase 2 desktop, fase 3 PWA). 19 tablas `dr_*` (migración aditiva `1792785488053-DisciplinaReconocimiento`, up/down probada en SQLite y Postgres), motor puro en `electron/services/disciplina/` y 5 handlers `disciplina*.handler.ts`. Faltas con advertencias previas, escala y reinicio, **apelación con plazo y renuncia**; la multa recién existe al **aprobar** y sale como `Penalizacion` `[DR]` (concepto `PENALIZACION`) al primer mes de liquidación abierto, con tope mensual opcional en cuotas (`DR_TOPE_DESCUENTO_MENSUAL`, 0 = apagado) y `dr_liquidacion_pendiente` que bloquea aprobar un borrador desactualizado. Errores con puntos, puntaje diario por criterios y **votación anónima** (sin voto individual: agregados cifrados AES-GCM mientras el período está abierto, participación separada, textos reescritos mezclados al cerrar, mínimo de votantes). Premios por VOTACION / CRITERIOS / SALDO_PUNTOS → `Bono` `[DR]` (`BONO_MANUAL`). 7 permisos `RRHH_DR_*` + roles plantilla `AUDITOR_DR` / `COLABORADOR_DR`; `get-penalizaciones` y `get-bonos` pasan a exigir permiso y los handlers viejos no tocan registros `[DR]`. Tests: `npm run test:disciplina-motor`, `test:disciplina-e2e`, `test:disciplina-migracion` (no están en `test:all`). Manual: `docs/testing/TESTING-CHECKLIST-DISCIPLINA-RECONOCIMIENTO.md`. ⚠️ Dos limitaciones abiertas (carrera en el primer voto, doble descuento si la falta DR se carga antes que la asistencia) → [reference/known-bugs.md](reference/known-bugs.md). Detalles → [domains/rrhh-disciplina.md](domains/rrhh-disciplina.md).
+
+### Sesión 2026-10-29 — Fichas de cantina para eventos (venta directa)
+
+Modo **cantina de eventos**: al cobrar una **venta rápida** se imprimen **fichas**
+(una por unidad o por ítem, override por producto) que el cliente canjea en la
+barra. Config en el PdV (sección *Cantina de eventos*), `Producto.fichaModo`,
+permisos `DOCUMENTOS_REIMPRIMIR_FICHAS` / `VENTAS_CANCELAR_CON_FICHAS`. Detalles →
+[domains/ventas-pdv.md](domains/ventas-pdv.md) §Fichas de cantina.
+
+Lo que conviene no volver a aprender por las malas:
+
+- **Un papel que vale mercadería cambia el peso de huecos viejos.** Concluir sin
+  cobrar (`updateVenta` sólo pide `VENTAS_PDV`) era un problema contable; con fichas
+  es entregar producto. Las fichas exigen `Pago`; el hueco de fondo sigue en
+  known-bugs.
+- **Columnas que escribe el backend se excluyen del payload en TODOS los caminos**
+  (`updateVenta` y también `createVenta`): el PdV manda la venta entera y una copia
+  vieja reseteaba el claim.
+- **"Concluir" no es "cobrar".** Rehabilitar desde el historial también pasa a
+  CONCLUIDA; un hook que reacciona a "pasó a CONCLUIDA" tiene que mirar desde qué
+  estado.
+- **El `cut` intermedio de un `TicketSpec` no avanza el papel**: rebana el final.
+  Varios papeles = varios trabajos.
+- **La hora de todos los tickets salía `p.?m.`** (U+00A0 de `toLocaleString('es-PY')`).
+  Nadie lo vio en el papel; lo vio un test que buscaba `?`.
 
 ### Sesión 2026-08-27 — Cobro consolidado de CPC (multi-cuota + descuento)
 
